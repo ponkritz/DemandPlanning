@@ -106,9 +106,8 @@ a Notice as intro); the Windchill pages (S&S IT, ECP) have no `Page` wrapper.
 
 **Today:** the required fields of the forms carry the \* and each form its legend (UI-41); a title typed in the
 form's header box without a label (New Feature, New User Story, Edit) is tinted but has no \*. Most settings edit inline; three save on every change; five places put the primary first; more than eight
-verbs for the main action; ~9 hand-built error boxes; 154 of 174 disabled buttons do not say why. Eleven Epic pickers
-in eight files differ from the Epic picker rule (KNOWN-ISSUES OI-22), and there is no shared searchable select for one
-value yet: the first change that needs one adds it to `src/components` and to the forms skill.
+verbs for the main action; ~9 hand-built error boxes; 154 of 174 disabled buttons do not say why. Every Epic is chosen with the one picker (UI-85): `EpicSelect` or `EpicsSelect`
+(`src/components/EpicPicker.tsx`).
 
 ## 4. Pop-ups
 
@@ -122,7 +121,7 @@ value yet: the first change that needs one adds it to `src/components` and to th
   bottom, only the list between them scrolling (its part marked `modal-scroll`); the whole screen at phone width.
   Keyboard and closing rules as every pop-up. Never hand-build a dialog for this.
 - **Widths** (approved 2026-12-18): the widths of the default, `wide` and the large editors (the New Feature form,
-  the insight editor, the PI Review setup, columns and meeting editors) come from **Admin → Design defaults → Pop-ups**
+  the insight editor, the PI Review → Setup, columns and meeting editors) come from **Admin → Design defaults → Pop-ups**
   as a **share of the window with an "at least" and an "at most"** (CSS variables `--popup-width`, `--popup-wide-width`,
   `--popup-large-width`, each `clamp(min px, share vw, max px)`; built in 50 % 480–620 px, 50 % 560–680 px, 90 %
   720–1180 px — 620, 680 and 1180 px on a 1440 px screen; UI-47, UI-53). Fonts and control heights stay fixed. Never
@@ -153,6 +152,10 @@ Approved by the product owner on 2026-11-23.
 ## 4c. Guided tour
 
 **§4c Guided tour** (approved 2026-12-06). A tour of the app on its real pages (TOUR-01…TOUR-09) uses `GuidedTour` (`components/GuidedTour.tsx`) — never a `Modal` and never hand-built. Each step opens its page the way a click in the menu does, **highlights** one element (the rest of the screen dimmed with `--overlay`, the element outlined with `--accent`) and shows a small **pop-up next to it** — below it, else above it, kept inside the window, at most 360 px wide and the screen width less 16 px on a phone; when the element is not shown, the pop-up is **centred** over the dimmed screen. The pop-up: eyebrow **"Step n of m"**, the step's title (sentence case), one or two sentences that name the highlighted element, then **Skip tour** (`text-button`) on the left and **Back** (`ghost`, not on step 1) and **Next** — **Finish** on the last step — (`primary`) on the right. A layer under the pop-up takes every click, so the page behind cannot be used during a tour. **Finish, Skip tour and Escape end the tour at once — nothing asks first** (a tour changes nothing, so there is nothing to lose). Keyboard and screen reader as §4: `role="dialog"`, `aria-modal`, the name "Guided tour, step n of m: {title}" and the text as its description; focus on Next / Finish on every step, Tab stays inside, and the focus returns to what had it before. The highlight's and the pop-up's **position** are the one inline `style` allowed (they follow the element, §11); no movement when the system asks for reduced motion. A tour writes nothing; it stores only that it has been shown. **A step points at the exact button or field it names** (TOUR-10, product owner 2026-12-06) — never a whole page or the whole top bar — found by `findTourTarget` (its selector, plus the start of the element's name where several match), and its text says what clicking it does; the tour itself clicks nothing.
+
+## 4d. Split screens
+
+**§4d Split screens.** A page with a list on the left and its item on the right has a **divider** between them that the person drags. It is a focusable vertical `role="separator"` with a name ("Width of the …"), `aria-valuenow` and its limits; ← → move it, Shift moves it further, Home / End go to the limits, a double-click restores the default. The width is kept in this browser, not shared. Below 900 px the parts stand under each other without a divider. Use it for one list and its editor (Setup per Epic, CON-163); one record of a table is a drawer (§4a), the sections of a page are the section index (§7).
 
 ## 5. Tables
 
@@ -286,7 +289,7 @@ left-aligned; six wordings for the row count and seven schemes for cut lists.
   scope chip, the "Also used by …" line and **Open in Admin →**. A setting edited in a form has **Cancel** and
   **Save <setting>** as the pop-up's actions; any other editor is followed by **Close**. It is shown only to people who
   may change the setting; once per setting in a row of tiles (on the first); in a table whose rows each have one, the
-  name says the row ("Change Release counts of DP"). The glyph is drawn by CSS, so the text of the label or title it
+  name says the row ("Change Stream mapping of DP"). The glyph is drawn by CSS, so the text of the label or title it
   follows does not change, and it is not printed (SET-46…SET-53).
 - **Colour of the settings icons** (approved 2026-12-03, changed to orange the same day): every ⚙ that opens settings — the item ⚙, the page ⚙ and the
   ⚙ of the Setup of a page — carries the class **`settings-gear`**: the glyph (and the border of a ⚙ in the page
@@ -303,7 +306,8 @@ both ⟳ and ↻, both ✕ and ×, both ＋ and +.
 ## 7. Tabs and filters
 
 - **Sections of a page**: `SectionTabs`; **views of one result** (Releases / Source data): `ResultTabs`. One look for
-  both, with the chosen tab clearly highlighted; the choice is remembered per page.
+  both, with the chosen tab clearly highlighted; the choice is remembered per page, always through
+  `pageMemory` (`src/pageMemory.ts`), so that the person's **Remember my tabs and filters** (UI-87) counts everywhere.
 - **Three navigation layers, no more** (approved 21 Dec 2026, UI-63): the app is reached in at most three steps — **menu
   group → page → tab**. Each step leads to *different* content (another area, another page, another list). A fourth
   step is never a row of tabs: a page's setup is its **last tab, Setup**, not a page of its own elsewhere.
@@ -312,7 +316,8 @@ both ⟳ and ↻, both ✕ and ×, both ＋ and +.
   grouped into **sections** under headings, with a **filter box** at the top (typing shows only the matching items), and
   the item opens on the right. With **8–20 items** every section is **open**; the person may collapse any section and
   the app remembers it for them. With **more than 20 items** the sections start **collapsed**, except the one of the
-  item shown. The index is the page's third layer, not
+  item shown. It is the shared `SectionIndex` (`src/components/SectionIndex.tsx`),
+  used by Documentation and Design defaults. The index is the page's third layer, not
   a fourth. Every tab is
   **findable**: its name is listed in the menu search (Ctrl K), in Ask the app and in Home's jump links, and opens the
   page on that tab.
@@ -355,9 +360,6 @@ both ⟳ and ↻, both ✕ and ×, both ＋ and +.
   Column options / Wrap text / density / Export, wrapping onto a further line when it does not fit — never a separate bar
   between the panel heading and the table. Its fields filter the rows given to the table, so the table's count, the
   page's tiles and a Total row follow them. Filter by column (§5) is extra, for a table without such a bar.
-  **To convert** (each in its own change): **Version history** (a filter bar above the table; Team Capacity's **Team
-  workload** converted 2026-12-03, with Group by on its line, §5); People, PI Review, My PI Review and Tool Validations already pass theirs as `toolbar` but in their
-  own wrappers (`people-filters`, `pir-filters`, `tool-filter-bar`) instead of the `button-row` group; the wrappers are rows of the shared control height above.
 - **Start of the filter rows** (2026-12-18, UI-56): **Admin → Design defaults → Tabs & filters** sets whether every
   filter row (`FilterBar`) starts folded (built in: open) and whether the Filter by column row starts shown (built in:
   hidden). A row the person folded or opened keeps their choice.
@@ -403,12 +405,11 @@ preview, Discard; FET-25); the other pages still show their results in the page.
   `value`), under that number. Team overview's cards take the same `delta`; inline in a sentence use `DeltaValue`.
   Never ▲ / ▼, a sign added by hand or "against …" written in a tile's value or hint: a static test fails on it.
 - **Tiles per row** (approved 2026-12-03): the shared grid of `Metrics` decides, never the page: up to **four** tiles
-  in one row of four columns; **five or six** in rows of five; **seven or eight** in **two even rows of four** (not
+  in one row of four columns; **five** in one row; **six** in two rows of three; **seven or eight** in **two even rows of four** (not
   5 + 3); **nine or more** in rows of five. Every tile in a row is as wide as the others. Under 1000 px two columns,
   on a phone one. **Admin → Design defaults → KPI cards** (2026-12-18, UI-55) may set **4, 5 or 6 per row** on a wide
   screen instead of this count rule (Auto, built in) and the room inside a tile (Compact, built in, or Roomy); the
-  narrow-screen rule stays. **Today:** six tiles stand as 5 + 1 — a page with six tiles is brought to two rows of three in its
-  own change.
+  narrow-screen rule stays.
 - **Utilization** (approved 2026-12-03): every utilization in % — a tile's value or hint, a table cell, a Total or
   group row — is drawn with the shared **`Util`** (`components/Util.tsx`) in the **Utilization bands** of the capacity
   settings (Admin → Capacity & time: *Overloaded above*, *Has capacity below*): **↑ over** in `--danger`, **balanced**
@@ -585,6 +586,9 @@ wrong for a real case as an Improvement to the standard.
 
 | Date | Change | Approved by |
 |---|---|---|
+| 2026-12-24 | §7 and §9: nothing left to convert — the filters of **Version history** and **Git history** stand on their table's line, and **six tiles** stand in two rows of three (LIM-395). |
+| 2026-12-24 | §4d **Split screens** added, as built for Setup per Epic (CON-163); §3 the one **Epic picker** in use everywhere (UI-85); §5 one shared **Rows drawn at most** and row count (UI-86). | Product owner ("Finish all pending work"), 2026-12-24 |
+| 2026-12-24 | §4d **Split screens** added, as built for Setup per Epic (CON-163); §3 the one **Epic picker** in use everywhere (UI-85); §5 one shared **Rows drawn at most** and row count (UI-86); §7 tabs and filters remembered in one way, with one switch (UI-87). | Product owner ("Finish all pending work"), 2026-12-24 |
 | 2026-12-21 | §5 Tables: **Column options** — one column settings design on every table (`ColumnOptions`): the board's Column Options pop-up becomes the default and replaces the inline Columns panel of `DataTable`; one label "Column options", Apply / Cancel, Show all, ↑ ↓ and drag, the view for everyone inside it ("There are 2 Different Column Settings across the App - 1 is Column Options and other one is Columns .. I want to make the Design of Column Options as the Default.", "All tables at once", UI-76). | Product owner, 2026-12-19 / 2026-12-21 |
 | 2026-12-21 | §12 UI defaults: **one on-screen date and number format** — every date and number on screen through the helpers of `src/format.ts` (also time of day, numbers, percentages and amounts), the **number style** 1,234.5 / 1.234,5 / 1 234,5 in Admin → Design defaults → Dates & numbers, set by the Tool Owner for everyone (no person's own), exports in their machine form, and a static test against formatting by hand (UI-80, UI-81). ("One on-screen date and number format, chosen by the Tool Owner") | Product owner, 2026-12-21 |
 | 2026-12-21 | §5 Tables: **Wrap text uses the table's full width** — with Wrap text on the table fills its box and no text block in a cell keeps its own width cap ("it has to take the width of the element's size", UI-78, KB-369). | Product owner, 2026-12-21 |

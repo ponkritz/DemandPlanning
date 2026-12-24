@@ -9,7 +9,7 @@ import { openFor, openRecord, policy, tia, until } from './recordFixture.mjs'
 // * (hidden from screen readers; the control itself is required), a form with a required field shows "* Required" once at
 // its top, nothing says "(optional)", a required control is tinted until it has a value and, left empty after the person
 // used it, has a red border and its short reason. Checked on two representative forms — the Record risk pop-up (a record
-// form) and Add server (an Azure DevOps setting) — in light and dark mode. Synthetic data only; every step waits for what
+// form) and Add connection (an Azure DevOps setting) — in light and dark mode. Synthetic data only; every step waits for what
 // it needs, never for a time. REQUIRED_SHOTS=<folder> saves screenshots (scale 2).
 let app
 before(async () => { app = await startApp() })
@@ -75,13 +75,13 @@ test('TC-UI-37: required fields — a red * on each required label, "* Required"
   await context.close()
 })
 
-test('TC-UI-37: Add server (My settings → Servers and PATs) — Organization / collection and PAT carry the *, Server URL does not; the legend once', async () => {
+test('TC-UI-37: Add connection (My settings → Connections) — Organization / collection and PAT carry the *, Server URL does not; the legend once', async () => {
   const { page, context, errors } = await openPage(app, { width: 1440, height: 900, scale: shots ? 2 : undefined })
   await page.emulateMedia({ colorScheme: 'light' })
   await profileItem(page, 'My settings')
-  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Servers and PATs' }).click()
-  await page.getByRole('button', { name: '＋ Add server' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Add server' })
+  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Connections' }).click()
+  await page.getByRole('button', { name: '＋ Add connection…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Add connection' })
   await dialog.waitFor()
   await checkForm(dialog)
   // PAT's label also holds its help line, so it is found by its password box.

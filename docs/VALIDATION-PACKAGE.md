@@ -16,6 +16,7 @@ Every document of the package lives in `docs/`, is versioned with the code, is b
 | # | Document | ID | Content | Standard clause |
 |---|---|---|---|---|
 | 1 | [REQUIREMENTS-SPECIFICATION.md](REQUIREMENTS-SPECIFICATION.md) | SRS-DPH-001 | Intended use and system boundary; stakeholders and use cases; **user requirements** (UR), **system requirements** (SR) and **detailed requirements** (verifiable "shall" rows with verification method, priority and trace); non-functional and interface requirements | ISO 13485 §7.3.3; IEC 62304 §5.2 |
+| 1a | [RETIRED-REQUIREMENTS.md](RETIRED-REQUIREMENTS.md) | RET-DPH-001 | Retired requirements with their test cases and design | ISO 13485 §7.3.10 |
 | 2 | [TRACEABILITY-MATRIX.md](TRACEABILITY-MATRIX.md) | generated | End-to-end trace: use case → UR → SR → detailed requirement → test case → UAT day → automated test → software component, with a gap list (empty in a valid build) | ISO 13485 §7.3.10; IEC 62304 §5.1.1(c), §5.7.4 |
 | 3 | [TEST-PLAN.md](TEST-PLAN.md) | TP-DPH-001 | Test levels, environments, test data, test cases with steps and expected results, coverage matrix, result record | ISO 13485 §7.3.6; IEC 62304 §5.5–5.7 |
 | 4 | [VERIFICATION-PLAN.md](VERIFICATION-PLAN.md) | — | What CI runs on every change, the manual verification, and the evidence to keep per build | ISO 13485 §7.3.6 |
@@ -35,6 +36,8 @@ Every document of the package lives in `docs/`, is versioned with the code, is b
 | 13 | [README.md](https://github.com/ponkritz/Test/blob/main/README.md) (repository root) | — | User-facing description of every feature, storage model and roles | User documentation |
 | 14 | [TECHNICAL-DESIGN.md](TECHNICAL-DESIGN.md) | TDS-DPH-001 | How the app does what the requirements say: the architecture overview, then the detail of each requirement area (labels, texts, layout, formats, algorithms, code names) under the requirement's ID | Design outputs |
 | 14a | [HANDOVER.md](HANDOVER.md) | HO-DPH-001 | What moves with the repository, what a new owner sets up again, and how a coding agent keeps the app and its UI the same (CI-17) | Design transfer |
+| 14b | [MOVE-GUIDE.md](MOVE-GUIDE.md) | MG-DPH-001 | The steps to move the app to a new repository, owner or web address, with undo and checklist (MOV-08) | Design transfer |
+| 14c | [DATA-FLOW.md](DATA-FLOW.md) | DF-DPH-001 | Where the data comes from, where it is kept and where it goes: the chart, each flow, who can read it (DOC-29) | Design outputs; IEC 62304 §5.3 |
 | 15 | [CP_Release_Reporting_Implementation.md](CP_Release_Reporting_Implementation.md) | — | Reference: the brief for the CP release reporting | Reference |
 
 ### 1.1 V-model map
@@ -48,10 +51,12 @@ The documents are arranged in numbered phases. Each phase names the ISO 13485 de
 | 1 Plan | DEVELOPMENT-PROCESS.md | Every change follows one controlled process | Design and development planning |
 | 1 Plan | CONFIGURATION-MANAGEMENT.md | Each build is identified and its changes are controlled | Design and development planning; design changes |
 | 2 Design inputs | REQUIREMENTS-SPECIFICATION.md | What the app must do: user (UR), system (SR) and detailed requirements | Design inputs |
+| 2 Design inputs | RETIRED-REQUIREMENTS.md | Retired requirements stay on record with their test cases and design; no ID is used again | Design inputs |
 | 2 Design inputs | UI-STANDARDS.md | One way to build each kind of screen element | Design inputs |
 | 3 Risk and security | DFMEA.md | Design failure modes are found and controlled | Risk management (security track) |
 | 3 Risk and security | SECURITY-ASSESSMENT.md | Threats are found and controlled; findings are tracked | Risk management (security track) |
 | 4 Design outputs | TECHNICAL-DESIGN.md | How each requirement is built | Design outputs |
+| 4 Design outputs | DATA-FLOW.md | Every place the data comes from and goes to is known | Design outputs |
 | 4 Design outputs | SOFTWARE-COMPONENTS.md | Every source file and third-party component is known | Design outputs |
 | 4 Design outputs | SWBOM.md | Every third-party component (SOUP) with version, licence and hash | Design outputs |
 | 4 Design outputs | azure-devops-connection.md | How the app connects to Azure DevOps | Design outputs |
@@ -63,6 +68,7 @@ The documents are arranged in numbered phases. Each phase names the ISO 13485 de
 | 7 Release and transfer | RELEASE-NOTES.md | What changed in each version | Design transfer; design changes |
 | 7 Release and transfer | KNOWN-ISSUES.md | Open bugs, issues and accepted limits of the release | Design transfer |
 | 7 Release and transfer | HANDOVER.md | A new owner can take over the repository and keep the app the same | Design transfer |
+| 7 Release and transfer | MOVE-GUIDE.md | The app can move to a new address without losing its users | Design transfer |
 | 7 Release and transfer | QUICK-START.md, USER-GUIDE.md, README.md | Users can learn and use the app | Design transfer |
 | Reference | CP_Release_Reporting_Implementation.md | Background brief for one feature | — |
 

@@ -13,6 +13,7 @@ import { formatDate } from './format.ts'
 import type { PiFormSetup } from './piReviewSetup.ts'
 import type { WorkItemComment } from './azureDevOps.ts'
 import type { AzureWorkItem } from './domain'
+import { pageMemory } from './pageMemory.ts'
 
 // ---- the review status (PIR-17, PIR-49; shared with My PI Review) ----
 // KB-140: now — a read still running after discussionStuckAfterMs is shown as not read (with Retry on the page).
@@ -102,7 +103,7 @@ export function closingPisOf(options: readonly string[], cutoff: PiCutoff, today
 export const myPiReviewPiKey = 'demand-planning-my-pi-review-pi-v1'
 export const myPiReviewShowKey = 'demand-planning-my-pi-review-show-v1'
 export function rememberReminderPi(pi: string) {
-  try { localStorage.setItem(myPiReviewPiKey, pi); localStorage.setItem(myPiReviewShowKey, 'assigned') } catch { /* the page then opens on the current PI */ }
+  try { pageMemory.setItem(myPiReviewPiKey, pi); pageMemory.setItem(myPiReviewShowKey, 'assigned') } catch { /* the page then opens on the current PI */ }
 }
 
 // ---- the wording (PIR-214, PIR-215) ----

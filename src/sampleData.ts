@@ -1,4 +1,4 @@
-import type { AzureWorkItem, ReleasePlan } from './domain'
+import type { AzureWorkItem } from './domain'
 import type { AzureBacklogScope, AzureConfig } from './azureDevOps'
 import type { ReleaseSourceSnapshot } from './releaseSettings'
 import type { Region, ResourceProfile } from './capacity'
@@ -46,7 +46,7 @@ function monthLabel(month: string) { const [year, index] = month.split('-').map(
 function shiftMonth(month: string, offset: number) { const date = new Date(`${month}-01T00:00:00Z`); date.setUTCMonth(date.getUTCMonth() + offset); return date.toISOString().slice(0, 7) }
 const day = (month: string, dayOfMonth: number) => `${month}-${String(Math.min(28, Math.max(1, dayOfMonth))).padStart(2, '0')}T09:00:00Z`
 
-export function sampleDataset(config: AzureConfig, month: string): { items: AzureWorkItem[]; scope: AzureBacklogScope; releaseSource: ReleaseSourceSnapshot; releasePlans: ReleasePlan[] } {
+export function sampleDataset(config: AzureConfig, month: string): { items: AzureWorkItem[]; scope: AzureBacklogScope; releaseSource: ReleaseSourceSnapshot } {
   const next = random(20261017)
   const nextAdhoc = random(4242)
   // Likelihood per month that a stream's first Feature receives unplanned (ad-hoc) support work, by stream index.
@@ -136,14 +136,5 @@ export function sampleDataset(config: AzureConfig, month: string): { items: Azur
     const approvalMonth = shiftMonth(month, offset)
     docs.push({ key: `${config.organization.toLowerCase()}/dhfi/${itemId}`, id: itemId, organization: config.organization, project: 'DHFI', title: `${copy ? 'Verification Summary' : 'Design Review Approval'} — ${stream} ${version}`, workItemType: 'Document', state: 'Approved', assignedTo: '', areaPath: `DHFI\\${productNames[stream]}\\Release ${version.replace(/^v/, '')}`, iterationPath: `DHFI\\${approvalMonth.slice(0, 4)}`, tags: '', syncedAt: fetchedAt, approvalDate: day(approvalMonth, 4 + docId % 20 + copy * 3), url: `https://dev.azure.com/${encodeURIComponent(config.organization)}/DHFI/_workitems/edit/${itemId}` })
   }
-  // Release planning records (Source, Program, Title, Type, milestone dates); kept separate from Azure data.
-  const plans: ReleasePlan[] = [
-    ['TFS', 'DP', 'DP | Dose Planning | v4.2', 'Release', 'DP'], ['TFS', 'DP', 'DP | Dose Planning | v4.3', 'PU', 'DP'], ['Windchill', 'CP', 'CP | Care Pathways | v3.1', 'Release', 'CP'],
-    ['Windchill', 'IOCC', 'IOCC | Operations Console | v2.3', 'PU', 'IOCC'], ['Manual', 'Content', 'Content | Clinical Library | v7.0', 'Release', 'Content'], ['Manual', 'Content', 'Content | Clinical Library | v7.1', 'PU', 'Content'],
-  ].map(([source, program, title, type, stream], index) => ({
-    id: `sample-plan-${index + 1}`, source: source as ReleasePlan['source'], program, title, type: type as ReleasePlan['type'], stream,
-    milestones: { PRD: day(shiftMonth(month, -2), 3 + index), SFV: day(shiftMonth(month, -1), 8 + index), DT: day(month, 2 + index * 3), PR: index % 2 ? undefined : day(month, 18 + index), 'Design Review': index < 3 ? day(month, 20 + index) : undefined },
-    updatedAt: fetchedAt, sample: true,
-  }))
-  return { items, scope, releaseSource: { organization: config.organization, project: 'DHFI', query: "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.State] = 'Approved'", fetchedAt, items: docs }, releasePlans: plans }
+  return { items, scope, releaseSource: { organization: config.organization, project: 'DHFI', query: "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.State] = 'Approved'", fetchedAt, items: docs } }
 }

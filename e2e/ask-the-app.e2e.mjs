@@ -94,7 +94,7 @@ test('TC-HLP-08: "What can the app do?" lists the README areas; Open in Document
   assert.equal(await first.locator('a.ask-image').getAttribute('target'), '_blank')
   await first.getByRole('button', { name: 'Open in Documentation →' }).click()
   await drawer.waitFor({ state: 'detached' })
-  await page.getByRole('tablist', { name: 'Documents' }).getByRole('tab', { name: 'User guide', selected: true }).waitFor()
+  await page.locator('.section-index-item[aria-current]', { hasText: 'User guide' }).waitFor()
   // HLP-06: the section is scrolled into view (its heading in the window).
   await page.waitForFunction(() => { const heading = document.getElementById('backlog-health'); if (!heading) return false; const box = heading.getBoundingClientRect(); return box.top >= 0 && box.top < window.innerHeight })
   assert.deepEqual(errors, [])
@@ -178,7 +178,7 @@ test('TC-HLP-17: "concept of time writing" answers with the Time Writing concept
     assert.match(await card.locator('.ask-source').innerText(), /^User guide › Concepts › Time Writing concept/)
     const bullets = card.locator('.ask-concept-list > li')
     const count = await bullets.count()
-    assert.ok(count >= 5 && count <= 8, `5–8 bullets: ${count}`)
+    assert.ok(count >= 3 && count <= 6, `3–6 bullets: ${count}`)
     assert.equal(await bullets.locator('strong').count(), count, 'every bullet starts with its bold term')
     assert.match(await bullets.first().innerText(), /^Feature: /)
     assert.match(await card.innerText(), /Original Estimate is your Plan and its Completed Work your Actual/)
@@ -190,6 +190,31 @@ test('TC-HLP-17: "concept of time writing" answers with the Time Writing concept
     await card.getByRole('button', { name: 'Go to Time Writing →' }).click()
     await drawer.waitFor({ state: 'detached' })
     await page.locator('header.topbar h1', { hasText: 'Time Writing' }).waitFor()
+    assert.deepEqual(outside, [], 'HLP-09: no request leaves the app for an answer')
+    assert.deepEqual(errors, [])
+  } finally { await context.close() }
+})
+
+// HLP-18…HLP-20 (TC-HLP-22, UAT): a comparison shows both sides at once, a misspelled question says how it was read, and a
+// related concept is asked with one click.
+test('TC-HLP-22: a comparison shows both concepts; a misspelled word is read as the right one; a related concept opens with one click', async () => {
+  const { page, context, errors } = await openPage(app, { roles: true })
+  const outside = []
+  page.on('request', (request) => { if (!request.url().startsWith(app.url)) outside.push(request.url()) })
+  try {
+    const drawer = await askPanel(page)
+    const both = await ask(drawer, 'difference between Team overview and Team Capacity')
+    assert.deepEqual(await both.getByRole('heading', { level: 3 }).allInnerTexts(), ['Team overview concept', 'Team Capacity concept'], 'HLP-19: both sides shown')
+    assert.equal(await both.getByRole('button', { name: /More answers/ }).count(), 0)
+    const typo = await ask(drawer, 'how do I add a brodcast')
+    await typo.getByText('Read as: how do I add a broadcast').waitFor()
+    assert.match(await typo.locator('.ask-source').first().innerText(), /^User guide › Admin › Broadcasts/)
+    const first = await ask(drawer, 'what is Pulse Check')
+    const next = first.getByRole('group', { name: 'Related concepts' }).getByRole('button').first()
+    const area = await next.innerText()
+    await next.click()
+    await drawer.locator('.ask-turn').nth(3).waitFor()
+    await drawer.locator('.ask-turn').first().getByRole('heading', { name: `${area} concept`, level: 3 }).waitFor()
     assert.deepEqual(outside, [], 'HLP-09: no request leaves the app for an answer')
     assert.deepEqual(errors, [])
   } finally { await context.close() }

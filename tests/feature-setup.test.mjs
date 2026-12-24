@@ -33,22 +33,6 @@ test('enable for everyone replaces only that Epic in the shared setup, as a copy
   assert.deepEqual(publishSetup(null, withStory(5, 'First')).epics.map((entry) => entry.epicId), [5])
 })
 
-test('built-in stories as a setup give exactly the titles of the built-in creation', async () => {
-  const { builtinSetup, fillTitle, titleValues } = await import('../src/featureSetup.ts')
-  const { releaseHierarchyTitles } = await import('../src/azureDevOps.ts')
-  for (const kind of ['PU', 'Release']) {
-    const setup = builtinSetup(13946, 'My Epic', kind)
-    const values = titleValues('DP | RSGMS | v3.0.0.2', 'October 2026')
-    const built = releaseHierarchyTitles('DP | RSGMS | v3.0.0.2', kind, 'October 2026')
-    assert.deepEqual(setup.stories.map((story) => fillTitle(story.title, values)), built.reviews.map((review) => review.title))
-    assert.equal(fillTitle(setup.timeWritingStory.title, values), built.timeWriting)
-    assert.equal(built.review, 'Review of Deliverables - DP | RSGMS | v3.0.0.2', 'the built-in review story is not part of the editable setup')
-    assert.equal(fillTitle(setup.task.title, values), built.task)
-    assert.equal(setup.epicId, 13946)
-  }
-  assert.equal(builtinSetup(1, '', 'Release').stories.length, 4, 'Full Release: PRD, SFV, DT, IQOQ')
-})
-
 test('copy a setup to another Epic: replaces the target, keeps the source, no-op without a source', async () => {
   const { copySetup } = await import('../src/featureSetup.ts')
   const source = file(withStory(5, 'Mine'), withStory(13946, 'Old'))

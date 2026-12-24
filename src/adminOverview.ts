@@ -37,34 +37,32 @@ export function adminHealth(steps: SetupStep[], facts: AdminFacts): HealthItem[]
   return [...fromSteps, ...checks].sort((a, b) => order[a.tone] - order[b.tone])
 }
 
-// ADM-03, SET-28 Search settings (Ctrl K): every settings page and section by name and by what it affects, one entry per
+// ADM-03, SET-28 Search pages and settings (Ctrl K): every settings page and section by name and by what it affects, one entry per
 // setting (AR-080: keyed by its name; the former Feature setup and Feature fields per Epic are words of Setup per Epic).
 // Old page names are among the words, so they still find the new place.
 export interface SettingsEntry { tab: SettingsTab; section?: string; label: string; page: string; words: string }
 export const settingsIndex: SettingsEntry[] = [
   { tab: 'home', page: 'Overview', label: 'Overview', words: 'health to-do setup problems unsaved publish latest changes' },
   { tab: 'my', section: 'email', page: 'My settings', label: 'Your work email', words: 'me identity assigned' },
-  { tab: 'my', section: 'servers', page: 'My settings', label: 'Servers and PATs', words: 'token pat azure devops server password git storage github repository load everything from git' },
+  { tab: 'my', section: 'servers', page: 'My settings', label: 'Connections', words: 'token pat servers and pats azure devops server password git storage github repository load everything from git ado name order link instructions help text get started setup screen' },
   { tab: 'my', section: 'speed', page: 'My settings', label: 'Connection speed', words: 'slow fast heavy normal duration items requests freeze measured network override cache performance' },
   { tab: 'my', section: 'myviews', page: 'My settings', label: 'My views', words: 'personal query wiql other views starter views' },
-  { tab: 'my', section: 'bulk', page: 'My settings', label: 'My bulk creation Epics', words: 'mine my own create features bulk epic dp iocc content' },
   { tab: 'my', section: 'patterns', page: 'My settings', label: 'My naming patterns', words: 'release names iocc content tool validations personal' },
   { tab: 'my', section: 'usage', page: 'My settings', label: 'My page usage', words: 'usage statistics counts visits analytics pages opened' },
   { tab: 'connections', section: 'mapping', page: 'Streams', label: 'Stream mapping', words: 'dp cp iocc content tool validations query server project data sets naming patterns tool owner epics to match features in feature matching board epics stream options' },
-  { tab: 'connections', section: 'counts', page: 'Streams', label: 'Release counts', words: 'completed supported placeholders entered counts stream options' },
-  { tab: 'connections', section: 'bulk', page: 'Streams', label: 'Bulk creation', words: 'bulk creation epics shared create features bulk epic dp iocc content start date target date drpe ddt stream options' },
+  { tab: 'connections', section: 'bulk', page: 'Streams', label: 'Bulk creation', words: 'my bulk creation epics mine own shared create features bulk epic dp iocc content start date target date drpe ddt stream options' },
   { tab: 'epics', section: 'setup', page: 'Feature setup', label: 'Setup per Epic', words: 'feature setup user stories dod estimate all epics inherit new feature task time writing list every epic defaults overview feature fields per epic program platform title pattern master data fields copy to epics epic & feature setup feature & pi setup' },
   { tab: 'epics', section: 'lists', page: 'Feature setup', label: 'Lists', words: 'value lists drop-down dropdown master data values team lists from azure devops built-in list team members qe list people refresh on-demand column' },
   { tab: 'epics', section: 'templates', page: 'Feature setup', label: 'User Story templates', words: 'story stories template reuse library tag' },
   // SET-41: PO & Team mapping — the former places are among the words (Setup per Epic, Team tree).
   { tab: 'mappings', section: 'owners', page: 'PO & Team mapping', label: 'Product Owners', words: 'product owner po epic owner per epic setup per epic pi review filter my epics' },
   { tab: 'mappings', section: 'members', page: 'PO & Team mapping', label: 'Team members', words: 'team tree reporting lines manager reports to org chart people & access' },
-  // SET-42: PI Review setup — the former places are among the words (PI Review setup → Review form, PI Review setup → Groups).
-  { tab: 'pireview', section: 'start', page: 'PI Review setup', label: 'Dates and reminders', words: 'dates and reminders review start locked team reminder complete your reviews completion reminder scrum master admin tool owner pi review starts from start date first day older pis comments ignored feature & pi setup pi review form review reminder prompt days before pi ends closes closure pi review meeting date meeting day move to next pi move features after the meeting' },
-  { tab: 'pireview', section: 'form', page: 'PI Review setup', label: 'Review form', words: 'pi review setup form gear fields headings learnings struggles move to next pi review meeting remarks comment scrum master advice meanings feature & pi setup pi review form' },
-  { tab: 'pireview', section: 'meeting', page: 'PI Review setup', label: 'Meeting presentation', words: 'pi review meeting presentation title page footer discussion colours accent agenda sentence slides order epics release-based streams long-running months team name' },
-  { tab: 'pireview', section: 'groups', page: 'PI Review setup', label: 'Teams', words: 'teams groups presenting general misc epics pi review meeting presentation edit teams po & team mapping' },
-  { tab: 'pireview', section: 'template', page: 'PI Review setup', label: 'PowerPoint template', words: 'pptx powerpoint template placeholders meeting template upload deck layout' },
+  // SET-42, SET-80: PI Review → Setup — the former places are among the words (Feature & PI setup → PI Review form, PO & Team mapping → Groups).
+  { tab: 'pireview', section: 'start', page: 'PI Review → Setup', label: 'Dates and reminders', words: 'dates and reminders review start locked team reminder complete your reviews completion reminder scrum master admin tool owner pi review starts from start date first day older pis comments ignored feature & pi setup pi review form review reminder prompt days before pi ends closes closure pi review meeting date meeting day move to next pi move features after the meeting' },
+  { tab: 'pireview', section: 'form', page: 'PI Review → Setup', label: 'Review form', words: 'pi review setup form gear fields headings learnings struggles move to next pi review meeting remarks comment scrum master advice meanings feature & pi setup pi review form' },
+  { tab: 'pireview', section: 'meeting', page: 'PI Review → Setup', label: 'Meeting presentation', words: 'pi review meeting presentation title page footer discussion colours accent agenda sentence slides order epics release-based streams long-running months team name' },
+  { tab: 'pireview', section: 'groups', page: 'PI Review → Setup', label: 'Teams', words: 'teams groups presenting general misc epics pi review meeting presentation edit teams po & team mapping' },
+  { tab: 'pireview', section: 'template', page: 'PI Review → Setup', label: 'PowerPoint template', words: 'pptx powerpoint template placeholders meeting template upload deck layout' },
   { tab: 'resources', section: 'people', page: 'People & access', label: 'People', words: 'region role reports to joined left team status access bulk default time tracking started people & roles' },
   { tab: 'resources', section: 'rights', page: 'People & access', label: 'Role rights', words: 'access permissions allow deny tool owner admin scrum master check access emails not in azure devops leaver give access by email' },
   { tab: 'resources', section: 'log', page: 'People & access', label: 'Change log', words: 'change log who changed what people access roles members tool owner access manager fill the log from git backfill' },
@@ -94,15 +92,18 @@ export const settingsIndex: SettingsEntry[] = [
   { tab: 'look', section: 'layout', page: 'Look & feel', label: 'Page layout', words: 'margins border width padding' },
   { tab: 'look', section: 'theme', page: 'Look & feel', label: 'Theme and zoom', words: 'dark light zoom' },
   { tab: 'look', section: 'start', page: 'Look & feel', label: 'Start view and menu', words: 'tiles classic home customize menu' },
+  { tab: 'look', section: 'remember', page: 'Look & feel', label: 'Tabs and filters', words: 'remember last tab filter period reset start' },
   { tab: 'storage', section: 'views', page: 'Data & history', label: 'Other views', words: 'connections queries backlog read-only sources by type starter views per role' },
   { tab: 'storage', section: 'shared', page: 'Data & history', label: 'Connections in Git', words: 'shared setup in git backup clean up connections' },
   { tab: 'storage', section: 'history', page: 'Data & history', label: 'Historical hours', words: 'import excel history workbook' },
-  { tab: 'storage', section: 'changes', page: 'Data & history', label: 'Changes', words: 'history audit changes who when' },
+  { tab: 'storage', section: 'githistory', page: 'Data & history', label: 'Git history', words: 'history audit changes who when owner email commits' },
   { tab: 'storage', section: 'sample', page: 'Data & history', label: 'Demo data', words: 'synthetic sample demo test data reset synthetic mvp data' },
 ]
-export function searchSettings(query: string, entries: SettingsEntry[] = settingsIndex): SettingsEntry[] {
+export const searchSettings = (query: string, entries: SettingsEntry[] = settingsIndex): SettingsEntry[] => searchByName(query, entries)
+// NAV-105: the same search over any named places (pages, their tabs and the settings).
+export function searchByName<T extends { label: string; page: string; words: string }>(query: string, entries: T[]): T[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return entries
-  const scored = entries.map((entry) => { const label = entry.label.toLowerCase(), all = `${label} ${entry.page.toLowerCase()} ${entry.words}`; return { entry, ok: words.every((word) => all.includes(word)), score: words.filter((word) => label.includes(word)).length } })
+  const scored = entries.map((entry) => { const label = entry.label.toLowerCase(), all = `${label} ${entry.page.toLowerCase()} ${entry.words}`; return { entry, ok: words.every((word) => all.includes(word)), score: words.filter((word) => label.includes(word)).length * 2 + words.filter((word) => ` ${all} `.includes(` ${word} `)).length * 2 } })
   return scored.filter((item) => item.ok).sort((a, b) => b.score - a.score).map((item) => item.entry)
 }

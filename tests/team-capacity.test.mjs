@@ -81,7 +81,7 @@ test('Azure DevOps mapping and saved-scope validation retain explicitly recorded
     'Microsoft.VSTS.Scheduling.OriginalEstimate': 9, 'Microsoft.VSTS.Scheduling.CompletedWork': 0,
   } }, config)
   const source = items.filter((entry) => entry.id !== 93).concat(zeroPto)
-  const state = validateBackup(structuredClone({ schemaVersion: 1, people: [], activities: [], efforts: [], baselines: [], periods: [], releases: [], audits: [], snapshots: [], masters: [], azureWorkItems: source }))
+  const state = validateBackup(structuredClone({ schemaVersion: 1, periods: [], audits: [], azureWorkItems: source }))
   const scope = { ...config, itemKeys: source.map((entry) => entry.key) }
   const restored = savedBacklogItems(state.azureWorkItems, scope, config)
   assert.equal(restored.find((entry) => entry.id === 93).completedWork, 0)

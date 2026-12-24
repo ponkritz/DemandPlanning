@@ -1,5 +1,5 @@
 import { completedCount, releaseDetailOf, supportedCount, type ReleaseDetail, type ReleaseStream, type StreamRelease, type SupportedEntry } from './releaseOverview.ts'
-import { allStreams, windchillOptionsForView } from './streams.ts'
+import { allStreams, windchillKindOf, windchillOptionsForView } from './streams.ts'
 import { cachedWindchillReleases, parseExportDate, type WindchillRelease } from './windchillReleases.ts'
 import { windchillCell } from './windchillViews.ts'
 import { readExports, windchillLinesOf, windchillReleasesOf, type WindchillInput } from './cumulativeReleases.ts'
@@ -27,6 +27,7 @@ export interface CountedReleaseRow {
   date: string // the date that put the release in the month (in a period: in the latest month it was counted in)
   months: string[] // YYYY-MM; a period row names every month of the period the release was counted in
   source: string
+  sourceKind: string // STR-45: Azure DevOps, Windchill or Manual upload ('' for a count an Admin entered)
   fetchedAt: string
   id?: number
   url: string // https only (SM-09, SM-615)
@@ -37,7 +38,7 @@ export interface CountedReleaseRow {
 }
 type Row = Omit<CountedReleaseRow, 'key'>
 // The Windchill exports as Pulse Check holds them; fetchedAt is when an export was imported.
-export interface WindchillData { views: WindchillInput['views']; sources: (WindchillInput['sources'][number] & { fetchedAt?: string })[]; skip?: WindchillInput['skip'] }
+export interface WindchillData { views: WindchillInput['views']; sources: (WindchillInput['sources'][number] & { fetchedAt?: string; query?: string })[]; skip?: WindchillInput['skip'] }
 // The connections by id, for the Source of a stream's rows (its view name).
 export type SourceProfile = { id: string; viewName?: string; reason?: string }
 
@@ -50,15 +51,15 @@ const nameOf = (release: Pick<StreamRelease, 'name' | 'release'>) => [release.na
 // A release of the stream's Releases list (Completed; Supported for a Tool Validations stream read from one query).
 function releaseRow(stream: ReleaseStream, release: StreamRelease, kind: CountedKind, month: string, profiles: readonly SourceProfile[]): Row {
   const detail = releaseDetailOf(release) ?? {}
-  return { stream: stream.name, kind, release: nameOf(release), type: release.type ?? '', date: ('date' in detail ? detail.date : release.approvalDate) ?? '', months: [month], source: detail.source ?? sourceOf(stream, profiles), fetchedAt: detail.fetchedAt ?? stream.fetchedAt, ...(detail.id != null ? { id: detail.id } : {}), url: releaseLink(detail.url), state: detail.state ?? '', ...(detail.noDocuments ? {} : { documents: release.documents }), details: detailsText(detail.details), entered: false }
+  return { stream: stream.name, kind, release: nameOf(release), type: release.type ?? '', date: ('date' in detail ? detail.date : release.approvalDate) ?? '', months: [month], source: detail.source ?? sourceOf(stream, profiles), sourceKind: detail.sourceKind ?? 'Azure DevOps', fetchedAt: detail.fetchedAt ?? stream.fetchedAt, ...(detail.id != null ? { id: detail.id } : {}), url: releaseLink(detail.url), state: detail.state ?? '', ...(detail.noDocuments ? {} : { documents: release.documents }), details: detailsText(detail.details), entered: false }
 }
-// A Supported Release of the stream (supportedEntries).
+// A Supported Release of the stream (supportedEntries); one added by a further source names that source (STR-43).
 function supportedRow(stream: ReleaseStream, entry: SupportedEntry, month: string, profiles: readonly SourceProfile[]): Row {
   const detail = releaseDetailOf(entry) ?? {}
-  return { stream: stream.name, kind: 'Supported', release: entry.name != null ? nameOf({ name: entry.name, release: entry.release ?? '' }) || entry.label : entry.label, type: detail.type ?? '', date: detail.date ?? '', months: [month], source: sourceOf(stream, profiles), fetchedAt: stream.fetchedAt, ...(detail.id != null ? { id: detail.id } : {}), url: releaseLink(detail.url), state: detail.state ?? '', ...(detail.documents != null ? { documents: detail.documents } : {}), details: detailsText(detail.details), entered: false }
+  return { stream: stream.name, kind: 'Supported', release: entry.name != null ? nameOf({ name: entry.name, release: entry.release ?? '' }) || entry.label : entry.label, type: detail.type ?? '', date: detail.date ?? '', months: [month], source: detail.source ?? sourceOf(stream, profiles), sourceKind: detail.sourceKind ?? 'Azure DevOps', fetchedAt: detail.fetchedAt ?? stream.fetchedAt, ...(detail.id != null ? { id: detail.id } : {}), url: releaseLink(detail.url), state: detail.state ?? '', ...(detail.documents != null ? { documents: detail.documents } : {}), details: detailsText(detail.details), entered: false }
 }
 // QV-58: a count an Admin entered is not built from rows — that many rows marked as such, nothing else filled.
-const enteredRows = (stream: ReleaseStream, kind: CountedKind, count: number, month: string): Row[] => Array.from({ length: count }, () => ({ stream: stream.name, kind, release: enteredRelease, type: '', date: '', months: [month], source: enteredSource, fetchedAt: '', url: '', state: '', details: '', entered: true }))
+const enteredRows = (stream: ReleaseStream, kind: CountedKind, count: number, month: string): Row[] => Array.from({ length: count }, () => ({ stream: stream.name, kind, release: enteredRelease, type: '', date: '', months: [month], source: enteredSource, sourceKind: '', fetchedAt: '', url: '', state: '', details: '', entered: true }))
 
 // The Windchill exports of a month: each export's line as the Supported summary counts it (windchillLinesOf — the
 // labels) with, beside each label, the release it names (windchillReleasesOf lists the same releases in the same order)
@@ -70,14 +71,14 @@ function windchillMonth(windchill: WindchillData, month: string, days?: DayRange
     const view = exports[index]?.view, source = view ? windchill.sources.find((entry) => entry.viewId === view.id) : undefined
     const releases = found[index]?.releases.length === line.releases.length ? found[index].releases : []
     const column = source && view ? cachedWindchillReleases(source.rows, source.columns.length ? source.columns : view.columns, windchillOptionsForView(view)).dateColumn : undefined
-    return { name: line.name, releases: line.releases, rowOf: (at: number, kind: CountedKind): Row => windchillRow(line.name, line.releases[at], kind, month, releases[at], column, view?.name ?? line.name, source?.fetchedAt ?? '', days) }
+    return { name: line.name, releases: line.releases, rowOf: (at: number, kind: CountedKind): Row => windchillRow(line.name, line.releases[at], kind, month, releases[at], column, view?.name ?? line.name, source?.fetchedAt ?? '', days, windchillKindOf(source)) }
   })
 }
-function windchillRow(stream: string, label: string, kind: CountedKind, month: string, release: WindchillRelease | undefined, dateColumn: string | undefined, source: string, fetchedAt: string, days?: DayRange): Row {
+function windchillRow(stream: string, label: string, kind: CountedKind, month: string, release: WindchillRelease | undefined, dateColumn: string | undefined, source: string, fetchedAt: string, days?: DayRange, sourceKind = 'Windchill'): Row {
   // The documents dated in the month, and the newest of their dates: what put the release in the month (CON-73).
   // The date as its UTC day (the day the month rule reads), so it is shown as that calendar date in every time zone.
   const dates = release && dateColumn ? release.documents.map((document) => parseExportDate(windchillCell(document.row, dateColumn))).filter((at): at is number => at !== undefined && utcMonthKey(at) === month && inDays(at, days)) : []
-  return { stream, kind, release: label, type: '', date: dates.length ? new Date(Math.max(...dates)).toISOString().slice(0, 10) : '', months: [month], source, fetchedAt, url: '', state: '', ...(release && dateColumn ? { documents: dates.length } : {}), details: '', entered: false }
+  return { stream, kind, release: label, type: '', date: dates.length ? new Date(Math.max(...dates)).toISOString().slice(0, 10) : '', months: [month], source, sourceKind, fetchedAt, url: '', state: '', ...(release && dateColumn ? { documents: dates.length } : {}), details: '', entered: false }
 }
 
 // The Supported summary's lines of a month (QV-33, QV-34, QV-36) with the row behind each release: DP's, IOCC's, CP's and

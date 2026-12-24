@@ -3,6 +3,8 @@ import { useState } from 'react'
 import type { AzureWorkItem } from '../domain'
 import { epicMatchStreams, normalizeReleaseSourceSettings } from '../releaseSettings'
 import type { PageProps } from '../pages/types'
+import { boardEpics } from '../epicChoices'
+import { EpicsSelect } from './EpicPicker'
 import { Panel } from './ui'
 
 // QV-57: Admin → Streams → Stream mapping → Epics to match Features in. Per stream (DP, CP, IOCC, Content), the QMS-0025 Epics whose
@@ -15,11 +17,7 @@ export function FeatureEpicsPanel({ store, items, canManage, fixed }: { store: P
   const [chosenStream, setStream] = useState(streams[0] ?? '')
   const stream = fixed ?? chosenStream
   const chosen = saved[stream] ?? []
-  const epics = items.filter((item) => item.workItemType === 'Epic' && (item.state.trim().toLowerCase() !== 'removed' || chosen.includes(item.id)))
-  const known = new Set(epics.map((epic) => epic.id))
-  const shown = [...epics].sort((a, b) => Number(chosen.includes(b.id)) - Number(chosen.includes(a.id)) || a.title.localeCompare(b.title))
-  const [filter, setFilter] = useState('')
-  const visible = shown.filter((epic) => !filter.trim() || `#${epic.id} ${epic.title}`.toLowerCase().includes(filter.trim().toLowerCase()))
+  const epics = boardEpics(items)
   const apply = (next: number[]) => store.update((state) => {
     const settings = normalizeReleaseSourceSettings(state.releaseSourceSettings)
     const map = { ...(settings.featureEpics ?? {}) }
@@ -30,15 +28,10 @@ export function FeatureEpicsPanel({ store, items, canManage, fixed }: { store: P
   })
   const body = <>
     <div className="form-row">
-      {!fixed && <label>Stream<select aria-label="Stream for Feature matching" value={stream} onChange={(event) => { setStream(event.target.value); setFilter('') }}>{streams.map((name) => <option key={name} value={name}>{streamLabel(name)}{saved[name]?.length ? ` (${saved[name].length})` : ''}</option>)}</select></label>}
+      {!fixed && <label>Stream<select aria-label="Stream for Feature matching" value={stream} onChange={(event) => setStream(event.target.value)}>{streams.map((name) => <option key={name} value={name}>{streamLabel(name)}{saved[name]?.length ? ` (${saved[name].length})` : ''}</option>)}</select></label>}
       <span className="muted">{chosen.length ? `${chosen.length} Epic${chosen.length === 1 ? '' : 's'} chosen` : 'Whole board (no Epic chosen)'}</span>
-      {canManage && chosen.length > 0 && <button type="button" className="ghost" onClick={() => apply([])}>Clear: whole board</button>}
     </div>
-    {!items.some((item) => item.workItemType === 'Epic') ? <p className="muted">Fetch the Time Writing connection (QMS-0025) to choose its Epics.</p> : <>
-      <input aria-label="Search Epics" placeholder="Search Epics by ID or title" value={filter} onChange={(event) => setFilter(event.target.value)} />
-      <ul className="pick-list feature-epics-list">{visible.map((epic) => <li key={epic.id}><label className="check"><input type="checkbox" disabled={!canManage} checked={chosen.includes(epic.id)} onChange={(event) => apply(event.target.checked ? [...chosen, epic.id] : chosen.filter((id) => id !== epic.id))} />#{epic.id} {epic.title}<small className="muted"> · {epic.state}</small></label></li>)}</ul>
-      {chosen.some((id) => !known.has(id)) && <p className="muted">Chosen but not on the board now: {chosen.filter((id) => !known.has(id)).map((id) => `#${id}`).join(', ')}.</p>}
-    </>}
+    {!items.some((item) => item.workItemType === 'Epic') ? <p className="muted">Fetch the Time Writing connection (QMS-0025) to choose its Epics.</p> : <EpicsSelect label="Epics to match Features in" epics={epics} value={chosen} emptyLabel="Whole board" disabled={!canManage} onChange={apply} />}
   </>
   return fixed ? <div className="feature-epics">{body}</div> : <Panel className="connection-panel feature-epics" eyebrow="FEATURE MATCHING" title="Epics to match Features in" info={featureEpicsInfo}>{body}</Panel>
 }

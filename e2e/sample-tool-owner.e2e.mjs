@@ -44,12 +44,17 @@ test('TC-SMP-03: with Git storage and a roles file, a Team Member who loads the 
   const before = repo.writes.length, callsBefore = repo.calls.length
   await loadSample(page)
   await page.locator('.sidebar nav').waitFor()
-  // The roles file is read from Git: the Team Member's own rights apply, so Admin's ＋ Add page… stays disabled with the reason.
+  // The roles file is read from Git: the Team Member's own rights apply, so Admin's ＋ Add page… offers only My Playground (PGB-90).
   await navigate(page, 'Pages & reports')
   const add = page.locator('.content').getByRole('button', { name: '＋ Add page…' }).first()
   await add.waitFor()
-  assert.equal(await add.isDisabled(), true, 'no ＋ Add page… for the Team Member')
-  assert.ok(await add.getAttribute('title'), 'the reason is given')
+  assert.equal(await add.isDisabled(), false, '＋ Add page… is open for a page of their own')
+  await add.click()
+  const dialog = page.getByRole('dialog', { name: 'Add a page' })
+  await dialog.waitFor()
+  assert.deepEqual(await dialog.getByLabel('Menu group').locator('option').allInnerTexts(), ['My Playground'], 'no shared group for the Team Member')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await dialog.waitFor({ state: 'detached' })
   assert.equal(repo.writes.length, before, 'no commit made to the team repository')
   const sent = repo.calls.slice(callsBefore).filter((call) => /^(PUT|DELETE|PATCH)\b/.test(call) || /^POST .*\/git\//.test(call)).filter((call) => !call.includes('.demand-planning-write-check'))
   assert.deepEqual(sent, [], 'no write request sent to GitHub after the sample was loaded')

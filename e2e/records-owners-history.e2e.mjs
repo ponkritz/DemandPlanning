@@ -7,7 +7,7 @@ import { riskRecords } from '../src/risks.ts'
 
 // REC-29…REC-35 (UC-49), the UAT case TC-REC-30: against a mocked GitHub (access.json and a risks/risks.json with one risk
 // Ken Ito recorded) and a fake dev.azure.com. Tia Member (Team Member) cannot change Ken's risk; Tom Owner (Tool Owner)
-// names Tia a co-owner of Risks (⋯ → Co-owners…, saved in builtin-page-tabs.json), opens the risk in the drawer and
+// names Tia a co-owner of Risks (⋯ → Page rights…, saved in builtin-page-tabs.json), opens the risk in the drawer and
 // changes it with Edit — the change is in the risk's History (risks/risks-history.json) and in the drawer; Tia, now a
 // co-owner, changes Ken's risk and sees Tom's change in its History. Synthetic data only; every step waits for what it
 // needs, never for a time.
@@ -39,10 +39,10 @@ test('TC-REC-30: the Tool Owner names a co-owner of Risks; a change made in the 
   panel = await openRecordsPage(tomOpen.page, 'Risks')
   await panel.locator('tbody tr', { hasText: 'Supplier delay' }).waitFor()
   const menu = await menuOf(tomOpen.page, 'page Risks')
-  const item = menu.getByRole('menuitem', { name: 'Co-owners…' })
+  const item = menu.getByRole('menuitem', { name: 'Page rights…' })
   await item.and(tomOpen.page.locator(':enabled')).waitFor()
   await item.click()
-  const owners = tomOpen.page.getByRole('dialog', { name: 'Co-owners of Risks' })
+  const owners = tomOpen.page.getByRole('dialog', { name: 'Who changes Risks' })
   await owners.getByRole('button', { name: /^Co-owners/ }).click()
   await owners.getByRole('checkbox', { name: /Tia Member/ }).check()
   await owners.getByRole('button', { name: 'Save to Git' }).click()
@@ -79,6 +79,18 @@ test('TC-REC-30: the Tool Owner names a co-owner of Risks; a change made in the 
   drawer = tiaOpen.page.getByRole('dialog', { name: rid })
   await drawer.getByRole('region', { name: 'History' }).getByText(tom.displayName, { exact: false }).waitFor()
   await drawer.getByRole('button', { name: 'Edit' }).and(tiaOpen.page.locator(':enabled')).waitFor()
+  await drawer.getByRole('button', { name: /^Close/ }).first().click()
+  await drawer.waitFor({ state: 'detached' })
+  // PGR-11: a co-owner sets who changes the page too — the Owner is the Tool Owner, everyone contributes.
+  const tiaMenu = await menuOf(tiaOpen.page, 'page Risks')
+  const rights = tiaMenu.getByRole('menuitem', { name: 'Page rights…' })
+  await rights.and(tiaOpen.page.locator(':enabled')).waitFor()
+  await rights.click()
+  const who = tiaOpen.page.getByRole('dialog', { name: 'Who changes Risks' })
+  await who.getByText('The Tool Owner (Admin → People & access)').waitFor()
+  await who.getByText('Everyone who sees Risks: they record entries and change the ones they recorded.').waitFor()
+  await who.getByRole('button', { name: 'Cancel' }).click()
+  await who.waitFor({ state: 'detached' })
   assert.deepEqual(tiaOpen.errors, [])
   await tiaOpen.context.close()
 })

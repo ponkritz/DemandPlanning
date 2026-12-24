@@ -82,9 +82,11 @@ export function builtinTabsReason(viewer: Viewer, git: Git, file: BuiltinTabsFil
   return gitReasonOf(git) || (viewer.readOnly ? readOnlyMenuReason : viewer.viewingAs ? 'View as is on: nothing is saved.' : '')
     || (builtinOwns(viewer, file, id) ? '' : `Only the Tool Owner and the co-owners of ${name} add and change its tabs. The Tool Owner names the co-owners with ⋯ → Co-owners… on ${name}.`)
 }
-// The co-owners of a built-in page: the Tool Owner only.
-export function builtinOwnersReason(viewer: Viewer, git: Git, id: string): string {
+// The co-owners of a built-in page: the Tool Owner only; on a page of the shared records also its co-owners (PGR-11,
+// coOwner: the viewer is one, as read from this file).
+export function builtinOwnersReason(viewer: Viewer, git: Git, id: string, coOwner = false): string {
   const name = builtinOwnerHosts[id]?.name ?? id
+  const records = !isBuiltinTabHost(id)
   return gitReasonOf(git) || (viewer.readOnly ? readOnlyMenuReason : viewer.viewingAs ? 'View as is on: nothing is saved.' : '')
-    || (viewer.manager ? '' : `Only the Tool Owner (“Manage pages and menu groups”) names the co-owners of ${name}.`)
+    || (viewer.manager || (records && coOwner) ? '' : records ? `Only the Tool Owner and the co-owners of ${name} set who changes it.` : `Only the Tool Owner (“Manage pages and menu groups”) names the co-owners of ${name}.`)
 }

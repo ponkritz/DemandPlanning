@@ -5,7 +5,7 @@ import { formatInteger } from './format.ts'
 
 // STT-04…STT-07: My User Story templates — each person's own templates, with the same fields as a shared one (title,
 // description, Epic and Release Classification tags), kept in this browser's local storage (like the other "My …"
-// settings: My bulk creation Epics, the work email), never in Git, a JSON backup, a snapshot or SharePoint. The file is
+// settings: My bulk creation Epics, the work email), never in Git or a JSON backup. The file is
 // keyed by the person's work email, so a second person on the same browser does not see them, and View as never shows
 // them. Everything read back is checked: the schema, the sizes, the ids, and no text that looks like a token or PAT.
 export const myStoryTemplatesKey = 'demand-planning-my-story-templates-v1'
@@ -62,7 +62,7 @@ export const myTemplatesOf = (file: MyStoryTemplatesFile, email: string) => emai
 // a work email, for a template without a title, with text that looks like a secret, over 100 templates or over the size.
 export function withMyTemplates(file: MyStoryTemplatesFile, email: string, list: StoryTemplateItem[]): MyStoryTemplatesFile {
   const key = owner(email)
-  if (!emailPattern.test(key)) throw new Error('Set your work email (My settings) to keep your own templates.')
+  if (!emailPattern.test(key)) throw new Error('Read your work email from your token (My settings) to keep your own templates.')
   for (const item of list) {
     if (!item.title.trim()) throw new Error('Every template needs a title.')
     const found = secretIn(`${item.title}\n${item.description}\n${item.classes.join('\n')}`)
@@ -100,7 +100,7 @@ export function saveMyStoryTemplates(file: MyStoryTemplatesFile, storage: Pick<S
 // person's (they are on that person's computer, if anywhere) nor the viewer's own; without a work email nobody owns them.
 export function myTemplatesBlocked({ email, viewingAs }: { email: string; viewingAs: boolean }) {
   if (viewingAs) return 'Viewing as someone else: personal templates are not shown, and none can be changed. Exit View as to use your own.'
-  if (!emailPattern.test(owner(email))) return 'Set your work email (My settings) to keep templates of your own.'
+  if (!emailPattern.test(owner(email))) return 'Read your work email from your token (My settings) to keep templates of your own.'
   return ''
 }
 

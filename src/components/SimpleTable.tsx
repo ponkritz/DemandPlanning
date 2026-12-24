@@ -33,7 +33,7 @@ export function SimpleTableView({ page, insight, drill = true, narrowed = false 
   }))
   const sortBy = insight.list?.sortBy && shown.some((column) => column.id === insight.list?.sortBy) ? insight.list.sortBy : ''
   const empty = data.all ? needle ? 'No row matches the search.' : 'No row matches the filters.' : narrowed ? 'No row matches the filter row above: change it, or Reset filters.' : 'No rows in the data source yet.'
-  return <DataTable id={`simple-table:${insight.id}`} columns={columns} rows={rows} rowKey={(row) => row.id} exportName={drill ? title : undefined} groupFilter
+  return <DataTable limit={limit} id={`simple-table:${insight.id}`} columns={columns} rows={rows} rowKey={(row) => row.id} exportName={drill ? title : undefined} groupFilter
     toolbar={<div className="button-row" role="group" aria-label={`${title} filters`}><input type="search" aria-label={`Search ${title}`} placeholder="Search…" value={search} onChange={(event) => setSearch(event.target.value)} /></div>}
     status={(count) => `${formatInteger(count)} of ${formatInteger(data.matched)} row${data.matched === 1 ? '' : 's'}${cut ? ` (the first ${formatInteger(limit!)} listed)` : ''}`}
     {...(sortBy ? { defaultSort: { id: sortBy, desc: Boolean(insight.list?.desc) } } : {})} empty={empty} />

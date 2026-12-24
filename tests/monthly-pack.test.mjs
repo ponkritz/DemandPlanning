@@ -50,7 +50,7 @@ test('Epic counts: descendants without Tasks, open / closed in month / closed YT
 })
 
 test('the pack: releases per line, supported counts, YoY from last year, capacity lines and slide text (PCK-03, PCK-05)', () => {
-  const streams = { '2026-10': [{ name: 'DP', releases: ['DoseNav 2.1.0'], supported: 3 }, { name: 'IOCC', releases: ['Gateway 5.0 (Core)'], supported: 1 }, { name: 'S&S IT', releases: ['CareLink 3.2'], supported: 1 }], '2026-09': [{ name: 'DP', releases: [], supported: 2 }], '2025-10': [{ name: 'DP', releases: [], supported: 2 }], '2025-04': [{ name: 'IOCC', releases: [], supported: 2 }] }
+  const streams = { '2026-10': [{ name: 'DP', releases: ['DoseNav 2.1.0'], supported: 3 }, { name: 'IOCC', releases: ['Gateway 5.0 (Core)'], supported: 1 }, { name: 'S&S IT', releases: ['DemoLink 3.2'], supported: 1 }], '2026-09': [{ name: 'DP', releases: [], supported: 2 }], '2025-10': [{ name: 'DP', releases: [], supported: 2 }], '2025-04': [{ name: 'IOCC', releases: [], supported: 2 }] }
   const items = [item(1, 'Epic', 'Active'), item(2, 'Feature', 'Closed', { parentId: 1, closedDate: '2026-10-09T00:00:00Z', title: 'PPU rollout' }), item(3, 'Feature', 'Closed', { parentId: 1, closedDate: '2025-02-09T00:00:00Z' })]
   const setup = { ...defaultPackSetup, lines: defaultPackSetup.lines.map((line) => line.id === 'ppu' ? { ...line, epicIds: [1] } : line) }
   const notes = { ...emptyNotes('2026-10'), text: { focusAreas: 'Agent governance\nDashboard releases' }, kpiValues: { teds: '99%' } }
@@ -66,7 +66,7 @@ test('the pack: releases per line, supported counts, YoY from last year, capacit
   assert.deepEqual(pack.kpis.map((row) => [row.label, row.value, row.manual]).slice(0, 2), [['Utilization (YTD)', '104.1%', false], ['TEDs Compliance', '99%', true]])
   const [first, second] = packSlides(pack)
   assert.deepEqual(first.boxes.map((box) => box.title), ['Actions/Deliverables Realized', 'Observations, Challenges & Risks', 'Focus Areas for Next Months', 'Support Requested / Topics to Highlight'])
-  assert.deepEqual(first.boxes[0].lines, ['Serviceability - CareLink 3.2', 'Digital Platform - DoseNav 2.1.0', 'Interoperability - Gateway 5.0 (Core)', 'PPU - PPU rollout'])
+  assert.deepEqual(first.boxes[0].lines, ['Serviceability - DemoLink 3.2', 'Digital Platform - DoseNav 2.1.0', 'Interoperability - Gateway 5.0 (Core)', 'PPU - PPU rollout'])
   assert.deepEqual(first.boxes[2].lines, ['Agent governance', 'Dashboard releases'], 'typed text fills a box')
   assert.ok(second.boxes.find((box) => box.key === 'risks').lines[0].startsWith('Overload: 107.5%'), 'overload above 100% is a risk line')
   assert.match(slideText(second), /Performance Pulse update — October 2026 Update\n\nSummary\n• Actual utilization was 107\.5% in October 2026\./)

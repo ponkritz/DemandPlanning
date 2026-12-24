@@ -1,5 +1,6 @@
 import { showsInMenu, viewNameOf, type AzureConnectionProfileSummary } from './azureCredentials.ts'
 import { allStreams, profileForStream, windchillStreamExports } from './streams.ts'
+import { pageMemory } from './pageMemory.ts'
 
 // The Azure DevOps menu: every connection marked "Show in menu", named by its View name (else the connection name).
 // The active Time Writing connection is the editable backlog; every other shown connection is a read-only view.
@@ -30,8 +31,8 @@ export function backlogViews(profiles: ViewProfile[], activeId: string): Backlog
 }
 
 const tabKey = 'demand-planning-backlog-tab-v1'
-export function loadBacklogTab(storage: Pick<Storage, 'getItem'> = localStorage) { try { return storage.getItem(tabKey) ?? '' } catch { return '' } }
-export function saveBacklogTab(id: string, storage: Pick<Storage, 'setItem'> = localStorage) { try { storage.setItem(tabKey, id) } catch { /* kept for this session */ } }
+export function loadBacklogTab(storage: Pick<Storage, 'getItem'> = pageMemory) { try { return storage.getItem(tabKey) ?? '' } catch { return '' } }
+export function saveBacklogTab(id: string, storage: Pick<Storage, 'setItem'> = pageMemory) { try { storage.setItem(tabKey, id) } catch { /* kept for this session */ } }
 
 // The menu's "Other views": every read-only view shown in the menu that is not one of the default Azure streams
 // (DP, CP, IOCC, Content, Tool Validations, which sit under Release Details), from an on-prem server or the cloud, and

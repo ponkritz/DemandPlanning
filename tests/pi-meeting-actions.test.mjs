@@ -293,9 +293,9 @@ test('TC-PIR-365: PIR-261 — PI Review Testing retired: no page, no area, no Ro
   assert.doesNotMatch(saved, /pitesting/)
   assert.match(saved, /"permissions": 17/)
   // A pin, hidden entry or page count of it is left out where it is read; a key of it opens PI Review.
-  const views = parseViews(JSON.stringify({ schema: 1, kind: 'personal-views', sections: {}, menu: { pinned: ['pitesting', 'snapshots'], hidden: ['pitesting'] }, filters: {} }))
+  const views = parseViews(JSON.stringify({ schema: 1, kind: 'personal-views', sections: {}, menu: { pinned: ['pitesting', 'health'], hidden: ['pitesting'] }, filters: {} }))
   const known = (id) => pages.find((page) => page.id === id)
-  assert.deepEqual(views.menu.pinned.flatMap((id) => known(id) ? [known(id).label] : []), ['Snapshots'])
+  assert.deepEqual(views.menu.pinned.flatMap((id) => known(id) ? [known(id).label] : []), ['Backlog Health'])
   assert.deepEqual(views.menu.hidden.flatMap((id) => known(id) ? [id] : []), [])
   const stored = { [usageKey]: JSON.stringify({ enabled: true, since: '2026-11-01', counts: { pitesting: 4, pireview: 2 } }) }
   assert.deepEqual(loadUsage({ getItem: (key) => stored[key] ?? null }).counts, { pireview: 2 })

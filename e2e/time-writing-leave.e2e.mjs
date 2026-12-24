@@ -7,7 +7,7 @@ import { navigate, openPage, profileItem, startApp, text } from './helpers.mjs'
 
 // Time Writing — leaving with unsaved changes (ACT-45…ACT-51; TC-ACT-38 UAT, TC-ACT-40…TC-ACT-45). Against the mocked
 // dev.azure.com of time-writing-row-lock.e2e.mjs (it records every POST and PATCH and can hold one write until the test
-// lets it go, or refuse it): with the Unsaved changes tile shown, a menu click, the profile menu, Search settings, View
+// lets it go, or refuse it): with the Unsaved changes tile shown, a menu click, the profile menu, Search pages and settings, View
 // as, the header's Month, the Person picker and Take the tour first ask "Discard the unsaved Time Writing changes?" —
 // Keep editing, Escape and × change nothing, Discard changes clears what was typed and then does what was asked for;
 // without the tile nothing is asked. Another month or person starts empty, and a save held in one month neither locks
@@ -447,7 +447,7 @@ test('TC-ACT-43: reloading with unsaved hours raises the browser\'s leave dialog
   await context.close()
 })
 
-test('TC-ACT-40: the profile menu, Search settings and View as ask the same question; Exit View as for a person asks as a change of the person', async () => {
+test('TC-ACT-40: the profile menu, Search pages and settings and View as ask the same question; Exit View as for a person asks as a change of the person', async () => {
   const { page, context, errors, azure, taskRow, saveNamed, tile, marked } = await openTimeWriting()
   const { ask, asked, keep, discard, heading, onPage, left } = shell(page)
   const a = taskRow(202), sams = taskRow(802)
@@ -465,15 +465,15 @@ test('TC-ACT-40: the profile menu, Search settings and View as ask the same ques
   await keep()
   await still('User guide, Keep editing')
   assert.equal(await docsTab(), tabBefore, 'nothing was changed by the click that was not followed')
-  // Search settings (Ctrl K): the search itself is no page change; opening a result is.
+  // Search pages and settings (Ctrl K): the search itself is no page change; opening a result is.
   await page.keyboard.press('Control+k')
-  const search = page.getByRole('dialog').filter({ hasText: 'Search settings' })
-  await search.getByLabel('Search settings').fill('period control')
+  const search = page.getByRole('dialog').filter({ hasText: 'Search pages and settings' })
+  await search.getByLabel('Search pages and settings').fill('period control')
   assert.equal(await ask.count(), 0, 'searching does not ask')
-  await search.getByLabel('Search settings').press('Enter')
+  await search.getByLabel('Search pages and settings').press('Enter')
   await asked(1, label, 'Opening another page')
   await keep()
-  await still('Search settings, Keep editing')
+  await still('Search pages and settings, Keep editing')
   if (await search.count()) { await page.keyboard.press('Escape'); await search.waitFor({ state: 'detached' }) }
   // View as…: choosing is no change; starting it opens the start page as that person — asked first.
   await profileItem(page, 'View as…')

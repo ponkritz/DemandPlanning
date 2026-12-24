@@ -4,7 +4,6 @@ import type { DataColumn } from './DataTable'
 import { monthName } from '../format'
 import { Info, Metric, Metrics, Modal } from './ui'
 import { ViewActions, type ViewAction } from './ViewActions'
-import { useSettingGear } from '../usePageSettingsGear'
 
 // UI-STANDARDS §10 (QV-62): the parts every stream's Release page (DP, CP, IOCC, Content, Tool Validations, S&S IT,
 // ECP) shows in the same order — (1) the source bar, (2) the counts, (3) the Releases | Source data tabs
@@ -49,8 +48,6 @@ export interface CountValue { value: number | string; hint?: ReactNode }
 // pick: Completed and Supported filter the Releases table (a second click, or Clear, shows every row again).
 // QV-84, QV-86: period — the PI or Date range counted (its name in "Releases in …"), about — the ⓘ line that names it and its rule.
 export function ReleaseCounts({ month, period, about, releases, completed, supported, counted, noun, inline = false, pick, children }: { month: string; period?: string; about?: ReactNode; releases: CountValue; completed?: CountValue; supported?: CountValue; counted: ReactNode; noun?: 'validations'; inline?: boolean; pick?: CountedPick; children?: ReactNode }) {
-  // SET-46: the item ⚙ of the figure a shared setting drives (null on other pages and without the right, SET-53).
-  const gear = useSettingGear()
   const label = period ?? monthName(month)
   const info = about ? <><ul>{about}</ul>{counted}</> : counted
   const tool = noun === 'validations'
@@ -58,7 +55,7 @@ export function ReleaseCounts({ month, period, about, releases, completed, suppo
     const tiles = [[`${tool ? 'Validations' : 'Releases'} in ${label}`, releases], ...(completed ? [['Completed', completed]] : []), ...(supported ? [['Supported', supported]] : [])] as [string, CountValue][]
     const full = (short: string) => tool && short !== tiles[0][0] ? `${short} validations` : short
     return <div className="release-counts release-counts-inline" role="group" aria-label={`Counts of ${label}`}>
-      <Metrics>{tiles.map(([short, count], index) => <Metric key={short} label={short} setting={index === 1 && completed ? gear('counts', { month }) : undefined} value={count.value} />)}</Metrics>
+      <Metrics>{tiles.map(([short, count]) => <Metric key={short} label={short} value={count.value} />)}</Metrics>
       <Info label="What was counted" iconOnly><ul>{tiles.map(([short, count]) => <li key={short}><strong>{full(short)}</strong>: {count.value}{count.hint ? <> — {count.hint}</> : null}</li>)}{about}</ul>{counted}</Info>
       {children}
     </div>
@@ -66,7 +63,7 @@ export function ReleaseCounts({ month, period, about, releases, completed, suppo
   return <div className="release-counts">
     <Metrics>
       <Metric label={`${tool ? 'Validations' : 'Releases'} in ${label}`} value={releases.value} hint={releases.hint} />
-      {completed && <Metric label={tool ? 'Completed validations' : 'Completed'} setting={gear('counts', { month })} value={completed.value} hint={completed.hint} {...pressOf(pick, 'completed')} />}
+      {completed && <Metric label={tool ? 'Completed validations' : 'Completed'} value={completed.value} hint={completed.hint} {...pressOf(pick, 'completed')} />}
       {supported && <Metric label={tool ? 'Supported validations' : 'Supported'} value={supported.value} hint={supported.hint} {...pressOf(pick, 'supported')} />}
     </Metrics>
     <p className="release-counts-info"><Info label="What was counted">{info}</Info></p>

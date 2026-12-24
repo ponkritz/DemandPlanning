@@ -39,7 +39,7 @@ function SetupEditor({ kind, env, onClose }: { kind: RecordKindKey; env: Records
   const [asking, setAsking] = useState(false)
   const [saving, setSaving] = useState(false)
   const changed = on !== saved.on
-  const why = env.blocked || (!env.by ? 'Your name is not known yet: set your work email (My settings) and fetch the Time Writing data — the setup is saved with who changed it.' : saving ? 'Saving to Git — see Background jobs.' : !changed && !store.error ? 'Nothing is changed yet.' : '')
+  const why = env.blocked || (!env.by ? 'Your name is not known yet: read your work email from your token (My settings) and fetch the Time Writing data — the setup is saved with who changed it.' : saving ? 'Saving to Git — see Background jobs.' : !changed && !store.error ? 'Nothing is changed yet.' : '')
   // REC-06, REC-08: turning a kind off, or replacing a file that cannot be used, asks first.
   const needsAsk = (saved.on && !on) || Boolean(store.error)
   function save() {

@@ -96,6 +96,6 @@ test('MYD-34: My dashboard hands MyHoursTable the same report items as Team Capa
   const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
   const pages = read('../src/AppPages.tsx')
   assert.match(pages, /<MyDashboardPage month=\{month\} azure=\{reportAzure\}/)
-  assert.match(pages, /<TeamCapacityPage azure=\{reportAzure\}/)
+  assert.match(pages, /<TeamCapacityPage key=\{`teamcapacity:\$\{pageVisit\}`\} azure=\{reportAzure\}/)
   assert.match(read('../src/pages/MyDashboardPage.tsx'), /<MyHoursTable items=\{azure\.items\}/)
 })

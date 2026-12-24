@@ -2,14 +2,13 @@ import type { AzureWorkItem } from './domain'
 import type { ReleaseEntry } from './releaseSettings.ts'
 import { fieldOf } from './fieldOf.ts'
 import { dpFeatureTitle, dpProgramOf, dpServiceOf, dpVersionOf, type BoardHit } from './dpBoardMatch.ts'
-import { dpReleaseName } from './dpMilestones.ts'
 import { bulkSetFor, type EpicSetup, type ReleaseTypeSetup } from './featureSetup.ts'
 import { detectClassification, type ClassRule } from './epicSetup.ts'
 import type { QeEntry, QeSource } from './qePage.ts'
 
 // DP releases (Release Details → DP, under the DP bulk creation Epic, QV-59): the release type from the version, the QE
-// from the QE page (an On-Demand Table page, DPF-02), the possible QEs from the earlier releases of the same product, and the plan for creating their
-// Features in bulk.
+// from the QE page (an On-Demand Table page, DPF-02), the possible QEs from the same page (DPF-03), and the plan for creating their Features
+// in bulk.
 
 // DPF-01: x.y.z.a — X.0.0.0 Major, x.y.0.0 Minor (both a Release), x.y.z.0 MLD and x.y.z.a Platform Update (both a PU).
 // Missing parts count as 0 ("4.2" is 4.2.0.0); a leading "v" is ignored; anything else has no type.
@@ -71,50 +70,10 @@ export function ioccPlan(releases: ReleaseEntry[], options: { setup?: EpicSetup;
   })
 }
 
-// DPF-03: the possible QEs of a release — the people assigned to the earlier releases of the same product (same PsName)
-// in the DP data, newest release first, without the mapped QE and without the release's own Assigned To; at most 5.
-const versionParts = (version: string) => version.replace(/^v/i, '').split('.').map((part) => Number(part) || 0)
-const compareVersions = (a: string, b: string) => { const x = versionParts(a), y = versionParts(b); for (let at = 0; at < Math.max(x.length, y.length); at++) { const d = (x[at] ?? 0) - (y[at] ?? 0); if (d) return d } return 0 }
+// DPF-03: the possible QEs of a release — the Possible QE column of the QE page, by the same product rule as the QE;
+// empty when the column is not chosen or the page names none. Nothing is worked out from Azure DevOps.
+export const possibleQesFor = (row: AzureWorkItem, source: QeSource | null | undefined): string => source && 'rows' in source && source.possible ? qeFor(row, { rows: source.possible })?.qe ?? '' : ''
 const personName = (value: string) => value.replace(/\s*<[^>]*>\s*$/, '').trim()
-// NFR-12: the rows of each product, newest version first (a stable sort, so the order is the one the filter-then-sort
-// gave), worked out once per DP data set instead of scanning every row for every row (seconds with thousands of rows).
-const productIndexes = new WeakMap<AzureWorkItem[], Map<string, AzureWorkItem[]>>()
-function productIndex(rows: AzureWorkItem[]) {
-  let index = productIndexes.get(rows)
-  if (index) return index
-  index = new Map()
-  for (const other of rows) { const key = norm(dpReleaseName(other).name); const list = index.get(key); if (list) list.push(other); else index.set(key, [other]) }
-  for (const list of index.values()) list.sort((a, b) => compareVersions(dpRowVersion(b), dpRowVersion(a)))
-  productIndexes.set(rows, index)
-  return index
-}
-// The search over every row, without the index (the tests compare both).
-export function possibleQesScan(row: AzureWorkItem, rows: AzureWorkItem[], qe = ''): string[] {
-  const product = norm(dpReleaseName(row).name)
-  if (!product) return []
-  const earlier = rows.filter((other) => other.id !== row.id && norm(dpReleaseName(other).name) === product && compareVersions(dpRowVersion(other), dpRowVersion(row)) < 0)
-    .sort((a, b) => compareVersions(dpRowVersion(b), dpRowVersion(a)))
-  return qeNames(earlier, row, qe)
-}
-export function possibleQes(row: AzureWorkItem, rows: AzureWorkItem[], qe = ''): string[] {
-  const product = norm(dpReleaseName(row).name)
-  if (!product) return []
-  const version = dpRowVersion(row)
-  return qeNames((productIndex(rows).get(product) ?? []).filter((other) => other.id !== row.id && compareVersions(dpRowVersion(other), version) < 0), row, qe)
-}
-// The people of the earlier releases, newest first: not the release's own Assigned To, not the QE, each once, at most 5.
-function qeNames(earlier: AzureWorkItem[], row: AzureWorkItem, qe: string) {
-  const own = norm(personName(row.assignedTo ?? '')), mapped = norm(qe)
-  const names: string[] = []
-  for (const other of earlier) {
-    const name = personName(other.assignedTo ?? '')
-    const key = norm(name)
-    if (!key || key === 'unassigned' || key === own || key === mapped || names.some((entry) => norm(entry) === key)) continue
-    names.push(name)
-    if (names.length === 5) break
-  }
-  return names
-}
 
 // The email of a person named on the QE page: the name itself when it is an email, else the email Azure DevOps shows
 // for that name on the QMS-0025 board (Assigned To of any work item), matched ignoring case.

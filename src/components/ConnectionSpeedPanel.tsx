@@ -108,7 +108,7 @@ export function ConnectionSpeedPanel({ profiles, thresholds, viewingAs = false, 
       <Notice tone="info">{speedInformationOnly}</Notice>
       {rows.length > 0 && <WriteBlocked reason={blocked} />}
       <DataTable id="connection-speed" columns={columns} rows={rows} rowKey={(row) => row.id} exportName="Connection speed" defaultSort={{ id: 'connection', desc: false }}
-        empty={<EmptyState title="No connection on this computer yet. Add one in Servers and PATs." />} />
+        empty={<EmptyState title="No connection on this computer yet. Add one in Connections." />} />
     </TablePanel>
     <TablePanel className="git-storage-speed" title="Git storage"
       info={<ul>

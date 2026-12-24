@@ -5,6 +5,7 @@ import type { DataColumn } from './DataTable'
 import { formulaFromStored, formulaSortValue, formulaText, formulaToStored, localToday, resultTypeLabel, type Evaluated, type FormulaColumn } from '../onDemandFormula'
 import { engineColumns, engineId, formulaTable, maxColumns, maxDescription, maxName, newFormulaId, removalProblem, setupError, tableKey, type FormulaSetup, type FormulaTable, type FormulaTableModel, type RawColumn } from '../tableFormulas'
 import { useTableFormulasEnv } from '../useTableFormulas'
+import { usesLookup } from '../formulaLookups'
 
 // QFC-01…QFC-15 Formula columns in the tables of a view (Source data) and of a Release page (Releases): a computed column
 // per row from the other columns of the table, in the language and with the Formula field of the On-Demand pages (QFC-02).
@@ -19,7 +20,9 @@ export function useFormulaColumns<T extends object>({ viewId, table, tableName, 
   const today = localToday()
   const [open, setOpen] = useState(false)
   // QFC-14: compiled once per change of the rows or the setup; nothing at all for a table without Formula columns beyond the types.
-  const model = useMemo(() => formulaTable(raw, rows, setups, today), [raw, rows, setups, today])
+  // QFC-19: the On-Demand pages are followed only by a table that looks in them.
+  const lookups = setups.some((setup) => usesLookup(setup.formula)) ? env.lookups : undefined
+  const model = useMemo(() => formulaTable(raw, rows, setups, today, lookups), [raw, rows, setups, today, lookups])
   const columns = useMemo(() => setups.map((setup) => formulaDataColumn(setup, model)), [setups, model])
   if (!key) return { columns: noColumns as DataColumn<T>[], columnsExtra: null, notices: null, active: false }
   const broken = setups.filter((setup) => model.problems.has(setup.id))
@@ -77,7 +80,7 @@ function FormulaColumnsDialog<T extends object>({ tableLabel, tableName, model, 
   tableLabel: string; tableName: string; model: FormulaTableModel<T>; setups: FormulaSetup[]; previews: T[]; canChange: boolean; why: string
   label: (row: T) => string; onSave: (columns: FormulaSetup[]) => Promise<unknown>; onClose: () => void
 }) {
-  const base = model.base
+  const base = model.base, { lookups } = useTableFormulasEnv()
   const [drafts, setDrafts] = useState<Draft[]>(() => setups.map((setup) => ({ id: setup.id, name: setup.name, description: setup.description ?? '', formula: formulaFromStored(setup.formula, model.columns) })))
   const [error, setError] = useState('')
   const [removing, setRemoving] = useState<string | null>(null)
@@ -91,7 +94,7 @@ function FormulaColumnsDialog<T extends object>({ tableLabel, tableName, model, 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     const next = storedOf(drafts, base)
-    const problem = setupError(base, next)
+    const problem = setupError(base, next, lookups)
     if (problem) { setError(problem); return }
     setBusy(true); setError('')
     try { await onSave(next); onClose() }
@@ -124,7 +127,7 @@ function FormulaColumnsDialog<T extends object>({ tableLabel, tableName, model, 
           </span>
         </div>
         <label className="od-description">Description<textarea aria-label={`Formula column ${index + 1} description`} rows={2} maxLength={maxDescription} value={draft.description} placeholder="What it shows, e.g. “Hours left in the plan.”" onChange={(event) => edit(draft.id, { description: event.target.value })} /><small>Shown behind ⓘ on the column heading, with the formula; up to {maxDescription} characters.</small></label>
-        <FormulaField ariaLabel={`Formula column ${index + 1} formula`} groupLabel={`Columns to insert into the formula of ${clean(draft.name) || `column ${index + 1}`}`} columns={live} self={engineId(draft.id)} text={draft.formula} onChange={(formula) => edit(draft.id, { formula })}
+        <FormulaField lookups={lookups} ariaLabel={`Formula column ${index + 1} formula`} groupLabel={`Columns to insert into the formula of ${clean(draft.name) || `column ${index + 1}`}`} columns={live} self={engineId(draft.id)} text={draft.formula} onChange={(formula) => edit(draft.id, { formula })}
           noRows="the table has no rows yet to preview." insertable={live.filter((column) => column.id !== engineId(draft.id) && column.name.trim())} rows={previews.map((row, at) => ({ key: String(at), label: label(row), row: model.rowOf(row) }))} />
       </li>)}</ol>
       <div><button type="button" className="ghost" disabled={drafts.length >= maxColumns} onClick={() => change([...drafts, { id: newFormulaId(), name: '', description: '', formula: '', isNew: true }])}>＋ Add formula column</button>{drafts.length >= maxColumns && <> <span className="muted" role="status">At most {maxColumns} Formula columns per table.</span></>}</div>

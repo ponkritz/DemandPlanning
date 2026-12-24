@@ -1,21 +1,22 @@
 import { useState } from 'react'
 import type { Action } from '../access'
-import { designTabs, type DesignTab } from '../designTabs'
+import { designGroups, designTabs, type DesignTab } from '../designTabs'
 import { openDocs } from '../docsLink'
 import { slug } from '../markdown'
-import { sectionsFor } from '../settingsTabs'
+import { pickSection, rememberedSection, saveSettingsSection, sectionsFor } from '../settingsTabs'
 import type { useAppStore } from '../store'
 import { normalizeTableDefaults, tableDefaults, type TableDefaults } from '../tableDefaults'
 import type { GitStorage } from '../useGitStorage'
 import { DesignPreview } from './DesignPreview'
 import { tabEditors, type TabEditor } from './DesignTabs'
 import { GitSyncBar } from './GitStorage'
-import { SectionTabs } from './SectionTabs'
+import { ScopeChip } from './ScopeChip'
+import { SectionIndex } from './SectionIndex'
 import { Modal, Panel, SettingsSummary, WriteBlocked } from './ui'
 
 // UI-52 (product owner, 18 Dec 2026: "Make design defaults as a separate page in Admin and move sections as tabs";
 // "Every UI / UX design is there — put it in Design Defaults"): Admin → Design defaults — the team's shared design
-// defaults, a tab per kind of component of UI-STANDARDS. A settable tab is a summary with Edit… — a pop-up with Cancel and
+// defaults, an entry per kind of component of UI-STANDARDS in the index on the left (UI-63). A settable one is a summary with Edit… — a pop-up with Cancel and
 // Save (Save only after a change), so nothing shared changes on a single tick (UI-STANDARDS §3) —, its live preview
 // (UI-50) and its fixed rules; the other tabs show their fixed rules only, each with its section in Documentation (UI-59).
 // One Reset to the built-in defaults… for the whole page asks first. Every save names the person in the change log and is
@@ -30,10 +31,17 @@ export function DesignDefaultsPage({ store, git, canEdit, by, can }: { store: Re
     return draft
   })
   const shown = sectionsFor('design', can)
+  const [asked, setAsked] = useState(() => rememberedSection('design'))
+  const chosen = pickSection(shown.map((section) => section.key), asked)
+  const section = shown.find((entry) => entry.key === chosen), tab = designTabs.find((entry) => entry.key === chosen)
+  const groups = designGroups.map((group) => ({ label: group.label, items: shown.filter((entry) => group.keys.some((key) => key === entry.key)).map((entry) => ({ key: entry.key, label: entry.label })) }))
   return <div className="design-page">
     <div className="design-actions"><GitSyncBar git={git} /><button type="button" className="ghost" disabled={!canEdit} title={reason || undefined} onClick={() => setResetting(true)}>Reset to the built-in defaults…</button></div>
     <WriteBlocked reason={reason} />
-    <SectionTabs page="design" sections={shown.map((section) => { const tab = designTabs.find((entry) => entry.key === section.key)!; return { key: tab.key, label: tab.label, scope: section.scope, node: <DesignTabView tab={tab} current={current} canEdit={canEdit} reason={reason} onSave={save} /> } })} />
+    <SectionIndex id="design" label="Design defaults" groups={groups} chosen={chosen} onChoose={(key) => { setAsked(key); saveSettingsSection('design', key) }}>
+      {section?.scope && <div className="scope-line"><ScopeChip scope={section.scope} /></div>}
+      {tab && <DesignTabView key={tab.key} tab={tab} current={current} canEdit={canEdit} reason={reason} onSave={save} />}
+    </SectionIndex>
     {resetting && <Modal eyebrow="SETTINGS · DESIGN DEFAULTS" title="Reset every design default?" form={false} onClose={() => setResetting(false)}>
       <p>Every tab of Design defaults — tables, charts, pop-ups, drawers, KPI cards, filters, dates and numbers and the page layout — goes back to the built-in defaults <strong>for everyone</strong> (after Save to Git). Each person's own choices (per table, their own page layout) stay.</p>
       <div className="modal-actions"><button type="button" className="ghost" onClick={() => setResetting(false)}>Cancel</button><button type="button" className="danger-button" onClick={() => { save(tableDefaults, 'Reset to the built-in defaults'); setResetting(false) }}>Reset for everyone</button></div>

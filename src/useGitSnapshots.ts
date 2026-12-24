@@ -1,5 +1,5 @@
 import { assertCanManageStreams } from './accessSave'
-import { useCallback, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { useAppStore } from './store'
 import { deleteFile, fileSha, GitConflictError, gitRequestCount, listFolder, readRawFile, readTextFile, siblingConfig, writeTextFile, type GitConfig } from './gitStorage'
 import { applySnapshots, parseSnapshot, serializeSnapshot, snapshotDigest, snapshotFile, snapshotFileName, snapshotFolder, type SnapshotFile, type ViewSnapshot } from './gitSnapshots'
@@ -11,9 +11,6 @@ import { loadAzureConnectionProfile, saveAzureConnectionProfile, type AzureConne
 import { connectionKey, parseViewsReset, resetPending, viewsResetPath } from './viewDefinitions'
 import { isOtherView } from './otherViews'
 import { saveMeasurement, speedThresholdsOf, startGitMeasurement } from './connectionSpeed'
-import { freezeSnapshot, listSnapshots as listLteSnapshots, uploadSnapshot } from './cloudSnapshots'
-import { appBuild } from './buildInfo'
-import type { Snapshot } from './domain'
 import type { GitViews } from './useGitViews'
 
 // The last saved digest of each on-prem view and Windchill export (only used for commit messages and to skip unchanged
@@ -28,21 +25,11 @@ type SnapshotsNeeds = Pick<GitViews, 'readViewRemovals'> & {
   writeCheck: { current: Promise<boolean | null> }
 }
 
-// Part of useGitStorage: the LTE / PI Review snapshots, the on-prem views' data (azure-data/) and the Windchill exports
+// Part of useGitStorage: the on-prem views' data (azure-data/) and the Windchill exports
 // (windchill-data/, windchill-analysis/) in Git.
 // GIT-61: the version (blob sha) of each Windchill export file read from Git in this page load, by file name.
 const exportVersions = new Map<string, string>()
 export function useGitSnapshots({ store, isSample, config, token, writeCheck, readViewRemovals }: SnapshotsNeeds) {
-  // SNP-04…08: LTE / PI Review snapshots as new files in lte-snapshots/ of the Git data repository (SharePoint is in the
-  // backlog). Only with a token that can write, never with the synthetic sample; nothing is kept in the browser.
-  async function saveSnapshot(type: Snapshot['type'], month: string, createdBy: string) {
-    if (!config || !token) throw new Error('Connect Git storage first (My settings → Servers and PATs). Snapshots are not kept in the browser.')
-    if (isSample) throw new Error('Synthetic sample data is loaded. Snapshots are not saved to Git.')
-    if ((await writeCheck.current) === false) throw new Error('Your Git token can read but not save, so the snapshot was not saved.')
-    return uploadSnapshot(config, token, freezeSnapshot(store.state, type, month, createdBy, appBuild))
-  }
-  const listSnapshots = useCallback(async () => (config && token ? listLteSnapshots(config, token) : []), [config, token])
-
   // Removes the data saved to Git for connections that no longer exist (azure-data/<connection>.json); returns how many.
   async function removeSnapshots(ids: string[], commitMessage: string) {
     if (!config || !token) throw new Error('Connect Git storage first.')
@@ -183,7 +170,7 @@ export function useGitSnapshots({ store, isSample, config, token, writeCheck, re
   // replaced only by newer ones, and an export not set up here is added.
   // The Location analysis of an export (windchillLocationsFile) to windchill-analysis/<export>-locations.json.
   async function pushWindchillAnalysis(viewId: string, text: string, message: string): Promise<string> {
-    if (!config || !token) throw new Error('Connect Git storage (My settings → Servers and PATs) first.')
+    if (!config || !token) throw new Error('Connect Git storage (My settings → Connections) first.')
     if (isSample) throw new Error('Not saved while the sample data is shown.')
     const target = siblingConfig(config, `${windchillAnalysisFolder}/${viewId}-locations.json`)
     const sha = await fileSha(target, token)
@@ -229,5 +216,5 @@ export function useGitSnapshots({ store, isSample, config, token, writeCheck, re
     store.update((draft) => { draft.windchillSources = applyWindchillSnapshots(draft.windchillSources, files).sources; return draft })
     return { files: files.length, applied, added: added.length, failed }
   }
-  return { saveSnapshot, listSnapshots, removeSnapshots, snapshotNotes, pushSnapshot, pullSnapshots, pullSnapshot, pushWindchill, windchillExportFiles, deleteWindchillExport, pushWindchillAnalysis, pullWindchillOne, pullWindchill, pullWindchillChanged }
+  return { removeSnapshots, snapshotNotes, pushSnapshot, pullSnapshots, pullSnapshot, pushWindchill, windchillExportFiles, deleteWindchillExport, pushWindchillAnalysis, pullWindchillOne, pullWindchill, pullWindchillChanged }
 }

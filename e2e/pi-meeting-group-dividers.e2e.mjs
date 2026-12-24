@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { navigate, openPage, startApp, clickMeeting } from './helpers.mjs'
+import { openPage, startApp, clickMeeting, openPiFeatures, openPiSetup } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
@@ -102,7 +102,7 @@ async function slidesShown(dialog) {
   return slides
 }
 const openMeeting = async (page) => {
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-table tr[data-row-key="example/project/204"]').waitFor()
   await clickMeeting(page.getByRole('button', { name: 'Open PI Meeting', exact: true }))
   const dialog = page.getByRole('dialog', { name: /^PI Review Meeting — PI 2026\.4 · / })
@@ -139,10 +139,8 @@ test('TC-PIR-370: with groups the sections per person start with a divider per g
   await dialog.getByRole('button', { name: 'Close', exact: true }).first().click()
   await dialog.waitFor({ state: 'detached' })
 
-  // 2. Admin → PI Review setup → Meeting presentation: tick "Show the counts on team dividers" and save.
-  await navigate(page, 'PI Review setup')
-  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Meeting presentation' })
-  if (await tab.count()) await tab.click()
+  // 2. PI Review → Setup → Meeting presentation: tick "Show the counts on team dividers" and save.
+  await openPiSetup(page)
   const panel = page.locator('article.pir-meeting-setup')
   await panel.getByText('Not shown', { exact: true }).waitFor()
   await panel.getByRole('button', { name: 'Edit meeting presentation…' }).click()

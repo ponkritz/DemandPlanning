@@ -1,8 +1,8 @@
 import { hiddenFigure } from './onDemand.ts'
 import type { PublishedFile } from './publishData.ts'
 
-// PUB-01…PUB-15 Publishing a report page (Team Capacity, Team overview, the KPI tracker, a stream's Release page,
-// Snapshots, Backlog Health) as an interactive HTML file of the kind 'page': what the page shows when Publish now is
+// PUB-01…PUB-15 Publishing a report page (Team Capacity, Team overview, a stream's Release page,
+// Backlog Health) as an interactive HTML file of the kind 'page': what the page shows when Publish now is
 // pressed — its KPI tiles and its tables — cut by the publisher's choice for people's figures. Kept free of React and of
 // the DOM so that every rule is tested on its own (tests/publish-report.test.mjs); src/publishCollect.ts reads the page,
 // the viewer (src/standalone/) draws the result.

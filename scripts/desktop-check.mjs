@@ -56,7 +56,7 @@ try {
   at('reading the page')
   const seen = await within(page.evaluate(() => ({
     protocol: location.protocol,
-    bridges: ['azureDevOps', 'windchill', 'sharePointFile', 'desktopZoom', 'appUpdates', 'desktopUpdate'].filter((name) => !(name in window)),
+    bridges: ['azureDevOps', 'windchill', 'desktopZoom', 'appUpdates', 'desktopUpdate'].filter((name) => !(name in window)),
     node: typeof globalThis.require !== 'undefined' || typeof globalThis.process !== 'undefined',
     policy: document.querySelector('meta[http-equiv="Content-Security-Policy"]') !== null,
   })), stepLimit, 'Reading the page')

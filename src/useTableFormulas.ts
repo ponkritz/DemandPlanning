@@ -3,6 +3,7 @@ import { recordJob } from './backgroundJobs'
 import { outcomeText } from './gitSaveQueue'
 import { emptyTableFormulas, parseTableFormulas, secretProblem, serializeTableFormulas, tableFormulasFile, withTable, type FormulaSetup, type ReadTableFormulas } from './tableFormulas'
 import type { GitStorage } from './useGitStorage'
+import type { LookupPages } from './onDemandFormula'
 
 // QFC-05, QFC-06: the Formula columns of the view and Release tables from Git (table-formulas.json), read when Git
 // storage is connected and by Load from Git (quietly when the watch sees a newer file); the last good file read is kept
@@ -68,12 +69,14 @@ export interface TableFormulasEnv {
   why: string
   save: (key: string, columns: FormulaSetup[], what: string) => Promise<unknown>
   problem: string
+  // QFC-19: the On-Demand pages XLOOKUP and VLOOKUP look in.
+  lookups?: LookupPages
 }
 const none: FormulaSetup[] = []
 export const TableFormulasContext = createContext<TableFormulasEnv>({ setupsOf: () => none, canChange: false, why: 'Formula columns are not available here.', save: () => Promise.reject(new Error('Formula columns are not available here.')), problem: '' })
 export const useTableFormulasEnv = () => useContext(TableFormulasContext)
 // The environment the app provides: the file, the rights and the save.
-export function useTableFormulasEnvOf(store: TableFormulasStore, rights: { allowed: boolean; viewingAs: boolean; connected: boolean; readOnly: boolean; sample: boolean }): TableFormulasEnv {
+export function useTableFormulasEnvOf(store: TableFormulasStore, rights: { allowed: boolean; viewingAs: boolean; connected: boolean; readOnly: boolean; sample: boolean }, lookups?: LookupPages): TableFormulasEnv {
   const { file } = store
   const queued = store.queue
   const why = rights.viewingAs ? 'Not available in View as: nothing is saved.'
@@ -83,5 +86,5 @@ export function useTableFormulasEnvOf(store: TableFormulasStore, rights: { allow
     : !rights.allowed ? 'Your role does not allow “Table, chart and page defaults”. An Admin can change this in Admin → People & access → Role rights.'
     : queued.waiting > 0 || queued.failed > 0 ? 'A save of the Formula columns is waiting for Retry or for Git.' : ''
   const setupsOf = useCallback((key: string) => file?.tables[key] ?? none, [file])
-  return useMemo(() => ({ setupsOf, canChange: !why, why, save: store.save, problem: store.error }), [setupsOf, why, store.save, store.error])
+  return useMemo(() => ({ setupsOf, canChange: !why, why, save: store.save, problem: store.error, lookups }), [setupsOf, why, store.save, store.error, lookups])
 }

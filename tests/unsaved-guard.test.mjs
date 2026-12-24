@@ -18,8 +18,8 @@ test('UI-48: Modal and Drawer ask before unsaved changes are lost; searches, a t
 })
 
 test('UI-48: the pop-ups with their own question keep it, and no page builds a second Discard your changes? (TC-UI-43)', () => {
-  for (const path of ['components/RecordDialog.tsx', 'components/PeoplePanel.tsx', 'pages/OnDemandPage.tsx', 'components/PiMeetingDeck.tsx', 'components/PageSettings.tsx']) assert.match(read(path), /guard=\{false\}/, path)
-  const own = ['components/ui.tsx', 'components/PeoplePanel.tsx', 'pages/OnDemandPage.tsx']
+  for (const path of ['components/RecordDialog.tsx', 'components/PeoplePanel.tsx', 'pages/OnDemandRowDrawer.tsx', 'components/PiMeetingDeck.tsx', 'components/PageSettings.tsx']) assert.match(read(path), /guard=\{false\}/, path)
+  const own = ['components/ui.tsx', 'components/PeoplePanel.tsx', 'pages/OnDemandRowDrawer.tsx']
   const files = [...readdirSync(new URL('../src/components', import.meta.url)).map((name) => `components/${name}`), ...readdirSync(new URL('../src/pages', import.meta.url)).map((name) => `pages/${name}`)].filter((name) => name.endsWith('.tsx') && !own.includes(name))
   for (const path of files) assert.doesNotMatch(read(path), /title="Discard your changes\?"/, `${path}: use the built-in question`)
 })

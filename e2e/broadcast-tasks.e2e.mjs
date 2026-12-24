@@ -166,7 +166,7 @@ test('TC-BRD-25: a link to an Admin page — found by typing, opens it for the T
   const saved = () => Object.values(file(repo).broadcasts).find((entry) => entry.message === 'Check the new design defaults.')
   await until(() => Boolean(saved()), 'broadcasts.json saved to Git')
   assert.deepEqual(saved().links, [{ label: 'Design defaults', page: 'admin:design' }])
-  await openSection(owner.page, 'Data & history', 'Changes')
+  await openSection(owner.page, 'Data & history', 'Git history')
   await banner(owner.page).getByRole('button', { name: 'Design defaults →' }).click()
   await owner.page.locator('header.topbar h1', { hasText: 'Design defaults' }).waitFor()
   assert.deepEqual(owner.errors, [])

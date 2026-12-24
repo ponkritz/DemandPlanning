@@ -5,7 +5,7 @@
 // view, an On-Demand (added) page and a Windchill export it holds that page's own ID, and the ID of an On-Demand page
 // is made from its name (onDemand.ts pageIdFor), so the key repeats that name in lower case with hyphens. Never a
 // page's title as shown, page content, a person, an email, a server address or a PAT, and never in the app state, a
-// backup, a snapshot, Git or SharePoint. Nothing here sends a request.
+// backup, or Git. Nothing here sends a request.
 // No class and no override (SPD-36): these numbers are shown only and change nothing (SPD-07).
 import { watchFreezes, type FreezeApi, type FreezeWatch } from './connectionSpeed.ts'
 

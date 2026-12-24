@@ -77,7 +77,7 @@ export function AzureViewsGitPanel({ git, azure }: { git: GitStorage; azure: Azu
   }
   async function cleanUp() {
     const list = listAzureConnectionProfiles()
-    if (!(await askConfirm({ eyebrow: 'GIT STORAGE · CONNECTIONS', title: 'Back up and remove all connections?', body: `${list.length === 1 ? 'The connection is' : `All ${list.length} connections are`} backed up and removed:\n\n1. A backup is downloaded and saved to Git (${viewsBackupFolder}/).\n2. Every connection and its saved data is removed here and from the shared setup in Git (azure-views.json and azure-data/). Every other computer removes its connections at its next start.\n3. PATs stay, per server.\n\nThen add the correct connections in My settings → Servers and PATs (Stream mapping, Other views).`, action: 'Back up and remove', danger: true }))) return
+    if (!(await askConfirm({ eyebrow: 'GIT STORAGE · CONNECTIONS', title: 'Back up and remove all connections?', body: `${list.length === 1 ? 'The connection is' : `All ${list.length} connections are`} backed up and removed:\n\n1. A backup is downloaded and saved to Git (${viewsBackupFolder}/).\n2. Every connection and its saved data is removed here and from the shared setup in Git (azure-views.json and azure-data/). Every other computer removes its connections at its next start.\n3. PATs stay, per server.\n\nThen add the correct connections in My settings → Connections (Stream mapping, Other views).`, action: 'Back up and remove', danger: true }))) return
     setBusy('clean'); setNotice(null)
     const at = new Date(), name = viewsBackupName(at), text = backupText()
     let backup = ''
@@ -93,7 +93,7 @@ export function AzureViewsGitPanel({ git, azure }: { git: GitStorage; azure: Azu
     } finally { setBusy('') }
   }
 
-  return <><Panel className="connection-panel admin-section" eyebrow="AZURE DEVOPS" title="Views in Git" info="On-prem views: each fetch in the desktop app is saved to the Git data repository, and the web app shows it — the web cannot reach on-prem servers. Also keep the Azure DevOps connections — view names, queries, project URLs, on-prem servers and roles — in the Git data repository, next to the planning data, and restore them on another computer. PATs are never written to Git: a restored connection keeps the PAT it has here, or uses the PAT entered below when it is on the server chosen for that PAT, or one saved here for the same organisation or server.">
+  return <><Panel className="connection-panel admin-section" eyebrow="AZURE DEVOPS" title="Views in Git" info="On-prem views: each fetch, in the desktop app or in a browser that reaches the server, is saved to the Git data repository. Where the server is not reached, the app shows that data. Also keep the Azure DevOps connections — view names, queries, project URLs, on-prem servers and roles — in the Git data repository, next to the planning data, and restore them on another computer. PATs are never written to Git: a restored connection keeps the PAT it has here, or uses the PAT entered below when it is on the server chosen for that PAT, or one saved here for the same organisation or server.">
     {!git.connected ? <Notice tone="warning">Connect Git storage above to save the views.</Notice> : <>
       <div className="connection-form">
         <label className="wide-field">Change description<input value={commit} onChange={(event) => setCommit(event.target.value)} placeholder="e.g. Add Digital Platform, Clinical Platform and Interoperability queries" /></label>

@@ -3,7 +3,7 @@ import { menuLabel, navKeyOf, pages, pageGroups, pageMeta, type Page } from './p
 import { settingsPagesFor, type SettingsTab } from './settingsTabs'
 import { labelOf, releaseMenuEntries } from './streams'
 import { isReleasePinId, releaseEntryTarget, releasePins } from './releasePins'
-import { addPageReason, builtInGroupOf, builtInGroupOfPage, builtInHidden, builtInPagesOf, editableBuiltIn, isHidden, menuGroups, placementOf, type Viewer } from './menuLayout'
+import { addPageReason, builtInGroupOfPage, builtInHidden, builtInPagesOf, editableBuiltIn, isHidden, menuGroups, placementOf, playgroundGroup, type Viewer } from './menuLayout'
 import type { StartView } from './homeTiles'
 import type { BacklogView, otherMenuViews } from './backlogViews'
 import type { GitStorage } from './useGitStorage'
@@ -14,13 +14,14 @@ import type { MyWork } from './useMyWork'
 import type { OnDemandStore } from './useOnDemand'
 import type { MenuLayoutStore } from './useMenuLayout'
 import type { PersonalViewsStore } from './usePersonalViews'
+import type { PlaygroundStore } from './usePlayground'
 
 type WindchillView = WindchillWorkspace['views'][number]
 type OnDemandPage = OnDemandStore['pages'][number]
 
 // The side menu of the app shell (split from App.tsx): the brand, Expand all / Collapse all and every menu group.
 // Sidebar group headings in sentence case, each with the dot of its area (the colour of its Home tile).
-const builtInHeadings: Record<string, string> = { 'Data Insights': 'Data insights', 'My Work': 'My work', 'I&D Board': 'I&D board', 'Release Details': 'Release details', 'Other views': 'Other views', 'On-Demand': 'On-demand', 'Data & governance': 'Data & governance' }
+const builtInHeadings: Record<string, string> = { 'Data Insights': 'Data insights', 'My Work': 'My work', 'I&D Board': 'I&D board', 'Release Details': 'Release details', 'Other views': 'Other views', 'On-Demand': 'On-demand', 'Data & governance': 'Data & governance', 'My Playground': 'My playground' }
 // A built-in group in sentence case; a group of the page builder as its owner named it.
 const sentenceCase = (group: string) => builtInHeadings[group] ?? group
 const groupTone = (group: string) => ({ 'Data Insights': 'insights', 'My Work': 'work', 'Release Details': 'release', Settings: 'admin' } as Record<string, string>)[group] ?? 'other'
@@ -35,13 +36,15 @@ export interface AppSidebarProps {
   windchillViews: WindchillView[]; windchillView: WindchillView | undefined; openWindchill: (id: string, stream?: string) => void
   others: ReturnType<typeof otherMenuViews<WindchillView>>; isOther: boolean; settingsTab: SettingsTab; openSettings: (asked: SettingsTab, askedSection?: string) => void
   setAddPageFor: (group: string | null) => void
+  playground: PlaygroundStore
 }
 
-export function AppSidebar({ page, meta, startView, setPage, allowed, menuMini, toggleMenuMini, collapsed, setCollapsed, saveCollapsed, toggleNav, personalViews, onDemand, menu, onDemandPage, openOnDemand, customGroups, groupNameOf, addedPages, addedLabel, my, access, azure, git, viewer, menuGitReason, views, view, openView, openConnection, windchillViews, windchillView, openWindchill, others, isOther, settingsTab, openSettings, setAddPageFor }: AppSidebarProps) {
+export function AppSidebar({ page, meta, startView, setPage, allowed, menuMini, toggleMenuMini, collapsed, setCollapsed, saveCollapsed, toggleNav, personalViews, onDemand, menu, onDemandPage, openOnDemand, customGroups, groupNameOf, addedPages, addedLabel, my, access, azure, git, viewer, menuGitReason, views, view, openView, openConnection, windchillViews, windchillView, openWindchill, others, isOther, settingsTab, openSettings, setAddPageFor, playground }: AppSidebarProps) {
   // PGB-04, PGB-44: the menu groups in the menu layout's order (by default the built-in ones, with the custom groups
   // after On-Demand); Admin (Settings) is always last.
   const navGroups: string[] = [...menuGroups(menu.layout).map((entry) => entry.name), ...pageGroups.filter((group) => group === 'Settings')]
-  const groupIdOf = (name: string) => builtInGroupOf(name) || customGroups.find((entry) => entry.name === name)?.id || ''
+  // PGB-93: by the name shown (My Playground may be renamed).
+  const groupIdOf = (name: string) => menuGroups(menu.layout).find((entry) => entry.name === name)?.id || customGroups.find((entry) => entry.name === name)?.id || ''
   // Expand all / Collapse all (NAV-37): every heading at once.
   const navKeys = navGroups.map(navKeyOf)
   const allCollapsed = navKeys.every((key) => collapsed.includes(key))
@@ -82,7 +85,11 @@ export function AppSidebar({ page, meta, startView, setPage, allowed, menuMini, 
             const sources = entry.kind === 'azure' && entry.stream.rule === 'tool' && !entry.stream.custom ? toolSourceButtons() : []
             return [streamButton(entry), ...sources]
           }), ...(access.can('windchill.import') ? [navButton('windchill', '＋', windchillMeta.label, page === 'windchill' && !windchillView, () => openWindchill(''))] : [])] : [] },
-        ] : group === 'Other views' ? [{ key: group, entries: [
+        ] : groupIdOf(group) === playgroundGroup ? [{ key: 'playground', entries: allowed('ondemand') ? [
+          // PGB-90: only the signed-in person's own pages, then ＋ Add page for everyone (not in View as).
+          ...playground.pages.map((entry) => navButton(`playground:${entry.id}`, playground.menu.layout.pages[entry.id]?.icon ?? '▦', entry.name, page === 'ondemand' && onDemandPage?.id === entry.id, () => openOnDemand(entry.id))),
+          ...(!playground.reason ? [<button key="playground:add" type="button" className="nav-missing nav-playground-add" title="Add a page of your own: only you see it" onClick={() => setAddPageFor(playgroundGroup)}><span className="nav-icon">＋</span>Add page</button>] : []),
+        ] : [] }] : group === 'Other views' ? [{ key: group, entries: [
           ...others.azure.filter((entry) => access.sees(entry.onPrem ? 'release' : 'board')).map((entry) => navButton(`view:${entry.id}`, pageMeta('board').icon, entry.name, page === 'board' && view.id === entry.id, () => openView(entry.id))),
           ...(access.sees('release') ? others.windchill.map((entry) => navButton(entry.id, pageMeta('windchill').icon, entry.name, page === 'windchill' && windchillView?.id === entry.id, () => openWindchill(entry.id))) : []),
         ] }] : group === 'On-Demand' ? [{ key: group, entries: addedButtons('on-demand') }] : group === 'Settings' ? [{ key: group, entries: settingsPagesFor(access.can).map((entry) => navButton(`settings:${entry.key}`, pageMeta('admin').icon, entry.label, page === 'admin' && settingsTab === entry.key, () => openSettings(entry.key))) }] : [{ key: group, entries: (groupIdOf(group) ? builtInPagesOf(menu.layout, groupIdOf(group)) : []).filter((item) => !personalViews.menu.hidden.includes(item.id) && !builtInHidden(menu.layout, item.id)).flatMap((item) => item.id === 'board' ? (access.sees('board') ? views.filter((entry) => !entry.readOnly).map((entry) => navButton(`view:${entry.id}`, item.icon, entry.name, page === 'board' && view.id === entry.id, () => openView(entry.id))) : []) : pageButton(item)) }]
@@ -100,13 +107,13 @@ export function AppSidebar({ page, meta, startView, setPage, allowed, menuMini, 
         }
         // PGB-04: the pages added to a built-in group follow its own entries (On-Demand and the custom groups hold only those).
         const groupId = groupIdOf(group)
-        if (group !== 'On-Demand' && group !== 'Settings' && groupId) sections.push({ key: `${group}:added`, entries: addedButtons(groupId) })
+        if (group !== 'On-Demand' && group !== 'Settings' && groupId && groupId !== playgroundGroup) sections.push({ key: `${group}:added`, entries: addedButtons(groupId) })
         const shown = sections.filter((section) => section.entries.length)
         if (!shown.length) return null
         const open = !collapsed.includes(navKeyOf(group))
-        const holdsActive = group === (isOther ? 'Other views' : page === 'board' ? (view.readOnly ? 'Release Details' : meta.group) : page === 'ondemand' && onDemandPage ? groupNameOf(placementOf(menu.layout, onDemandPage.id).group) : editableBuiltIn(meta.id) ? groupNameOf(builtInGroupOfPage(menu.layout, meta)) : meta.group)
+        const holdsActive = group === (isOther ? 'Other views' : page === 'board' ? (view.readOnly ? 'Release Details' : meta.group) : page === 'ondemand' && onDemandPage ? groupNameOf(playground.has(onDemandPage.id) ? playgroundGroup : placementOf(menu.layout, onDemandPage.id).group) : editableBuiltIn(meta.id) ? groupNameOf(builtInGroupOfPage(menu.layout, meta)) : meta.group)
         // PGB-05: ⋯ on a group the viewer may add a page to opens ＋ Add page for it.
-        const canAdd = Boolean(groupId) && !menuGitReason && !addPageReason(viewer, menu.layout, groupId)
+        const canAdd = groupId === playgroundGroup ? allowed('ondemand') && !playground.reason : Boolean(groupId) && !menuGitReason && !addPageReason(viewer, menu.layout, groupId)
         return <div key={group} className="nav-section">
           <div className="nav-group-row"><button type="button" className={`nav-group${holdsActive && !open ? ' nav-group-active' : ''}`} aria-expanded={open} onClick={() => toggleNav(navKeyOf(group))}><span aria-hidden="true">{open ? '▾' : '▸'}</span><span className={`nav-group-dot nav-group-dot-${groupTone(group)}`} aria-hidden="true" />{group === 'Settings' ? <>Admin{git.dirty && <span className="nav-badge" title="Shared changes not yet saved to Git" aria-label="1 unsaved shared change">1</span>}</> : sentenceCase(group)}</button>
           {canAdd && <button type="button" className="nav-group-more" aria-label={`Add a page to ${group}`} title={`Add a page to ${group}`} onClick={() => setAddPageFor(groupId)}>⋯</button>}</div>

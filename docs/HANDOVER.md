@@ -4,6 +4,8 @@ This document is for the person or team who takes over this repository. It says 
 must be set up again, and how to keep working with a coding agent (Claude Code or Codex) so the app stays the same.
 It holds no secret and no internal address (CI-17).
 
+The steps of the move itself are in [MOVE-GUIDE.md](MOVE-GUIDE.md).
+
 ## 1. What moves with the repository
 
 - **The code and the rules.** `CLAUDE.md` holds the working rules; `AGENTS.md` points every other coding agent to them.

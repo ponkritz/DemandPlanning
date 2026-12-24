@@ -50,7 +50,7 @@ export function useFeatureSetup(git: GitStorage, myEmail: string) {
     } catch (failure) { return conflict(failure, featureSetupFile) }
   }
   async function savePersonal(file: FeatureSetupFile, message: string) {
-    if (!email) throw new Error('Set your email on the Time Writing connection to keep your own Feature setup.')
+    if (!email) throw new Error('Read your work email from your token (My settings) to keep your own Feature setup.')
     try {
       const result = await git.writePersonalFeatureSetup(email, serializeFeatureSetup(file), fresh && state.email === email ? personal.sha : null, message || `Update my Feature setup (${email})`)
       const saved = parseFeatureSetup(serializeFeatureSetup(file))

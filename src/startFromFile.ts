@@ -1,5 +1,5 @@
 import { headerKey, planUpload, rowIdHeader, multiSeparator, type UploadPlan } from './bulkUpload.ts'
-import { applyColumns, columnDrafts, columnsError, currencyCodes, defaultCurrency, hasOptions, maxColumns, maxOptions, newId, type ColumnDraft, type OnDemandPage, type OnDemandType } from './onDemand.ts'
+import { applyColumns, columnDrafts, columnsError, currencyCodes, defaultCurrency, hasOptions, maxColumns, maxOptions, newId, pageLookups, type ColumnDraft, type OnDemandPage, type OnDemandType } from './onDemand.ts'
 import { columnLetter, type WorkbookSheet } from './xlsx.ts'
 
 // OND-136…OND-142 Start a Table (Build your own) from a file: the columns of a page made from the header of an .xlsx or
@@ -117,10 +117,10 @@ export function retype(draft: StartDraft, type: OnDemandType, values: string[]):
 const asColumnDraft = (draft: StartDraft): ColumnDraft => ({ id: draft.id, name: draft.name, type: draft.type, required: draft.required, options: draft.options.map((label) => ({ label })), ...(draft.type === 'currency' ? { currency: draft.currency ?? defaultCurrency } : {}) })
 // What is wrong with the columns as chosen ('' when they can be saved): the checks of Set up columns (OND-05) over the
 // page's columns and the new ones together, and "Row ID", which the template and the upload keep for the row's ID.
-export function startError(page: Pick<OnDemandPage, 'columns'>, drafts: StartDraft[]): string {
+export function startError(page: Pick<OnDemandPage, 'columns' | typeof pageLookups>, drafts: StartDraft[]): string {
   const reserved = drafts.find((draft) => headerKey(draft.name) === headerKey(rowIdHeader))
   if (reserved) return `“${rowIdHeader}” is kept for the row’s ID in the template and the upload: give the column another name.`
-  return columnsError([...columnDrafts(page.columns), ...drafts.map(asColumnDraft)])
+  return columnsError([...columnDrafts(page.columns), ...drafts.map(asColumnDraft)], 'column', page[pageLookups])
 }
 // The page with the new columns added after its own (OND-142: the columns as they are in Git when the save runs). A
 // new column whose name the page has meanwhile is refused with the reason (nothing saved).

@@ -78,4 +78,9 @@ export const designTabs: DesignTab[] = [
     'Admin tunes sizes, formats and counts; the safety rules (Cancel first, asking before unsaved changes are lost, confirmations) are fixed.',
   ] },
 ]
-export const designTabOf = (key: string) => designTabs.find((tab) => tab.key === key)
+
+// UI-63: the 14 kinds in two sections of the page's index — how a page is laid out, and what stands in it.
+export const designGroups: { label: string; keys: DesignTabKey[] }[] = [
+  { label: 'Layout', keys: ['layout', 'panels', 'popups', 'drawers', 'tables', 'filters', 'colours'] },
+  { label: 'Content', keys: ['forms', 'buttons', 'messages', 'kpi', 'charts', 'formats', 'defaults'] },
+]

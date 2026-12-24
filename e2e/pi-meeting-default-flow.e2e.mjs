@@ -1,6 +1,6 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { navigate, openPage, startApp, clickMeeting } from './helpers.mjs'
+import { openPage, startApp, clickMeeting, openPiFeatures, openPiSetup } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
@@ -98,7 +98,7 @@ async function slidesShown(dialog) {
   return slides
 }
 const openMeeting = async (page) => {
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-table tr[data-row-key="example/project/204"]').waitFor()
   await clickMeeting(page.getByRole('button', { name: 'Open PI Meeting', exact: true }))
   const dialog = page.getByRole('dialog', { name: /^PI Review Meeting — PI 2026\.4 · / })
@@ -130,11 +130,9 @@ test('TC-PIR-404: the default flow — a setup never saved gets Title, Closure, 
   await page.locator('.sidebar nav').waitFor()
 
   // 3. Edit meeting presentation…: a Per-Epic slide for Audits, saved to Git.
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-table tr[data-row-key="example/project/204"]').waitFor()
-  await navigate(page, 'PI Review setup')
-  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Meeting presentation' })
-  if (await tab.count()) await tab.click()
+  await openPiSetup(page)
   const panel = page.locator('article.pir-meeting-setup')
   await panel.getByText('Platform Services: no stream (no Releases slide)', { exact: false }).waitFor()
   await panel.getByRole('button', { name: 'Edit meeting presentation…' }).click()

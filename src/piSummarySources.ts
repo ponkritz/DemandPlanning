@@ -9,7 +9,7 @@ import type { Area } from './access.ts'
 
 // PIS-14…PIS-18: PI Review → Summary as a dashboard — its blocks read, besides the six sources of PIS-01 (the people rows,
 // Tool Validations, releases), every other source of My dashboard's registry (dashboardSources.ts: On-Demand table pages,
-// Time Writing hours, Azure DevOps work, capacity, KPI tracker, historical hours, Windchill exports, the app's Azure DevOps
+// Time Writing hours, Azure DevOps work, capacity, historical hours, Windchill exports, the app's Azure DevOps
 // queries), with the registry's own area rules (fail closed). A personal My view (azm:…) is left out: the Summary is shared.
 // The same input serves the panel (the viewer's rights) and the meeting build (the builder's rights, PIS-07).
 // Kept free of React so that every rule is tested on its own (tests/pi-summary-dashboard.test.mjs).

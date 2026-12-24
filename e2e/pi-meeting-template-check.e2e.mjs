@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
-import { navigate, openPage, startApp, clickMeeting } from './helpers.mjs'
+import { openPage, startApp, clickMeeting, openPiFeatures, openPiSetup } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { syntheticDeckTemplate } from './deckTemplate.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
@@ -82,9 +82,7 @@ test('TC-PIR-257: the Scrum Master uploads a template saved with other namespace
   await page.locator('.sidebar nav').waitFor()
 
   // Admin → Feature & PI setup → PI Review form → Meeting template: upload the template; the Template check appears.
-  await navigate(page, 'PI Review setup')
-  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PowerPoint template' })
-  if (await tab.count()) await tab.click()
+  await openPiSetup(page)
   const panel = page.locator('article.pir-deck-template')
   await panel.getByText('None: Download .pptx, Conduct PI Meeting (and its copy in Git) and Open PI Meeting use the built-in look').waitFor()
   await panel.locator('input[type="file"]').setInputFiles({ name: 'team-template.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: Buffer.from(syntheticDeckTemplate({ variant: 'titleSizes+prefix' })) })
@@ -106,7 +104,7 @@ test('TC-PIR-257: the Scrum Master uploads a template saved with other namespace
   await shot(check, 'pi-template-check')
 
   // Open PI Meeting: the Title's two lines (20 pt and 48 pt) both in view, the Feature slide's text.
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-table tr[data-row-key="example/project/201"]').waitFor()
   await clickMeeting(page.getByRole('button', { name: 'Open PI Meeting', exact: true }))
   const dialog = page.getByRole('dialog', { name: /^PI Review Meeting — PI 2026\.4 · / })

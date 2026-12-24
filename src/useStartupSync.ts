@@ -96,10 +96,20 @@ export function useStartupSync(store: PageProps['store'], git: GitStorage, azure
   const [snapshotWaitOver, setSnapshotWaitOver] = useState(false)
   useEffect(() => { if (!setupSynced) return; const timer = window.setTimeout(() => setSnapshotWaitOver(true), 60000); return () => window.clearTimeout(timer) }, [setupSynced])
   const snapshotsPulled = useRef(false)
+  const [snapshotsOver, setSnapshotsOver] = useState(false)
   useEffect(() => {
     if (snapshotsPulled.current || window.azureDevOps || !git.connected || azure.isSample || !setupSynced || !(startFetchOver || snapshotWaitOver || (autoFetched.current && !azure.connectionProfiles.length))) return
     snapshotsPulled.current = true
-    void whenIdle().then(() => git.pullSnapshots()).catch(() => { /* shown when loading from Settings */ })
+    void whenIdle().then(() => git.pullSnapshots()).catch(() => { /* shown when loading from Settings */ }).finally(() => setSnapshotsOver(true))
   }, [git, azure.isSample, azure.connectionProfiles.length, setupSynced, startFetchOver, snapshotWaitOver])
+  // FET-29: then the on-premises streams, once — after the start-up fetch and, in the web app with Git storage, after the
+  // data saved in Git, so data someone fetched in the last hour is not read again. Nothing is shown when none is due.
+  const onPremFetched = useRef(false)
+  useEffect(() => {
+    if (onPremFetched.current || !store.ready || azure.isSample || !startFetchOver || (git.connected && !window.azureDevOps && !snapshotsOver)) return
+    onPremFetched.current = true
+    if (!azure.onPremStreamsDue()) return
+    runInBackground('startup:on-prem', 'Fetch on-premises streams at start', async (progress) => azure.fetchOnPremStreams(progress))
+  }, [store.ready, azure, git.connected, startFetchOver, snapshotsOver])
   return { setupSynced, teamPeople }
 }

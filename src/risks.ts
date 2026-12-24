@@ -1,4 +1,4 @@
-import { defineRecords, featureChoices as choicesOf, featureLabel as labelOf, featureTitles as titlesOf, isRecordName, isRemovedRecord, maxRecordDescription, maxRecordFeatureTitle, maxRecordFeatures, maxRecordName, maxRecords, maxRecordsBytes, maxRecordSuggestions, maxRecordTitle, recordedBy as recordedByName, recordStamp, recordTitleKey, type FeatureItem as RecordFeatureItem, type RecordEnv, type RecordFeature, type RecordSave, type RecordSpec, type RecordSuggestion, type RemovedRecord } from './records.ts'
+import { defineRecords, featureChoices as choicesOf, featureLabel as labelOf, featureTitles as titlesOf, isRemovedRecord, maxRecords, maxRecordsBytes, recordTitleKey, type RecordFeature, type RecordSpec, type RemovedRecord } from './records.ts'
 
 // RSK-01…RSK-11 Project risks: every person records the risks they see in the projects they work on — a title, a
 // paragraph and the Features it applies to — in one shared file of the Git data repository (risks/risks.json), with
@@ -10,12 +10,6 @@ export const risksFile = 'risks/risks.json'
 export const risksKind = 'project-risks'
 export const maxRisks = maxRecords
 export const maxRisksBytes = maxRecordsBytes
-export const maxRiskTitle = maxRecordTitle
-export const maxRiskDescription = maxRecordDescription
-export const maxRiskFeatures = maxRecordFeatures
-export const maxRiskFeatureTitle = maxRecordFeatureTitle
-export const maxRiskName = maxRecordName
-export const maxRiskSuggestions = maxRecordSuggestions
 
 export type RiskFeature = RecordFeature
 export interface Risk {
@@ -32,10 +26,6 @@ export const emptyRisks = riskRecords.empty
 export const isRemoved = (entry: RiskEntry): entry is RemovedRisk => isRemovedRecord(entry)
 // The risks that are not removed (open and closed), in the file's order.
 export const liveRisks = riskRecords.live
-// A display name: 1 to 256 characters and never an e-mail address (RSK-05, RSK-07).
-export const isRiskName = isRecordName
-// The time of a save, UTC to the second.
-export const riskStamp = recordStamp
 // "r-" and 12 random lower-case letters and digits.
 export const newRiskId = riskRecords.newId
 // RSK-05: the file read strictly (a missing file is an empty list; anything else that is not the file throws why).
@@ -57,13 +47,10 @@ export const closeRisk = riskRecords.close
 export const reopenRisk = riskRecords.reopen
 // RSK-09: a removed risk keeps only its id, when and by whom.
 export const removeRisk = riskRecords.remove
-// RSK-06: the commit message of a save.
-export type RiskSave = RecordSave
 export const riskCommitMessage = riskRecords.commitMessage
 
 // ---- rights (RSK-09) ----
 const person = (name: string) => name.replace(/\s+/g, ' ').trim().toLowerCase()
-export const recordedBy: (risk: Pick<Risk, 'by'>, name: string) => boolean = recordedByName
 // REC-02, REC-05: the recorder (their display name, letter case and outer spaces ignored) on their own risks and the
 // holders of risks.manage on every risk: Change, Close / Reopen and Remove.
 export const riskRights: (risk: Pick<Risk, 'by'>, viewer: { name: string; manage: boolean }) => { change: boolean; close: boolean; remove: boolean } = riskRecords.rights
@@ -76,19 +63,14 @@ export const featureTitles: (risk: Pick<Risk, 'features'>) => string = titlesOf
 
 // ---- suggested titles (RSK-03) ----
 export const riskTitleKey = recordTitleKey
-export type RiskSuggestion = RecordSuggestion
 // The titles of the risks that are not removed (open and closed): one per key, in the spelling recorded first, with how
 // many risks use it; most used first, then by title (letter case ignored); 50 at most.
 export const titleSuggestions = riskRecords.titleSuggestions
 export const suggestionHint = riskRecords.suggestionHint
 
-// ---- the Features a risk can name (RSK-04) ----
-export type FeatureItem = RecordFeatureItem
 export const featureChoices = choicesOf
 export const featureLabel = labelOf
 
-// ---- when a risk cannot be saved (RSK-07) ----
-export type RiskEnv = RecordEnv
 // Why Save to Git (and Change, Close, Reopen, Remove) is disabled, as visible text ('' = a risk can be saved).
 export const riskBlocked = riskRecords.blocked
 // RSK-08: why the list cannot be shown ('' = it can).

@@ -26,7 +26,7 @@ export interface EnteredCounts { completed?: number; supported?: number }
 // toolValidations (TVL-19, TVL-20): Tool Validations' two queries — which connection is the Signed documents query
 // (its view name or name; "@none": none) and the field whose date makes a tool Completed (default System.ChangedDate).
 export interface ToolValidationsSettings { documentsQuery?: string; completionField?: string }
-export interface ReleaseSourceSettings { approvalDateField?: string; matchThreshold?: number; namingPatterns?: NamingPatterns; featureEpics?: Record<string, number[]>; countOverrides?: Record<string, Record<string, EnteredCounts>>; bulkEpics?: Partial<Record<BulkStream, number>>; dpBulkDates?: Partial<DpBulkDates>; dpBulkDatesByStream?: Record<string, Partial<DpBulkDates>>; dpMilestoneSprintsByStream?: Record<string, DpMilestoneSprintSettings>; dpMilestoneSprints?: DpMilestoneSprintSettings; toolValidations?: ToolValidationsSettings; modelReleases?: ModelReleaseSettings; ienPulse?: IenPulseSettings }
+export interface ReleaseSourceSettings { approvalDateField?: string; matchThreshold?: number; namingPatterns?: NamingPatterns; featureEpics?: Record<string, number[]>; countOverrides?: Record<string, Record<string, EnteredCounts>>; bulkEpics?: Partial<Record<BulkStream, number>>; dpBulkDates?: Partial<DpBulkDates>; dpBulkDatesByStream?: Record<string, Partial<DpBulkDates>>; dpMilestoneSprintsByStream?: Record<string, DpMilestoneSprintSettings>; dpMilestoneSprints?: DpMilestoneSprintSettings; toolValidations?: ToolValidationsSettings; modelReleases?: ModelReleaseSettings; ienPulse?: IenPulseSettings; streamSources?: Record<string, StreamSourceRef[]> }
 export const defaultReleaseSourceSettings: ReleaseSourceSettings = {}
 export interface ReleaseSourceSnapshot { organization: string; project: string; query: string; fetchedAt: string; items: AzureWorkItem[]; columns?: { ref: string; name: string }[]; orderBy?: { ref: string; desc: boolean }[] }
 // origin, folder, windchillDocuments (CMR-05, CMR-06): a Windchill release of Content / Model Releases — its group
@@ -67,7 +67,8 @@ export function normalizeReleaseSourceSettings(value: unknown): ReleaseSourceSet
   const toolValidations = normalizeToolValidationsSettings((input as Record<string, unknown>).toolValidations)
   const modelReleases = normalizeModelReleaseSettings((input as Record<string, unknown>).modelReleases)
   const ienPulse = normalizeIenPulseSettings((input as Record<string, unknown>).ienPulse)
-  return { ...(approvalDateField ? { approvalDateField } : {}), ...(Number.isInteger(threshold) && threshold >= 1 && threshold <= 100 ? { matchThreshold: threshold } : {}), ...(namingPatterns ? { namingPatterns } : {}), ...(featureEpics ? { featureEpics } : {}), ...(countOverrides ? { countOverrides } : {}), ...(bulkEpics ? { bulkEpics } : {}), ...(dpBulkDates ? { dpBulkDates } : {}), ...(dpMilestoneSprints ? { dpMilestoneSprints } : {}), ...(toolValidations ? { toolValidations } : {}), ...(modelReleases ? { modelReleases } : {}), ...(dpBulkDatesByStream ? { dpBulkDatesByStream } : {}), ...(dpMilestoneSprintsByStream ? { dpMilestoneSprintsByStream } : {}), ...(ienPulse ? { ienPulse } : {}) }
+  const streamSources = normalizeStreamSources((input as Record<string, unknown>).streamSources)
+  return { ...(approvalDateField ? { approvalDateField } : {}), ...(Number.isInteger(threshold) && threshold >= 1 && threshold <= 100 ? { matchThreshold: threshold } : {}), ...(namingPatterns ? { namingPatterns } : {}), ...(featureEpics ? { featureEpics } : {}), ...(countOverrides ? { countOverrides } : {}), ...(bulkEpics ? { bulkEpics } : {}), ...(dpBulkDates ? { dpBulkDates } : {}), ...(dpMilestoneSprints ? { dpMilestoneSprints } : {}), ...(toolValidations ? { toolValidations } : {}), ...(modelReleases ? { modelReleases } : {}), ...(dpBulkDatesByStream ? { dpBulkDatesByStream } : {}), ...(dpMilestoneSprintsByStream ? { dpMilestoneSprintsByStream } : {}), ...(ienPulse ? { ienPulse } : {}), ...(streamSources ? { streamSources } : {}) }
 }
 // STR-28: a map of a stream's name (2 to 40 characters, never a prototype key) to its normalized setting.
 const notStreamKeys = new Set(['__proto__', 'constructor', 'prototype'])
@@ -239,3 +240,83 @@ export function streamEpics(settings: unknown, stream: string): number[] {
 // tree / link query is sent as written, with SELECT [System.Id], and every work item on either end of its links is read.
 // The longest query text accepted (the WHERE clause of a flat query, the rest of a tree / links query; PGB-29 caps a
 // Table (Query) page's whole WIQL text with the same number).
+
+// STR-42…STR-44: the further sources of a stream (Admin → Streams → Stream mapping → ⋯ → Further sources…), set by the
+// Tool Owner and saved to Git with the other release source settings. The stream's own mapping (the connection or export
+// named like it, CMR-03's model releases for Content / Model Releases) stays its first source and is never stored here,
+// so a setup without an entry counts exactly as before. Each further source is an Azure DevOps connection (by its view
+// name or name, read with the release rule chosen for it) or a Windchill export (by its name, read as its own setup
+// reads it). Read strictly (the setting comes from Git, SM-845): a stream key of 1 to 40 characters that is not a
+// prototype key; at most streamSourceLimits.perStream sources per stream and streamSourceLimits.streams streams; a kind
+// other than azure / windchill / upload, a rule other than streamSourceRules, a name that is not text, empty or over 120
+// characters (control characters dropped), a source named twice (kind and name, letter case ignored) and unknown keys
+// are dropped; a stream left without a source is not kept.
+export type StreamSourceRule = 'path' | 'title' | 'dp' | 'iocc'
+export const streamSourceRules: [StreamSourceRule, string][] = [
+  ['path', '“Release x.y.z” path segment'],
+  ['title', 'One release per document, named by its Title (like Content)'],
+  ['dp', 'Name from the Area Path, number from the Iteration Path (Digital Platform’s path rule)'],
+  ['iocc', 'Name from the Title, grouped by the Area Path (Interoperability’s path rule)'],
+]
+// upload (STR-45): a file uploaded by hand through the existing Release Details → Import Windchill export (a CSV file,
+// kept with the query "file:<file name>"), by its export name — only that imported file counts, never data fetched from
+// Windchill under the same name.
+export interface StreamSourceRef { kind: 'azure' | 'windchill' | 'upload'; name: string; rule?: StreamSourceRule }
+export const streamSourceKinds: [StreamSourceRef['kind'], string][] = [['azure', 'Azure DevOps'], ['windchill', 'Windchill'], ['upload', 'Manual upload']]
+export const streamSourceLimits = { perStream: 10, streams: 60, name: 120 }
+const sourceKeyBlocked = new Set(['__proto__', 'constructor', 'prototype'])
+export function normalizeStreamSourceRef(value: unknown): StreamSourceRef | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const raw = value as Record<string, unknown>
+  if (raw.kind !== 'azure' && raw.kind !== 'windchill' && raw.kind !== 'upload') return undefined
+  // eslint-disable-next-line no-control-regex
+  const name = typeof raw.name === 'string' ? raw.name.replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim() : ''
+  if (!name || name.length > streamSourceLimits.name) return undefined
+  const rule = raw.kind === 'azure' && streamSourceRules.some(([value]) => value === raw.rule) ? raw.rule as StreamSourceRule : undefined
+  return { kind: raw.kind, name, ...(rule && rule !== 'path' ? { rule } : {}) }
+}
+export function normalizeStreamSourceList(value: unknown): StreamSourceRef[] {
+  if (!Array.isArray(value)) return []
+  const seen = new Set<string>(), list: StreamSourceRef[] = []
+  for (const entry of value) {
+    const ref = normalizeStreamSourceRef(entry)
+    if (!ref) continue
+    const key = `${ref.kind}\u0000${ref.name.toLowerCase()}`
+    if (seen.has(key)) continue
+    seen.add(key); list.push(ref)
+    if (list.length >= streamSourceLimits.perStream) break
+  }
+  return list
+}
+export function normalizeStreamSources(value: unknown): Record<string, StreamSourceRef[]> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const result: Record<string, StreamSourceRef[]> = {}
+  let count = 0
+  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+    const name = key.trim()
+    if (!name || name.length > 40 || sourceKeyBlocked.has(name)) continue
+    const list = normalizeStreamSourceList(entry)
+    if (!list.length) continue
+    result[name] = list
+    if (++count >= streamSourceLimits.streams) break
+  }
+  return count ? result : undefined
+}
+// The further sources of one stream by its stored key (letter case ignored), [] without any.
+export function streamSourcesOf(settings: unknown, stream: string): StreamSourceRef[] {
+  const all = normalizeReleaseSourceSettings(settings).streamSources ?? {}
+  const key = Object.keys(all).find((entry) => entry.toLowerCase() === stream.toLowerCase())
+  return key ? all[key] : []
+}
+// STR-42: a change by the Tool Owner, audited like the other release source settings (and saved to Git with them).
+export function withStreamSourceSettings(state: AppState, stream: string, next: StreamSourceRef[], detail: string): AppState {
+  const current = normalizeReleaseSourceSettings(state.releaseSourceSettings)
+  const others = Object.fromEntries(Object.entries(current.streamSources ?? {}).filter(([key]) => key.toLowerCase() !== stream.toLowerCase()))
+  const list = normalizeStreamSourceList(next)
+  const all = normalizeStreamSources(list.length ? { ...others, [stream]: list } : others)
+  const { streamSources: _dropped, ...rest } = current
+  state.releaseSourceSettings = all ? { ...rest, streamSources: all } : rest
+  state.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'ReleaseSourceSettings', entityId: `stream-sources:${stream}`, detail })
+  return state
+}
+export const streamSourceText = (ref: StreamSourceRef) => ref.kind === 'azure' ? `Azure DevOps connection “${ref.name}” · ${(streamSourceRules.find(([value]) => value === (ref.rule ?? 'path')) ?? streamSourceRules[0])[1]}` : ref.kind === 'upload' ? `Manual upload “${ref.name}” (Import Windchill export, CSV)` : `Windchill export “${ref.name}”`

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { toolDatasets, toolExpirySource, toolFields, toolMasterSource, toolRows } from '../src/dashboardSources.ts'
 import { parseToolValidations } from '../src/toolValidations.ts'
 import { parseDashboard } from '../src/dashboardPages.ts'
-import { removedSourceOf, azureWorkFields, azureWorkRows, azureWorkSource, completedFields, completedSource, countedFields, countedSource, capacityFields, capacityRows, capacitySource, enteredRelease, entryOf, fieldsDataset, headingMonth, historyRows, historySource, kindOfKey, kpiRows, kpiSource, mySourcePattern, releaseCountsOf, releaseFields, releaseRows, releasesSource, sourceEntries, sourceKinds, supportedOnly } from '../src/dashboardSources.ts'
+import { removedSourceOf, azureWorkFields, azureWorkRows, azureWorkSource, completedFields, completedSource, countedFields, countedSource, capacityFields, capacityRows, capacitySource, enteredRelease, entryOf, fieldsDataset, historyRows, historySource, kindOfKey, mySourcePattern, releaseCountsOf, releaseFields, releaseRows, releasesSource, sourceEntries, sourceKinds, supportedOnly } from '../src/dashboardSources.ts'
 import { notAvailable } from '../src/dashboardHours.ts'
 import { myDashboardOut, parseMyDashboard } from '../src/myDashboard.ts'
 import { blankBlock, blockData, hoursSource, kpiValue, narrowRows } from '../src/dashboardPages.ts'
@@ -26,16 +26,16 @@ const items = [epic, feature, story, task, bug, history]
 const everyone = () => true
 
 test('MYD-15: the registry — every kind declares its fields and the area it needs; keys follow one pattern; a role without the area gets “Not available for your role.” and no rows (TC-MYD-08)', () => {
-  assert.deepEqual(sourceKinds.map((kind) => kind.id), ['page', 'hours', 'azure', 'releases', 'completed', 'counted', 'capacity', 'kpi', 'history', 'tools', 'azv', 'windchill'])
+  assert.deepEqual(sourceKinds.map((kind) => kind.id), ['page', 'hours', 'azure', 'releases', 'completed', 'counted', 'capacity', 'history', 'tools', 'azv', 'windchill'])
   // MYD-26: the Azure DevOps queries check their area per query (Release Details; a My view: its owner), not per kind.
   for (const kind of sourceKinds) assert.ok((kind.areas.length || kind.id === 'azv') && kind.label && kind.describe, kind.id)
-  for (const key of ['page:conq', hoursSource, azureWorkSource, releasesSource, completedSource, countedSource, capacitySource, kpiSource, historySource, 'qe:s1', 'windchill:abc123']) assert.ok(mySourcePattern.test(key), key)
+  for (const key of ['page:conq', hoursSource, azureWorkSource, releasesSource, completedSource, countedSource, capacitySource, historySource, 'qe:s1', 'windchill:abc123']) assert.ok(mySourcePattern.test(key), key)
   for (const key of ['other:x', 'page:Bad Id', 'qe:', 'azure:all']) assert.equal(mySourcePattern.test(key), false, key)
   assert.deepEqual(['page:x', hoursSource, 'qe:s1', 'windchill:w', capacitySource, completedSource, releasesSource, countedSource].map(kindOfKey), ['page', 'hours', 'qe', 'windchill', 'capacity', 'completed', 'releases', 'counted'])
   for (const fields of [azureWorkFields, capacityFields, completedFields, countedFields]) assert.equal(new Set(fields.map((field) => field.id)).size, fields.length, 'unique field ids')
   // Fail closed: no area, no rows — and the hours / capacity are never worked out.
   let counted = 0
-  const input = { sees: () => false, months: ['2026-08'], today: '2026-08-15', me: { name: 'Ana' }, items, settings: capacityContext({}), releases: { state: {}, profiles: [], streamsOf: () => { counted++; return [] } }, kpi: undefined, history: { file: null, loaded: true, connected: true }, windchill: [], pages: [], hours: () => { counted++; return [] } }
+  const input = { sees: () => false, months: ['2026-08'], today: '2026-08-15', me: { name: 'Ana' }, items, settings: capacityContext({}), releases: { state: {}, profiles: [], streamsOf: () => { counted++; return [] } }, history: { file: null, loaded: true, connected: true }, windchill: [], pages: [], hours: () => { counted++; return [] } }
   const entries = sourceEntries(input)
   assert.equal(counted, 0, 'nothing worked out for a role without the areas')
   for (const entry of entries) { assert.equal(entry.dataset.problem, notAvailable, entry.dataset.key); assert.equal(entry.dataset.page.rows.length, 0) }
@@ -45,7 +45,6 @@ test('MYD-15: the registry — every kind declares its fields and the area it ne
   assert.equal(entryOf(built, azureWorkSource, (area) => area === 'insights').dataset.problem, notAvailable)
   assert.equal(entryOf(built, 'page:gone', everyone).dataset.problem, 'The table page “gone” is no longer there (removed), or you cannot see it.')
   // Data not loaded yet: the source says what to load, with the action.
-  assert.deepEqual([entryOf(built, kpiSource, everyone).load, entryOf(built, kpiSource, everyone).dataset.problem], ['kpi', 'Load the KPI tracker to see this.'])
   assert.equal(entryOf(sourceEntries({ ...input, sees: everyone, items: [] }), azureWorkSource, everyone).load, 'azure')
   // Only wanted sources work their rows out.
   const lazy = sourceEntries({ ...input, sees: everyone }, (key) => key === azureWorkSource)
@@ -139,17 +138,11 @@ test('MYD-18: Capacity and utilization — Team overview’s figures per person 
   assert.equal(kpiValue(dataset.page, { ...blankBlock(dataset, 'k', 'kpi'), measure: 'sum', value: 'cp-available' }).value, all.capacity)
 })
 
-test('MYD-20…MYD-22: KPI tracker values, historical hours and Windchill exports as sources with their natural fields (TC-MYD-08)', () => {
-  const tracker = { schema: 1, fileUrl: '', fileName: 'kpi.xlsx', readAt: '', readBy: '', sheets: [{ name: 'KPIs', rows: [['KPI', 'Jan 2026', '2026-02', 'Target', 'Note'], ['On-time releases', '90%', '95', '100', 'ok'], ['Escapes', '2', 'n/a', '0', ''], ['', '1', '1', '1', '']] }] }
+test('MYD-21, MYD-22: historical hours and Windchill exports as sources with their natural fields (TC-MYD-08)', () => {
   const historyFile = { schema: 1, kind: 'history-hours', cutoff: '2026-10', source: 'x', sheet: 'x', importedAt: '', importedBy: '', streamEpics: {}, people: { 'A. Costa': 'Ana' }, rows: [{ person: 'A. Costa', month: '2026-03', stream: 'CP', activity: 'Review', planned: 10, actual: 8, featureId: 12 }] }
   const windchill = [{ viewId: 'w-1', name: 'ECP docs', fetchedAt: '', columns: ['Number', 'State', 'Approved On'], rows: [{ Number: 'D-1', State: 'Released', 'Approved On': '2026-09-02T10:00:00Z' }, { Number: 'D-2', State: 'Released', 'Approved On': '2026-09-20' }, { Number: 'D-3', State: 'In Work', 'Approved On': null }] }]
-  const input = { sees: everyone, months: [], today: '2026-10-15', me: {}, items: [], settings: capacityContext({}), releases: { state: {}, profiles: [], streamsOf: () => [] }, kpi: tracker, history: { file: historyFile, loaded: true, connected: true }, windchill, pages: [], hours: () => [] }
+  const input = { sees: everyone, months: [], today: '2026-10-15', me: {}, items: [], settings: capacityContext({}), releases: { state: {}, profiles: [], streamsOf: () => [] }, history: { file: historyFile, loaded: true, connected: true }, windchill, pages: [], hours: () => [] }
   const entries = sourceEntries(input)
-  // KPI tracker: every number, the month from the heading, percent signs read.
-  assert.deepEqual([headingMonth('Jan 2026'), headingMonth('2026-02'), headingMonth('March-26'), headingMonth('03/2026'), headingMonth('Target')], ['2026-01', '2026-02', '2026-03', '2026-03', ''])
-  const values = kpiRows(tracker)
-  assert.deepEqual(values.map((row) => [row.cells['kp-kpi'], row.cells['kp-column'], row.cells['kp-month'], row.cells['kp-value']]), [['On-time releases', 'Jan 2026', '2026-01-01', '90'], ['On-time releases', '2026-02', '2026-02-01', '95'], ['On-time releases', 'Target', '', '100'], ['Escapes', 'Jan 2026', '2026-01-01', '2'], ['Escapes', 'Target', '', '0']])
-  assert.equal(entryOf(entries, kpiSource, everyone).dataset.page.rows.length, 5)
   // Historical hours under the report name.
   assert.deepEqual(historyRows(historyFile)[0].cells, { 'hs-person': 'Ana', 'hs-month': '2026-03-01', 'hs-stream': 'CP', 'hs-activity': 'Review', 'hs-type': '', 'hs-tag': '', 'hs-feature': '12', 'hs-epic': '', 'hs-planned': '10', 'hs-actual': '8' })
   assert.equal(entryOf(sourceEntries({ ...input, history: { file: null, loaded: true, connected: false } }), historySource, everyone).dataset.problem, 'Connect Git storage to see the historical hours.')
@@ -220,7 +213,7 @@ test('TVL-18: the Tool Validations master list and expiry list as data sources �
   assert.match(toolDatasets({ ...input, connected: false }, true, '2026-08-15')[0].problem, /^Connect Git storage/)
   assert.equal(toolDatasets(input, true, '2026-08-15', () => false)[0].page.rows.length, 0, 'rows only when wanted')
   // My dashboard: the registry offers both for a role with Release Details; the keys are valid block sources.
-  const registry = { sees: (area) => area === 'release', months: [], today: '2026-08-15', me: { name: 'Ana' }, items: [], settings: capacityContext({}), releases: { state: {}, profiles: [], streamsOf: () => [] }, kpi: undefined, history: { file: null, loaded: true, connected: true }, windchill: [], pages: [], hours: () => [], tools: input }
+  const registry = { sees: (area) => area === 'release', months: [], today: '2026-08-15', me: { name: 'Ana' }, items: [], settings: capacityContext({}), releases: { state: {}, profiles: [], streamsOf: () => [] }, history: { file: null, loaded: true, connected: true }, windchill: [], pages: [], hours: () => [], tools: input }
   assert.equal(entryOf(sourceEntries(registry), toolMasterSource, registry.sees).dataset.page.rows.length, 5)
   assert.equal(entryOf(sourceEntries(registry), toolExpirySource, () => false).dataset.problem, notAvailable, 'closed for a role without Release Details')
   for (const key of [toolMasterSource, toolExpirySource]) { assert.ok(mySourcePattern.test(key), key); assert.equal(kindOfKey(key), 'tools') }
@@ -260,7 +253,8 @@ test('TVL-26: “Show expiry status” off — a block on the master list or exp
 })
 
 test('MYD-30: a stored block of the removed QE Mapping source (qe:…) is kept and says its data source was removed, whatever the role (TC-MYD-15)', () => {
-  assert.ok(!sourceKinds.some((kind) => kind.id === 'qe'), 'QE Mapping is no longer offered as a source')
+  assert.ok(!sourceKinds.some((kind) => kind.id === 'qe' || kind.id === 'kpi'), 'QE Mapping and the KPI tracker are no longer offered as a source')
+  assert.equal(entryOf([], 'kpi:tracker', everyone).dataset.problem, 'This block’s data source (KPI tracker) was removed.')
   assert.ok(mySourcePattern.test('qe:s1') && mySourcePattern.test('qe:mapping'), 'a stored block naming it stays valid')
   const stored = JSON.stringify({ blocks: [{ id: 'b1', type: 'table', title: 'QEs per product', source: 'qe:s1', columns: [] }, { id: 'b2', type: 'kpi', title: 'Rows', source: 'qe:mapping', measure: 'count' }] })
   const parsed = parseMyDashboard(JSON.parse(stored))
@@ -273,7 +267,7 @@ test('MYD-30: a stored block of the removed QE Mapping source (qe:…) is kept a
     assert.equal(found.dataset.name, 'QE Mapping')
     assert.equal(found.load, undefined, 'nothing to load')
   }
-  assert.equal(removedSourceOf('qe:s1'), 'QE Mapping'); assert.equal(removedSourceOf('page:conq'), undefined); assert.equal(removedSourceOf('constructor:x'), undefined)
+  assert.equal(removedSourceOf('qe:s1'), 'QE Mapping'); assert.equal(removedSourceOf('kpi:tracker'), 'KPI tracker'); assert.equal(removedSourceOf('page:conq'), undefined); assert.equal(removedSourceOf('constructor:x'), undefined)
 })
 
 test('QV-77: Pulse Check · Counted releases as a data source — per stream, kind and month the rows of monthReleaseRows for the same months (nothing recounted), the fields typed, Counted per my Streams not counted filter with the rows kept, a Release key for a Distinct count; fail closed; My dashboard and PI Review take it, the On-Demand Dashboards do not (TC-QV-60)', async () => {

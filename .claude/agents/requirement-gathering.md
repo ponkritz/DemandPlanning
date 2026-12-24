@@ -18,12 +18,12 @@ Flag anything you are not sure of ("I am not certain …"); never invent field n
 
 - `docs/REQUIREMENTS-SPECIFICATION.md` — the requirement rows `| ID | text | Ver. | Pri. | Trace |`. A new area needs a
   user requirement (UR) and a system requirement (SR) whose "Refined by" names the area prefix. Retire a row with
-  `*(Retired — see …)*`, never delete it. IDs stay unique: check with `grep -n "^| AREA-" docs/REQUIREMENTS-SPECIFICATION.md`.
+  `*(Retired — see …)*` and move it with its test cases and design to `docs/RETIRED-REQUIREMENTS.md`, never delete it. IDs stay unique: check with `grep -n "^| AREA-" docs/REQUIREMENTS-SPECIFICATION.md`.
 - `README.md` — the user-facing description of the feature: what a person can do and where to find it.
 - `docs/TECHNICAL-DESIGN.md` — the detail of your requirement rows, under each row's ID in its area's section.
 - `docs/KNOWN-ISSUES.md` — bugs, open issues and limitations: a new row goes in §1 Open (its kind's table, next free ID);
   a fixed or closed row moves to its kind's table in §2 Fixed with the fixing PR in its Status; accepted rows stay in
-  §1; never delete a row; update the Open / Fixed count line at the top. Add a LIM row only for a limitation a user
+  §1; never delete a row; leave the Open / Fixed count line at the top to CI (CI-11). Add a LIM row only for a limitation a user
   can hit; a note on what a function does not do goes in the requirement text or in `docs/TECHNICAL-DESIGN.md`.
 - The final checklist (below).
 
@@ -76,7 +76,7 @@ The main session runs the specialists from this brief (agents cannot start other
 
 ## Constraints (never break)
 
-- PATs stay in browser / desktop local storage; never in Git, backups or SharePoint. One PAT per server.
+- PATs stay in browser / desktop local storage; never in Git or backups. One PAT per server.
 - Writes go to dev.azure.com only; on-premises servers are read-only (web app and desktop proxy).
 - The desktop updater downloads only from the fixed `desktop-latest` release and verifies SHA-256.
 - Never print secret values. No model identifiers in commits, PRs or code.

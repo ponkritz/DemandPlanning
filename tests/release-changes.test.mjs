@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { nextVersion, parseChange, prOf, setVersion, versionToKeep, withEntry } from '../scripts/release-changes.mjs'
+import { nextVersion, parseChange, prOf, setVersion, versionToKeep, withDfmeaCount, withEntry, withIssueCounts } from '../scripts/release-changes.mjs'
 import { releaseEntry } from '../scripts/release-entry.mjs'
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -48,6 +48,7 @@ test('CI-11: the release commit is written after every merge by a job that insta
   assert.doesNotMatch(job, /pnpm|npm (ci|install)|npx/, 'no dependency is installed or run where the token can push (CI-07)')
   assert.match(job, /persist-credentials: false/)
   assert.match(job, /node scripts\/release-changes\.mjs --apply/)
+  assert.match(job, /node scripts\/release-changes\.mjs --counts/)
   assert.match(job, /node scripts\/swbom\.mjs/); assert.match(job, /node scripts\/traceability\.mjs/)
   assert.doesNotMatch(job.split('run: |')[1] ?? '', /\$\{\{/, 'the script reads environment variables, not expressions (CI-07)')
   assert.match(workflow, /cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/, 'a run on main is not cancelled by the next merge')
@@ -64,4 +65,14 @@ test('CI-09: a pull request keeps the version of the newest release commit it to
   assert.equal(versionToKeep('14.28.0', ['Merge remote-tracking branch', 'Release v14.29.0 [skip ci]', 'PI Review Meeting: …', 'Release v14.28.5 [skip ci]']), '14.29.0', 'the newest release commit in the branch wins')
   assert.equal(versionToKeep('14.28.0', ['Bump the version to Release v99.0.0']), '14.28.0', 'only a subject that starts with "Release v" counts')
   assert.equal(versionToKeep(undefined, []), undefined, 'first import: no version to keep')
+})
+
+test('CI-11: the counts of the DFMEA and Known issues rows are written by the release commit (TC-CI-07)', () => {
+  assert.equal(withDfmeaCount('| DF-01 | a |\n| DF-1601 | b |\n\n| Failure modes analysed | 9 |\n'), '| DF-01 | a |\n| DF-1601 | b |\n\n| Failure modes analysed | 2 |\n')
+  assert.throws(() => withDfmeaCount('| DF-01 | a |\n'), /expected one count line, found 0/)
+  const register = (counts) => `**Open: ${counts} — by CI.\n\n### 1.1 Known bugs (KB)\n| KB-01 | a |\n### 1.4 Accepted limitations\n| LIM-01 | a |\n| LIM-02 | a |\n#### Scope notes\n| LIM-03 | a |\n## 2. Fixed\n### 2.1 Fixed bugs (KB)\n| KB-02 | a |\n| KB-03 | a |\n`
+  const current = register('1 known bug, 0 open issues, 0 accepted residual risks, 2 accepted limitations (and 1 scope note) · Fixed: 2** (2 bugs, 0 open issues, 0 residual risks, 0 limitations)')
+  assert.equal(withIssueCounts(register('9 known bugs (and 9 scope notes) · Fixed: 9** (9 bugs)')), current)
+  assert.equal(withIssueCounts(current), current, 'written twice, the same')
+  assert.throws(() => withIssueCounts(current.replace('| KB-02 |', '| OI-02 |')), /another kind.*2\.1 OI/, 'a row in the wrong table is named')
 })

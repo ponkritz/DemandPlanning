@@ -16,7 +16,7 @@ const PiMeetingConfirm = lazy(() => import('../components/PiMeetingConfirm'))
 const fileOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 // PIR-40: the page action — shown to the PI Review leads and PI Review Setup holders only (like ⚙, UI-STANDARDS §6),
 // disabled with the reason next to it. PIR-112: Download .pptx next to it — the same meeting as a PowerPoint deck in the
-// team's template (Admin → PI Review setup → PowerPoint template), disabled for the same reason.
+// team's template (PI Review → Setup → PowerPoint template), disabled for the same reason.
 // PIR-234, PIR-237: both first open the confirmation (always the whole deck); Continue runs the clicked one.
 export function MeetingButton({ meeting, editors }: { meeting: PiMeeting; editors: ConfirmEditors }) {
   const [asking, setAsking] = useState<'html' | 'pptx' | null>(null)
@@ -52,7 +52,7 @@ export function SavedMeetings({ meeting, git }: { meeting: PiMeeting; git?: Meet
     { id: 'file', label: 'File', value: (path) => fileOf(path) },
     { id: 'actions', label: 'Actions', export: false, sortable: false, render: (path) => <span className="button-row"><button type="button" className="text-button" aria-label={`Open ${fileOf(path)}`} onClick={() => void meeting.open(path)}>Open</button><button type="button" className="text-button" aria-label={`Download ${fileOf(path)}`} onClick={() => void meeting.download(path)}>Download</button></span> },
   ]
-  const unavailable = !git?.connected ? 'Git storage is not connected: saved meetings are listed here once it is (My settings → Servers and PATs).' : git.isSample || !listable ? 'Synthetic sample data is loaded: saved meetings are not read from Git.' : ''
+  const unavailable = !git?.connected ? 'Git storage is not connected: saved meetings are listed here once it is (My settings → Connections).' : git.isSample || !listable ? 'Synthetic sample data is loaded: saved meetings are not read from Git.' : ''
   return <TablePanel title="PI Review Meetings" count={saved.state === 'done' ? `${saved.paths.length}` : undefined}
     info={`The PI Review Meeting presentations of ${meeting.name} kept in the Git data repository (pi-review/meetings/), newest first. Each is a snapshot taken when it was built — it does not update. Conduct PI Meeting builds a new one: it is downloaded, and a copy is saved here unless you view as someone else, sample data is loaded, Git storage is not connected or your Git token is read-only. Open shows a file of this app version in a new tab, every slide one after another (to read or print); to present it with the keyboard, Download it and open the file — it opens in any browser, without the app or a login.`}
     action={listable ? <button type="button" className="ghost" disabled={saved.state === 'loading'} onClick={meeting.refresh}>↻ Refresh</button> : undefined}>

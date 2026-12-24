@@ -4,6 +4,8 @@ import type { GitStorage } from '../useGitStorage'
 import type { MonthlyPackStore } from '../useMonthlyPack'
 import { defaultCapabilitiesLabel, kpiMetrics, type KpiMetric, type KpiRow, type MonthlyPackSetup, type PackLine } from '../monthlyPack'
 import { allStreams, streamLabel } from '../streams'
+import { boardEpics } from '../epicChoices'
+import { EpicSelect, EpicsSelect } from './EpicPicker'
 import { FileButton, Notice, Panel, SaveQueueStatus } from './ui'
 import { checkTemplate, maxTemplateBytes, packTemplateFile } from '../pptxTemplate'
 import { askConfirm } from '../confirm'
@@ -14,7 +16,7 @@ import { askConfirm } from '../confirm'
 const newId = (prefix: string, taken: string[]) => { let index = taken.length + 1; while (taken.includes(`${prefix}-${index}`)) index += 1; return `${prefix}-${index}` }
 
 export function MonthlyPackSetupPanel({ pack, git, items }: { pack: MonthlyPackStore; git: GitStorage; items: AzureWorkItem[] }) {
-  const epics = items.filter((item) => item.workItemType === 'Epic' && item.state.toLowerCase() !== 'removed').sort((a, b) => a.title.localeCompare(b.title))
+  const epics = boardEpics(items)
   // STR-02: the built-in streams, then the custom ones.
   const streamNames = allStreams().map((stream) => stream.name)
   const [draft, setDraft] = useState<MonthlyPackSetup>(pack.setup)
@@ -27,7 +29,6 @@ export function MonthlyPackSetupPanel({ pack, git, items }: { pack: MonthlyPackS
   const setLine = (id: string, patch: Partial<PackLine>) => setDraft((current) => ({ ...current, lines: current.lines.map((line) => line.id === id ? { ...line, ...patch } : line) }))
   const setKpi = (id: string, patch: Partial<KpiRow>) => setDraft((current) => ({ ...current, kpis: current.kpis.map((row) => row.id === id ? { ...row, ...patch } : row) }))
   const move = <T extends { id: string }>(list: T[], id: string, by: number) => { const at = list.findIndex((entry) => entry.id === id), to = at + by; if (at < 0 || to < 0 || to >= list.length) return list; const next = [...list]; const [entry] = next.splice(at, 1); next.splice(to, 0, entry); return next }
-  const epicName = (id: number) => { const epic = epics.find((entry) => entry.id === id); return epic ? `#${epic.id} ${epic.title}` : `#${id}` }
   // The PowerPoint template in Storage: whether there is one (and its size), upload a new one, or remove it.
   const [template, setTemplate] = useState<{ state: 'unknown' | 'none' | 'present'; size?: number }>({ state: 'unknown' })
   const { connected, readPackTemplate } = git
@@ -93,8 +94,7 @@ export function MonthlyPackSetupPanel({ pack, git, items }: { pack: MonthlyPackS
           <td><input aria-label={`Line ${line.id} label`} value={line.label} maxLength={80} onChange={(event) => setLine(line.id, { label: event.target.value })} /></td>
           <td>{streamNames.map((name) => <label key={name} className="check"><input type="checkbox" checked={line.streams.includes(name)} onChange={(event) => setLine(line.id, { streams: event.target.checked ? [...line.streams, name] : line.streams.filter((entry) => entry !== name) })} />{streamLabel(name)}</label>)}</td>
           <td>
-            {line.epicIds.map((id) => <span key={id} className="milestone-chip">{epicName(id)} <button type="button" className="text-button" aria-label={`Remove ${epicName(id)} from ${line.label}`} onClick={() => setLine(line.id, { epicIds: line.epicIds.filter((entry) => entry !== id) })}>×</button></span>)}
-            <select aria-label={`Add an Epic to ${line.label}`} value="" onChange={(event) => { const id = Number(event.target.value); if (id) setLine(line.id, { epicIds: [...line.epicIds, id] }) }}><option value="">Add Epic…</option>{epics.filter((epic) => !line.epicIds.includes(epic.id)).map((epic) => <option key={epic.id} value={epic.id}>#{epic.id} {epic.title}</option>)}</select>
+            <EpicsSelect label={`Epics of ${line.label}`} epics={epics} value={line.epicIds} emptyLabel="No Epic" onChange={(epicIds) => setLine(line.id, { epicIds })} />
           </td>
           <td className="pack-row-actions"><button type="button" className="text-button" onClick={() => setDraft((current) => ({ ...current, lines: move(current.lines, line.id, -1) }))}>↑</button><button type="button" className="text-button" onClick={() => setDraft((current) => ({ ...current, lines: move(current.lines, line.id, 1) }))}>↓</button><button type="button" className="text-button danger-text" onClick={() => setDraft((current) => ({ ...current, lines: current.lines.filter((entry) => entry.id !== line.id) }))}>Remove</button></td>
         </tr>)}
@@ -105,15 +105,14 @@ export function MonthlyPackSetupPanel({ pack, git, items }: { pack: MonthlyPackS
       <p className="muted">One bullet in Actions/Deliverables Realized: the unique Features under these Epics that have hours recorded in the month (Completed Work on a month Time Writing Task under the Feature, from anyone), as “{draft.capabilities?.label || defaultCapabilitiesLabel} [n]: Feature, Feature, …”. No Epics: no bullet.</p>
       <div className="pack-capabilities">
         <label>Bullet label<input aria-label="Capabilities bullet label" value={draft.capabilities?.label ?? defaultCapabilitiesLabel} maxLength={80} onChange={(event) => setDraft((current) => ({ ...current, capabilities: { label: event.target.value, epicIds: current.capabilities?.epicIds ?? [] } }))} /></label>
-        <div>{(draft.capabilities?.epicIds ?? []).map((id) => <span key={id} className="milestone-chip">{epicName(id)} <button type="button" className="text-button" aria-label={`Remove ${epicName(id)} from Capabilities`} onClick={() => setDraft((current) => ({ ...current, capabilities: { label: current.capabilities?.label ?? defaultCapabilitiesLabel, epicIds: (current.capabilities?.epicIds ?? []).filter((entry) => entry !== id) } }))}>×</button></span>)}
-          <select aria-label="Add an Epic to Capabilities" value="" onChange={(event) => { const id = Number(event.target.value); if (id) setDraft((current) => ({ ...current, capabilities: { label: current.capabilities?.label ?? defaultCapabilitiesLabel, epicIds: [...(current.capabilities?.epicIds ?? []), id] } })) }}><option value="">Add Epic…</option>{epics.filter((epic) => !(draft.capabilities?.epicIds ?? []).includes(epic.id)).map((epic) => <option key={epic.id} value={epic.id}>#{epic.id} {epic.title}</option>)}</select></div>
+        <EpicsSelect label="Epics of Capabilities" epics={epics} value={draft.capabilities?.epicIds ?? []} emptyLabel="No Epic" onChange={(epicIds) => setDraft((current) => ({ ...current, capabilities: { label: current.capabilities?.label ?? defaultCapabilitiesLabel, epicIds } }))} />
       </div>
       <h3>KPI Pulse rows</h3>
       <div className="azure-table"><table className="pack-setup"><thead><tr><th>KPI</th><th>Reads</th><th>Epic</th><th /></tr></thead><tbody>
         {draft.kpis.map((row) => <tr key={row.id}>
           <td><input aria-label={`KPI ${row.id} label`} value={row.label} maxLength={80} onChange={(event) => setKpi(row.id, { label: event.target.value })} /></td>
           <td><select aria-label={`KPI ${row.label} metric`} value={row.metric} onChange={(event) => setKpi(row.id, { metric: event.target.value as KpiMetric })}>{(Object.keys(kpiMetrics) as KpiMetric[]).map((metric) => <option key={metric} value={metric}>{kpiMetrics[metric]}</option>)}</select></td>
-          <td>{['open', 'closed-month', 'closed-ytd', 'percent-closed'].includes(row.metric) ? <select aria-label={`KPI ${row.label} Epic`} value={row.epicId ?? ''} onChange={(event) => setKpi(row.id, { epicId: Number(event.target.value) || undefined })}><option value="">Choose an Epic…</option>{epics.map((epic) => <option key={epic.id} value={epic.id}>#{epic.id} {epic.title}</option>)}</select> : <span className="muted">—</span>}</td>
+          <td>{['open', 'closed-month', 'closed-ytd', 'percent-closed'].includes(row.metric) ? <EpicSelect label={`KPI ${row.label} Epic`} epics={epics} clear="No Epic" value={row.epicId} onChange={(epicId) => setKpi(row.id, { epicId })} /> : <span className="muted">—</span>}</td>
           <td className="pack-row-actions"><button type="button" className="text-button" onClick={() => setDraft((current) => ({ ...current, kpis: move(current.kpis, row.id, -1) }))}>↑</button><button type="button" className="text-button" onClick={() => setDraft((current) => ({ ...current, kpis: move(current.kpis, row.id, 1) }))}>↓</button><button type="button" className="text-button danger-text" onClick={() => setDraft((current) => ({ ...current, kpis: current.kpis.filter((entry) => entry.id !== row.id) }))}>Remove</button></td>
         </tr>)}
       </tbody></table></div>

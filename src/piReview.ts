@@ -175,8 +175,8 @@ const reviewHeadingLine = headingLineFor('feature'), storyHeadingLine = headingL
 // The comment as lines: Azure DevOps HTML (a block tag: div, p, br, li …) read as plain text first (commentText); the
 // first line is matched without inline tags (b, strong, span …), entities for spaces and Unicode spaces / zero-width marks,
 // its runs of spaces collapsed and trimmed (so the pattern never backtracks over a long run of spaces, SM-305).
-const looksHtml = (text: string) => /<\/?(?:div|p|br|li|ul|ol|h[1-6]|table|tr|td)\b[^>]*>/i.test(text)
-const headingLineOf = (line: string) => line.replace(/<\/?(?:b|strong|i|em|u|span|font)\b[^>]*>/gi, '').replace(/&nbsp;|&#160;|&#xa0;/gi, ' ').normalize('NFKC').replace(/[\u200B-\u200D\u2060\uFEFF\u00AD]/g, '').replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ').replace(/[ \t]+/g, ' ').trim()
+const looksHtml = (text: string) => /<\/?(?:div|p|br|li|ul|ol|h[1-6]|table|tr|td)\b[^<>]*>/i.test(text)
+const headingLineOf = (line: string) => line.replace(/<\/?(?:b|strong|i|em|u|span|font)\b[^<>]*>/gi, '').replace(/&nbsp;|&#160;|&#xa0;/gi, ' ').normalize('NFKC').replace(/[\u200B-\u200D\u2060\uFEFF\u00AD]/g, '').replace(/[\u00A0\u2000-\u200A\u202F\u205F\u3000]/g, ' ').replace(/[ \t]+/g, ' ').trim()
 export type ReviewHeading = { pi: string; body: string }
 const headingCache = new Map<string, ReviewHeading | null>(), storyHeadingCache = new Map<string, ReviewHeading | null>()
 // PIR-49: the review heading of a comment — the PI it names ("PI 26.4") and the comment's text after it (plain text) —

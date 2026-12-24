@@ -52,7 +52,7 @@ test('STT-05, STT-06: saving my list changes mine only; limits and the owner are
   assert.deepEqual(Object.keys(file.people), [tom], 'removing my last one removes me only')
   saveMyStoryTemplates(withMyTemplates(file, tom, []), storage)
   assert.equal(storage.getItem(myStoryTemplatesKey), null, 'nothing left: the key is removed')
-  assert.throws(() => withMyTemplates(emptyMyStoryTemplates(), '', [mine('m-a', 'A')]), /Set your work email/)
+  assert.throws(() => withMyTemplates(emptyMyStoryTemplates(), '', [mine('m-a', 'A')]), /Read your work email from your token/)
   assert.throws(() => withMyTemplates(emptyMyStoryTemplates(), tia, [mine('m-a', ' ')]), /needs a title/)
   assert.throws(() => withMyTemplates(emptyMyStoryTemplates(), tia, Array.from({ length: 101 }, (_, n) => mine(`m-${n}`, `T ${n}`))), /up to 100 templates/)
   assert.throws(() => withMyTemplates(emptyMyStoryTemplates(), tia, [mine('m-a', 'A', { description: 'x'.repeat(20001) })]), /up to 20,000 characters/)
@@ -66,7 +66,7 @@ test('STT-05, STT-06: saving my list changes mine only; limits and the owner are
 test('STT-07: View as and a missing work email block my templates, with the reason (TC-STT-06)', () => {
   assert.equal(myTemplatesBlocked({ email: tia, viewingAs: false }), '')
   assert.match(myTemplatesBlocked({ email: tia, viewingAs: true }), /^Viewing as someone else: personal templates are not shown/)
-  assert.match(myTemplatesBlocked({ email: '', viewingAs: false }), /Set your work email/)
+  assert.match(myTemplatesBlocked({ email: '', viewingAs: false }), /Read your work email from your token/)
 })
 
 test('STT-07: the picker offers the shared templates unchanged (for the Epic first), then mine labelled Mine; a pick fills {feature} (TC-STT-06)', () => {

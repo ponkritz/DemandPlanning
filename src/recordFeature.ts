@@ -110,7 +110,7 @@ export function createBlocked(input: { rightReason: string; fileReason: string; 
   if (input.rightReason) return input.rightReason
   if (input.fileReason) return input.fileReason
   if (input.isSample) return 'Synthetic sample data is loaded: creating in Azure DevOps is disabled.'
-  if (!input.connected) return 'Connect the Time Writing connection with a PAT first (My settings → Servers and PATs).'
+  if (!input.connected) return 'Connect the Time Writing connection with a PAT first (My settings → Connections).'
   if (!input.epicId) return `No Epic for created Features is set for ${input.kind === 'improvements' ? 'improvements' : 'AI initiatives'}: set it with ⚙ or in Admin → Pages & reports → Risks, improvements, AI initiatives → ${input.kind === 'improvements' ? 'Improvements' : 'AI initiatives'}.`
   return ''
 }

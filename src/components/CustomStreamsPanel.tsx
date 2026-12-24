@@ -9,7 +9,7 @@ import type { GitStorage } from '../useGitStorage'
 import type { AzureWorkItem } from '../domain'
 import { labelOf, readsLikeDp, streamLabel, type StreamDef } from '../streams'
 import { MultiSelect } from './MultiSelect'
-import { Modal, Notice, RequiredLegend, RequiredMark } from './ui'
+import { Info, Modal, Notice, RequiredLegend, RequiredMark } from './ui'
 
 // STR-01…06, STR-16…18: the streams the Tool Owner adds (streams.manage, CON-93) — name, source, one of the app's
 // release rules, fuzzy Feature matching, earlier names, Epics — kept in the shared setup in Git (custom-streams.json,
@@ -42,7 +42,7 @@ export function useStreamEditor({ git, canManageStreams, isSample, taken = [], i
   const why = !canManageStreams ? writeBlockedReason(readOnly, ['streams.manage'], 'in the shared stream mapping')
     : !store ? 'Adding streams is not available here.'
       : isSample ? 'Synthetic sample data is loaded: added streams are not saved to Git.'
-        : !git?.connected ? 'Connect Git storage (My settings → Servers and PATs): added streams are kept in the shared setup in Git.'
+        : !git?.connected ? 'Connect Git storage (My settings → Connections): added streams are kept in the shared setup in Git.'
           : git.readOnly ? 'Your Git token is read-only: added streams are saved to the shared setup in Git.'
             : !store.loaded ? (store.error ? `${customStreamsFile} could not be read: ${store.error}` : `Reading ${customStreamsFile} from Git…`) : ''
   const open = (entry?: CustomStreamEntry) => { setError(''); setEditing(entry ? { name: entry.name, draft: draftOf(entry) } : { draft: blank }) }
@@ -116,16 +116,24 @@ export function useStreamEditor({ git, canManageStreams, isSample, taken = [], i
     {editing && <Modal title={editing.name ? `Edit stream “${editing.name}”` : 'Add stream'} eyebrow="SETTINGS · STREAMS" onClose={() => { if (!busy) setEditing(null) }}>
       <form onSubmit={(event) => void save(event)}>
         <RequiredLegend />
-        <label><span className="field-label">Name<RequiredMark /></span><input aria-label="Name" required maxLength={40} value={editing.draft.name} onChange={(event) => setDraft({ name: event.target.value })} placeholder="e.g. Labeling" /><small>2 to 40 characters, not the name of another stream. Its connection (or Windchill export) is the one named like it, e.g. “{editing.draft.name.trim() || 'Labeling'}” or “{editing.draft.name.trim() || 'Labeling'} [Approved]”.{editing.name ? ' Renaming keeps the old name as an earlier name, so its connection and data stay with it.' : ''}</small></label>
-        <label>Source<select aria-label="Source" value={editing.draft.source} onChange={(event) => { const source = event.target.value === 'windchill' ? 'windchill' : 'azure'; const first = ruleOptions.find((rule) => rule.source === source)!; setDraft({ source, rule: first.key, fuzzy: first.fuzzy }) }}><option value="azure">Azure DevOps query connection</option><option value="windchill">Windchill export</option></select><small>{editing.draft.source === 'azure' ? 'A read-only query connection named like the stream, set up in the Stream mapping (Add query on its row).' : 'A Windchill export named like the stream, imported under Release Details → Windchill exports.'}</small></label>
-        <label>Release rule<select aria-label="Release rule" value={editing.draft.rule} onChange={(event) => { const rule = ruleOptions.find((entry) => entry.key === event.target.value)!; setDraft({ rule: rule.key, fuzzy: rule.fuzzy }) }}>{ruleOptions.filter((rule) => rule.source === editing.draft.source).map((rule) => <option key={rule.key} value={rule.key}>{rule.label}</option>)}</select>{option && <small>{option.gives} Example: {option.example}. Counts: {option.counts}.{option.bulk ? ' Create Features for several releases at once.' : ''}</small>}</label>
-        {option?.source === 'azure' && <div className="field-check"><label className="checkbox-label"><input type="checkbox" checked={editing.draft.fuzzy} onChange={(event) => setDraft({ fuzzy: event.target.checked })} />Fuzzy Feature matching</label><small className="muted">On: the QMS-0025 Feature with the best match (a percentage, at the threshold of the Stream mapping) is the release's Time Writing Feature. Off: only a Feature whose title names the release exactly.</small></div>}
-        <label>Earlier names<input aria-label="Earlier names" value={editing.draft.aliases} onChange={(event) => setDraft({ aliases: event.target.value })} placeholder="e.g. Labelling, LBL" /><small>Up to {maxAliases}, separated by commas: a connection or export named after one still belongs to this stream.</small></label>
-        {option?.epics ? <div className="stream-epics">
-          <MultiSelect label="Epics to match Features in" search selectAll={false} emptyLabel="Whole board" options={choices.map((choice) => [String(choice.id), choice.label])} value={editing.draft.epics.map(String)} onChange={(value) => setDraft({ epics: value.map(Number) })} />
-          <small className="muted">{choices.some((choice) => choice.known) ? 'Pick the QMS-0025 Epics, from the fetched Time Writing data and the Epic setup. None picked: the whole board is searched.' : 'No Epic is known yet: fetch the Time Writing connection (QMS-0025), or type the Epic IDs below. None: the whole board is searched.'}</small>
-          <label>Other Epic IDs<input aria-label="Other Epic IDs" value={editing.draft.otherEpics} onChange={(event) => setDraft({ otherEpics: event.target.value })} placeholder="e.g. 12345, 67890" /><small>An Epic not in the list yet: its ID, separated by commas.</small></label>
-        </div> : <p className="muted">Epics to match Features in: this rule always searches the whole board.</p>}
+        {/* STR-47: the fields only; every explanation is in this one ⓘ (UI-STANDARDS §3), the rarely used fields are folded. */}
+        <p className="info-line"><Info label="About these fields"><ul>
+          <li><strong>Name:</strong> 2 to 40 characters, not the name of another stream. The connection or Windchill export with this name feeds the stream, also as “{editing.draft.name.trim() || 'Labeling'} [Approved]”.{editing.name ? ' Renaming keeps the old name as an earlier name, so its data stays with it.' : ''}</li>
+          <li><strong>Source:</strong> {editing.draft.source === 'azure' ? 'a read-only query connection; add it with Add query on the stream’s row.' : 'a Windchill export, imported under Release Details → Windchill exports.'}</li>
+          {option && <li><strong>Release rule:</strong> {option.gives} Counts: {option.counts}.{option.bulk ? ' Create Features for several releases at once.' : ''}</li>}
+          <li><strong>Epics:</strong> {option?.epics ? 'where the releases’ Features are looked for. None picked: the whole board. Type the ID of an Epic that is not listed.' : 'this rule always searches the whole board.'}</li>
+          {option?.source === 'azure' && <li><strong>Fuzzy Feature matching:</strong> on, the best match above the threshold of the Stream mapping counts; off, only a Feature whose title names the release exactly.</li>}
+          <li><strong>Earlier names:</strong> up to {maxAliases}; a connection or export with one of them still belongs to this stream.</li>
+        </ul></Info></p>
+        <label><span className="field-label">Name<RequiredMark /></span><input aria-label="Name" required maxLength={40} value={editing.draft.name} onChange={(event) => setDraft({ name: event.target.value })} placeholder="e.g. Labeling" /></label>
+        <label>Source<select aria-label="Source" value={editing.draft.source} onChange={(event) => { const source = event.target.value === 'windchill' ? 'windchill' : 'azure'; const first = ruleOptions.find((rule) => rule.source === source)!; setDraft({ source, rule: first.key, fuzzy: first.fuzzy }) }}><option value="azure">Azure DevOps query connection</option><option value="windchill">Windchill export</option></select></label>
+        <label>Release rule<select aria-label="Release rule" value={editing.draft.rule} onChange={(event) => { const rule = ruleOptions.find((entry) => entry.key === event.target.value)!; setDraft({ rule: rule.key, fuzzy: rule.fuzzy }) }}>{ruleOptions.filter((rule) => rule.source === editing.draft.source).map((rule) => <option key={rule.key} value={rule.key}>{rule.label}</option>)}</select>{option && <small>Example: {option.example}</small>}</label>
+        {option?.epics && <div className="stream-epics"><MultiSelect label="Epics to match Features in" search selectAll={false} emptyLabel="Whole board" options={choices.map((choice) => [String(choice.id), choice.label])} value={editing.draft.epics.map(String)} onChange={(value) => setDraft({ epics: value.map(Number) })} /></div>}
+        <details className="nf-more"><summary>More options{option?.source === 'azure' ? ` (Fuzzy matching ${editing.draft.fuzzy ? 'on' : 'off'})` : ''}</summary>
+          {option?.source === 'azure' && <label className="checkbox-label"><input type="checkbox" checked={editing.draft.fuzzy} onChange={(event) => setDraft({ fuzzy: event.target.checked })} />Fuzzy Feature matching</label>}
+          {option?.epics && <label>Other Epic IDs<input aria-label="Other Epic IDs" value={editing.draft.otherEpics} onChange={(event) => setDraft({ otherEpics: event.target.value })} placeholder="e.g. 12345, 67890" /></label>}
+          <label>Earlier names<input aria-label="Earlier names" value={editing.draft.aliases} onChange={(event) => setDraft({ aliases: event.target.value })} placeholder="e.g. Labelling, LBL" /></label>
+        </details>
         {error && <Notice tone="error">{error}</Notice>}
         <div className="modal-actions"><button type="button" className="ghost" disabled={busy} onClick={() => setEditing(null)}>Cancel</button><button className="primary" disabled={busy || Boolean(why)}>{busy ? 'Saving to Git…' : editing.name ? 'Save to Git' : 'Add stream'}</button></div>
       </form>

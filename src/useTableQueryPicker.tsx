@@ -14,7 +14,7 @@ import { Notice, RequiredMark } from './components/ui'
 // the main button is disabled. initial: the page's custom query (Change query…), shown for editing.
 export type QueryMode = 'saved' | 'wiql'
 export const queryModes: [QueryMode, string][] = [['saved', 'Saved query'], ['wiql', 'Custom query (WIQL)']]
-export const noConnections = 'The app has no Azure DevOps connection yet: a custom query runs on the server and project of a connection (Admin → Streams, or My settings → My views).'
+export const noConnections = 'The app has no Azure DevOps connection yet: a custom query runs on the server and project of a connection (Admin → Streams, or a server with your PAT in My settings → Connections).'
 const chooseConnection = 'Choose the connection the query runs on.'
 const wiqlExample = "SELECT [System.Id], [System.Title], [System.State], [System.AssignedTo]\nFROM WorkItems\nWHERE [System.TeamProject] = @project AND [System.WorkItemType] = 'Bug'\nORDER BY [System.Id] DESC"
 type TestState = { key: string; running?: true; ok?: string; error?: string }

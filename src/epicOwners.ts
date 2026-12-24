@@ -5,6 +5,7 @@
 // apart from the remembered filter (this browser's storage, a convenience only).
 import { productOwnerOf, type EpicSetupFile, type ProductOwner } from './epicSetup.ts'
 import type { AzureWorkItem } from './domain'
+import { pageMemory } from './pageMemory.ts'
 
 export type { ProductOwner } from './epicSetup.ts'
 const lower = (value: string | undefined) => value?.trim().toLowerCase() ?? ''
@@ -74,10 +75,10 @@ export function ownerStreamKeys(file: EpicSetupFile | null | undefined, items: r
 // of text reads as nothing chosen.
 const storageKey = (page: string) => `demand-planning-po-filter-v1:${page}`
 export function readOwnerFilter(page: string): string[] {
-  try { const value: unknown = JSON.parse(localStorage.getItem(storageKey(page)) ?? '[]'); return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string').slice(0, 200) : [] } catch { return [] }
+  try { const value: unknown = JSON.parse(pageMemory.getItem(storageKey(page)) ?? '[]'); return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string').slice(0, 200) : [] } catch { return [] }
 }
 export function writeOwnerFilter(page: string, value: readonly string[]) {
-  try { if (value.length) localStorage.setItem(storageKey(page), JSON.stringify(value)); else localStorage.removeItem(storageKey(page)) } catch { /* this visit only */ }
+  try { pageMemory.setItem(storageKey(page), JSON.stringify(value)) } catch { /* this visit only */ }
 }
 
 // ---- PIR-68: the PI Review Meeting ----

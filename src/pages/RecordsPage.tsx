@@ -69,7 +69,7 @@ export const RecordsPage = (props: RecordsPageProps) => <KindPage key={props.kin
 const noPeople: readonly string[] = []
 function KindPage({ kind: key, git, name, email, viewingAs, isSample, manage: manageRight, fields, people = noPeople, items, onRecord, version, views, azure }: RecordsPageProps) {
   const kind = kinds[key]
-  // REC-29…REC-31: the page's co-owners (named by the Tool Owner, ⋯ → Co-owners…) have the kind's manage rights here.
+  // REC-29…REC-31: the page's co-owners (named by the Tool Owner and the co-owners, ⋯ → Page rights…, PGR-11) have the kind's manage rights here.
   const owners = useRecordOwners(key)
   const manage = manageRight || owners.owns
   const store = useRecords(git, { name, viewingAs, isSample }, kind)

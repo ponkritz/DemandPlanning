@@ -88,7 +88,7 @@ test('TC-PIR-315: the Summary tab of PI Review counts each person’s reviews fo
   const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), meetingDates: { 'PI 2026.4': '2026-12-23' } }), 'pi-review/discussions/checked.json': checked } })
   const { page, context, errors, reads } = await open(gh, 'rita.gomez@example.com')
   // PIR-223: Features is the first tab and shown by default; the page's table is unchanged.
-  assert.deepEqual(await sections(page).getByRole('tab').allInnerTexts(), ['Features', 'Summary'])
+  assert.deepEqual(await sections(page).getByRole('tab').allInnerTexts(), ['Features', 'Summary', 'Setup'])
   assert.equal(await sections(page).getByRole('tab', { name: 'Features' }).getAttribute('aria-selected'), 'true')
   await page.locator('.pir-table tr[data-row-key="example/project/207"]').waitFor()
   await sections(page).getByRole('tab', { name: 'Summary' }).click()

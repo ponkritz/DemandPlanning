@@ -9,7 +9,9 @@ import { actions } from '../src/access.ts'
 import { settingsCatalogue } from '../src/pageSettings.ts'
 import { adminActions, normalize } from '../src/askHelp.ts'
 import { readdirSync, readFileSync } from 'node:fs'
-import { answer, askSourceWeights, brief, buildIndex, conceptsOf, conceptSubject, conceptWeight, featureHeadings, findConcept, maxConceptTargets, maxBriefChars, isCapabilityQuestion, maxPassageChars, search, shorten, splitDocument, stem, targetsOf, terms, whereFrom } from '../src/askTheApp.ts'
+import { questions, score } from './ask-questions.mjs'
+import { abbreviations, comparison, distance, nearest } from '../src/askWords.ts'
+import { answer, askSourceWeights, brief, buildIndex, conceptsOf, conceptSubject, conceptWeight, featureHeadings, findConcept, maxConceptTargets, maxBriefChars, isCapabilityQuestion, isRetired, maxPassageChars, maxRelated, search, shorten, splitDocument, stem, targetsOf, terms, whereFrom } from '../src/askTheApp.ts'
 import { parseMarkdown } from '../src/markdown.ts'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
@@ -137,7 +139,7 @@ test('HLP-09: in the browser only — the answer code makes no request and holds
   assert.match(shell, /\{allowed\('docs'\) && <button type="button" className="ghost ask-button" onClick=\{\(\) => setAskOpen\(true\)\}>Ask the app<\/button>\}/)
   assert.match(read('src/components/AskTheApp.tsx'), /<Drawer eyebrow="HELP · DOCUMENTS OF THIS BUILD" title="Ask the app" onClose=\{onClose\} guard=\{false\}/)
   // HLP-05, HLP-06: only places the person may open; the Documentation link only with the Documentation page.
-  assert.match(shell, /canOpen: \(target: AskTarget\) => target\.kind === 'page' \? allowed\(target\.page\) : allowed\('admin'\) && settingsPagesFor\(access\.can\)/)
+  assert.match(shell, /canOpen: \(target: AskTarget\) => target\.kind === 'page' \? allowed\(target\.page\) : settingsPageAllowed\(target\.tab\)/)
   assert.match(shell, /\.\.\.\(allowed\('docs'\) \? \{ openDoc: openDocAt \} : \{\}\)/)
 })
 
@@ -161,7 +163,7 @@ test('HLP-06, HLP-10: the short form — lead line and numbered steps, at most 3
   for (const entry of index.passages.filter((one) => one.image)) assert.match(entry.image.src, /^user-guide\/images\/[\w.-]+\.png$/, entry.image.src)
   const panel = read('src/components/AskTheApp.tsx')
   assert.match(panel, /const src = entry\.passage\.image \? mediaUrl\(entry\.passage\.image\.src\) : undefined/, 'only through the build\'s own media files')
-  assert.match(panel, /More answers \(\{hits\.length - 1\}\)/)
+  assert.match(panel, /More answers \(\{hits\.length - first\}\)/)
 })
 
 test('HLP-11: tasks, corrections and safe fallback (TC-HLP-11)', () => {
@@ -172,7 +174,7 @@ test('HLP-11: tasks, corrections and safe fallback (TC-HLP-11)', () => {
     ['How many hours did I log last week?', /weekly/], ['Show me open risks', /status/],
     ['Who is overloaded this month?', /Team overview/], ['How do I reset my password?', /account provider/],
     ['How can I export to Excel?', /toolbar/], ['What does NPRA mean?', /non-project/],
-    ['What is my capacity?', /My dashboard/], ['How do I change my PAT?', /Servers and PATs/],
+    ['What is my capacity?', /My dashboard/], ['How do I change my PAT?', /Connections/],
   ]) assert.match(answer(index, q).text, expected, q)
   assert.deepEqual(answer(index, 'capcity').choices, ['capacity'])
   assert.equal(answer(index, 'capacity').choices.length, 3)
@@ -199,7 +201,7 @@ test('HLP-13: every active requirement, menu page and settings section is indexe
     const hit = answer(index, id.toLowerCase()).hits?.[0]
     assert.ok(hit?.passage.text && hit.passage.title.split(' ')[0] === id, id)
   }
-  assert.deepEqual(index.destinations.filter(t => t.kind === 'page').map(t => t.page), pages.filter(p => !p.hidden).map(p => p.id))
+  assert.deepEqual(index.destinations.filter(t => t.kind === 'page' && !t.tab).map(t => t.page), pages.filter(p => !p.hidden).map(p => p.id))
   for (const { key } of settingsPages) {
     assert.deepEqual(index.destinations.filter(t => t.kind === 'settings' && t.tab === key).map(t => t.section), [undefined, ...adminSections[key].flatMap(s => [s.key, ...(s.children ?? []).map(c => c.key)])])
     assert.equal(settingsDestination(key, 'not-a-section', () => true), undefined)
@@ -213,7 +215,8 @@ test('HLP-13: every active requirement, menu page and settings section is indexe
     .map(file => parseChange(read('docs/changes/' + file), file))
   const released = read('docs/RELEASE-NOTES.md')
   const actual = buildIndex(sources, [...notes.map(n => n.body), released])
-  assert.match(answer(actual, 'Edit selected rows on On-Demand pages').hits[0].passage.title, /^OND-160/)
+  // The User guide's own section comes first, the feature's requirement next.
+  assert.deepEqual(answer(actual, 'Edit selected rows on On-Demand pages').hits.slice(0, 2).map((hit) => [hit.passage.file, hit.passage.title.split(' ')[0]]), [['USER-GUIDE.md', 'Edit'], ['REQUIREMENTS-SPECIFICATION.md', 'OND-160']])
   for (const { file, bump, body } of notes) {
     if (bump === 'patch') continue
     for (const line of body.split('\n').filter(line => line.startsWith('- '))) {
@@ -344,14 +347,14 @@ test('HLP-17: every concept of the User guide is the top answer to "concept of <
   const guide = sources[0].source.replace(/\r\n?/g, '\n') // a Windows checkout has CRLF line ends
   const chapter = guide.split('\n## Concepts\n')[1].split('\n## ')[0]
   const headings = [...chapter.matchAll(/^### (.+ concept)$/gm)].map((match) => match[1])
-  assert.ok(headings.length >= 10, `at least ten concepts: ${headings.length}`)
+  assert.ok(headings.length >= 55, `at least 55 concepts: ${headings.length}`)
   assert.deepEqual(index.concepts.map((concept) => concept.title), headings, 'every concept heading of the chapter, in order')
   const menu = new Set(pages.filter((page) => !page.hidden && page.id !== 'admin').map((page) => page.label))
   const tabs = new Map(settingsPages.map((tab) => [tab.label, tab.key]))
   for (const concept of index.concepts) {
-    // The shape of the product owner's example: one sentence, 5–8 bullets "**Term:** one line", one closing sentence.
+    // The shape of the product owner's example: one sentence, 3–6 bullets "**Term:** one line", one closing sentence.
     assert.ok(concept.lead && !concept.lead.includes('\n'), `${concept.title}: one sentence of what it is`)
-    assert.ok(concept.items.length >= 5 && concept.items.length <= 8, `${concept.title}: ${concept.items.length} bullets`)
+    assert.ok(concept.items.length >= 3 && concept.items.length <= 6, `${concept.title}: ${concept.items.length} bullets`)
     for (const item of concept.items) assert.ok(item.term && item.text && !/\*\*|\]\(/.test(item.text), `${concept.title}: ${item.term} — a bold term and one line of plain text`)
     assert.ok(concept.closing, `${concept.title}: a closing sentence`)
     // Ask the app finds it first for the two questions of the coverage rule, and for a few more ways of asking.
@@ -414,4 +417,116 @@ test('HLP-17: every concept of the User guide is the top answer to "concept of <
   assert.match(panel, /<p className="ask-concept-title" role="heading" aria-level=\{3\}>\{concept\.title\}<\/p>/)
   assert.match(panel, /<li key=\{at\}>\{item\.term && <strong>\{item\.term\}:<\/strong>\} \{item\.text\}<\/li>/)
   assert.match(panel, /openDoc\('USER-GUIDE\.md', concept\.anchor\) \}\}>Open in the User guide →<\/button>/)
+})
+
+test('HLP-17: every page of the menu and every Admin page has a concept; no two concepts share a name (TC-HLP-17)', () => {
+  const home = { admin: 'Admin and My settings concept' }
+  for (const page of pages.filter((entry) => !entry.hidden)) {
+    const reply = answer(index, `what is ${home[page.id] ? 'Admin' : page.label}`)
+    assert.ok(reply.hits?.[0].concept, `${page.label} has a concept, or is a bullet of one`)
+    if (home[page.id]) assert.equal(reply.hits[0].concept.title, home[page.id])
+  }
+  // An Admin page: its concept, or the User guide's own section of that name.
+  for (const { label } of settingsPages) {
+    const first = answer(index, `what is ${label}`).hits?.[0]
+    assert.ok(first?.concept || first?.passage.title === label, `${label} has a concept or a section`)
+  }
+  const names = index.concepts.flatMap((concept) => concept.names.map((name) => name.join(' ')))
+  assert.deepEqual(names.filter((name, at) => names.indexOf(name) !== at), [], 'one concept per name')
+})
+
+test('HLP-18: abbreviations, synonyms and misspelled words find the same answers; the question as read is given back (TC-HLP-18)', () => {
+  const guide = doc(['# Guide', '', '## Definition of Done', '', 'The checks of a story.', '', '## Refresh', '', 'Reads the items again.', '', '## Broadcasts', '', 'Add a broadcast for the team.'].join('\n'))
+  const small = buildIndex([guide])
+  const first = (question) => answer(small, question).hits?.[0].passage.title
+  assert.equal(first('where are the dod checks'), 'Definition of Done', 'an abbreviation is read as its long form')
+  assert.equal(first('how do I reload'), 'Refresh', 'a synonym')
+  const typo = answer(small, 'how do I add a brodcast')
+  assert.equal(typo.hits[0].passage.title, 'Broadcasts')
+  assert.equal(typo.corrected, 'how do I add a broadcast', 'the drawer says how the question was read')
+  assert.equal(answer(small, 'how do I add a broadcast').corrected, undefined)
+  const rights = answer(index, 'roel rights')
+  assert.deepEqual([rights.kind, rights.corrected], ['guidance', 'role rights'], 'also for an answer that is a place in Settings')
+  assert.equal(answer(small, 'how do I calibrate a printer').kind, 'none', 'an unknown subject is not bent into a known word')
+  assert.deepEqual(answer(index, 'capcity').choices, ['capacity'], 'one misspelled word alone is asked about (HLP-11)')
+  assert.deepEqual([distance('brodcast', 'broadcast', 2), distance('pusle', 'pulse', 1), distance('abc', 'xyz', 1)], [1, 1, 2])
+  const words = new Map([['role', 5], ['pulse', 9], ['report', 3]])
+  assert.deepEqual(['roel', 'pusle', 'rule', 'reprot', 'xyzzy'].map((word) => nearest(word, words)), ['role', 'pulse', undefined, 'report', undefined])
+  for (const [short, long] of Object.entries(abbreviations)) assert.ok(terms(long).every((term) => index.df.has(term)), `${short}: ${long} is said in the documents`)
+  assert.doesNotMatch(read('src/askWords.ts'), /fetch\(|localStorage|sessionStorage|https?:/)
+})
+
+test('HLP-18: the measured questions — the first answer and the first three hold their level (TC-HLP-18)', () => {
+  const ids = new Set(parseMarkdown(sources[0].source).filter((block) => block.kind === 'heading').map((block) => block.id))
+  const concepts = new Set(index.concepts.map((concept) => concept.area)), menu = new Set(pages.map((page) => page.id))
+  const place = (want) => {
+    const [kind, tab, section] = want.split(':')
+    if (kind === 'c') return concepts.has(want.slice(2))
+    if (kind === 'page') return menu.has(tab)
+    if (kind === 'settings') return Boolean(adminSections[tab]) && (!section || adminSections[tab].flatMap((entry) => [entry, ...(entry.children ?? [])]).some((entry) => entry.key === section))
+    return ids.has(want) || want === 'local' || want === 'pat'
+  }
+  assert.deepEqual(questions.flatMap((entry) => entry.want.filter((want) => !place(want)).map((want) => `${entry.question}: ${want}`)), [], 'every expected place exists')
+  assert.equal(new Set(questions.map((entry) => normalize(entry.question))).size, questions.length)
+  const full = buildIndex(sources, [read('docs/RELEASE-NOTES.md')])
+  const reached = {}
+  for (const entry of questions) {
+    const result = score(answer(full, entry.question), entry), sum = reached[entry.group] ??= { asked: 0, first: 0, top: 0 }
+    sum.asked += 1; sum.first += Number(result.first); sum.top += Number(result.top)
+  }
+  // The level reached. A lower one means that a change of the documents or the ranking made answers worse.
+  const floor = { tuned: { first: 104, top: 118 }, 'held out': { first: 26, top: 31 }, fresh: { first: 23, top: 30 } }
+  for (const [group, { first, top }] of Object.entries(floor)) {
+    assert.ok(reached[group].first >= first && reached[group].top >= top, `${group}: ${JSON.stringify(reached[group])}, at least ${first} first and ${top} in three`)
+  }
+  assert.ok(questions.length >= 60 && reached['held out'].asked >= 31 && reached.fresh.asked >= 36)
+  // The drawer tries the page's actions first: none of these questions is taken for one.
+  const groups = actionGroups({ allowed: () => true, can: () => true, viewingAs: false, writableBacklog: true, open() {}, edit() {}, addPage() {}, custom: [], views: [], records: [], profile: [] })
+  assert.deepEqual(questions.filter((entry) => matchActions(groups, entry.question)).map((entry) => entry.question), [])
+})
+
+test('HLP-19: "difference between X and Y" shows both sides at once; one concept that explains both is shown alone (TC-HLP-19)', () => {
+  assert.deepEqual(comparison('difference between a snapshot and a backup'), { left: 'snapshot', right: 'backup', certain: true })
+  assert.deepEqual(comparison('sprint check vs backlog health'), { left: 'sprint check', right: 'backlog health', certain: true })
+  assert.deepEqual(comparison('risk or improvement'), { left: 'risk', right: 'improvement', certain: false })
+  assert.equal(comparison('how do i add a broadcast'), undefined)
+  for (const question of ['What is the difference between Team overview and Team Capacity?', 'Team overview vs Team Capacity', 'compare Team overview with Team Capacity', 'How is Team overview different from Team Capacity?', 'Team overview or Team Capacity']) {
+    const reply = answer(index, question)
+    assert.equal(reply.compared, true, question)
+    assert.deepEqual(reply.hits.map((hit) => hit.concept?.area), ['Team overview', 'Team Capacity'], question)
+  }
+  const one = answer(index, 'difference between completed and supported')
+  assert.equal(one.compared, undefined)
+  assert.equal(one.hits[0].concept.area, 'Completed and Supported')
+  assert.equal(answer(index, 'How do I hide or delete a row').compared, undefined, 'an "or" between unknown names is an ordinary question')
+  assert.match(read('src/components/AskTheApp.tsx'), /first=\{turn\.reply\.compared \? 2 : 1\}/)
+})
+
+test('HLP-20: an answer names at most three other concepts to ask about next, each with an answer (TC-HLP-20)', () => {
+  const reply = answer(index, 'what is Pulse Check')
+  assert.ok(reply.related.length >= 1 && reply.related.length <= maxRelated)
+  assert.ok(!reply.related.includes('Pulse Check'), 'never the concept shown')
+  for (const { area } of index.concepts) {
+    const next = answer(index, `What is ${area}?`).related ?? []
+    assert.ok(next.length <= maxRelated && !next.includes(area), area)
+    for (const other of next) assert.ok(index.concepts.some((concept) => concept.area === other), other)
+  }
+  // The button asks "What is …?": that is no action of a page.
+  assert.equal(matchActions([{ key: 'pulse', label: 'Pulse Check', buttons: [], tasks: [], settings: [] }], 'What is Pulse Check?'), undefined)
+})
+
+test('HLP-21: a retired requirement or section is never an answer (TC-HLP-21)', () => {
+  const spec = doc(['# Spec', '', '## 5.1 Things (ZZZ)', '', '| ID | Requirement |', '|---|---|', '| ZZZ-101 | **Purple lamp.** The purple lamp glows. |', '| ZZZ-102 | *(Retired — see ZZZ-101)* The crimson kettle whistles. |', '| UR-901 | *(Retired)* A crimson kettle for everyone. |', '', '### 5.2 Kettles (KET) — UC-9 *(retired, ZZZ-101)*', '', 'All about the crimson kettle.', '', '## 5.3 Lamps', '', '*Retired:* the kettle was removed.', '', '## 5.4 Teapots (TEA)', '', 'The enamel teapot has a lid.', '', '| ID | Requirement |', '|---|---|', '| TEA-01 | *(Retired — see ZZZ-101)* A teapot. |'].join('\n'), 'REQUIREMENTS-SPECIFICATION.md')
+  const small = buildIndex([spec], ['- **Crimson kettle** — new (ZZZ-102).'])
+  assert.equal(answer(small, 'purple lamp').hits[0].passage.title, 'ZZZ-101 Purple lamp')
+  for (const question of ['ZZZ-102', 'what is ZZZ-102', 'UR-901', 'crimson kettle', 'how does the crimson kettle whistle', 'enamel teapot lid']) assert.equal(answer(small, question).kind, 'none', question)
+  assert.ok(isRetired('*(Retired — see NAV-54)* text') && isRetired('**Retired** (v1)') && isRetired('*Retired:* the page') && !isRetired('A row can be retired.') && !isRetired('**Retired text is never an answer.** A requirement'))
+  // The documents of this build: no retired row by its ID, and none in the index.
+  const retired = [...sources[2].source.matchAll(/^\| ([A-Z][A-Z0-9]*-\d+) \| \*\(Retired/gm)].map((match) => match[1])
+  for (const id of retired) assert.equal(index.byId.has(id), false, id)
+  for (const id of retired.slice(0, 20)) assert.equal(answer(index, id).kind, 'none', id)
+  assert.ok(!index.passages.some((entry) => /^\s*\*\(Retired/i.test(entry.raw)))
+  // Nor any other text of a section whose requirements are all retired.
+  const sections = sources[2].source.replace(/\r\n?/g, '\n').split(/\n(?=#{2,4} )/).map((text) => ({ title: text.split('\n')[0].replace(/^#+ /, ''), rows: [...text.matchAll(/^\| [A-Z][A-Z0-9]*-\d+ \| (.*)$/gm)].map((match) => match[1]) }))
+  for (const { title, rows } of sections) if (rows.length && rows.every((row) => isRetired(row))) assert.ok(!index.passages.some((entry) => entry.file === 'REQUIREMENTS-SPECIFICATION.md' && entry.trail.some((part) => part === title || part === title.replace(/\*/g, ''))), title)
 })

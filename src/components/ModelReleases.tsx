@@ -72,7 +72,7 @@ export function WindchillDocumentsTable({ documents, columns, exportName, dateCo
     {zero}
     {!dateColumn && documents.length > 0 && <Notice tone="warning">The export has no date column (a column named like Last Modified, Modified, Released or Date): no Windchill release is counted in any month. Export the list with its Last Modified column.</Notice>}
     {dateColumn && undated > 0 && <Notice tone="warning">{undated} document{undated === 1 ? '' : 's'} without a readable {dateColumn} date: not counted in any month{undatedExample ? <> — for example “{undatedExample}”. If this is a date, tell the app’s maintainers its format.</> : ' — the cell is empty.'}</Notice>}
-    <DataTable id="releases:Content:windchill-documents" columns={own} rows={documents} rowKey={(_, index) => String(index)} exportName={`${labelOf(modelStream())} Windchill documents`} limit={1000} empty="No document of the export is in a group folder." />
+    <DataTable id="releases:Content:windchill-documents" columns={own} rows={documents} rowKey={(_, index) => String(index)} exportName={`${labelOf(modelStream())} Windchill documents`} empty="No document of the export is in a group folder." />
   </TablePanel>
 }
 

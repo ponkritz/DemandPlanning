@@ -34,7 +34,6 @@ import { useToolValidationsEnv } from '../useToolValidations'
 import { addMyTabReason, moveBlock, moveMyTab, myOpenTabKey, myTabKey, myTabNameProblem, myTabOut, myTabsKey, myTabsOut, openTabOf, overviewLabel, overviewTab, parseMyTab, parseMyTabs, removeMyTab, renameMyTab, withMyTab, type MyTab } from '../myDashboard'
 import { arrangeMyItems, isSection, limitToMe, maxMyBlocks, myBlankBlock, myDashboardKey, myDashboardOut, myDashboardPage, myDashboardViewKey, mySections, parseMyDashboard, sectionKindSize, withBlock, withoutBlock, type MyDashboard } from '../myDashboard'
 import { cleanOptions, insightKindOf as kindOf, withoutHidden } from '../onDemand'
-import { parseTracker, type KpiTracker } from '../kpiTracker'
 import { runInBackground } from '../backgroundJobs'
 import { adhocFigures, adhocHoursText, adhocShareText } from '../adhocFigures'
 import { usePageSettingsGear, useSettingGear } from '../usePageSettingsGear'
@@ -54,8 +53,6 @@ export interface MyDashboardSources {
   items: AzureWorkspace['items']
 }
 
-// MYD-20: the KPI tracker read for My dashboard in this visit (the KPI tracker page reads its own).
-let kpiRead: KpiTracker | null | undefined
 const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const emptyPeriod = (): Period => ({ years: [], quarters: [], months: [] })
 
@@ -72,7 +69,6 @@ export function MyDashboardPage({ month, azure, store, my, navigate, views, canS
   const [blockEdit, setBlockEdit] = useState<{ block: DashboardBlock; isNew: boolean } | null>(null)
   const [removing, setRemoving] = useState<DashboardBlock | null>(null)
   const [status, setStatus] = useState('')
-  const [kpi, setKpi] = useState<KpiTracker | null | undefined>(kpiRead)
   const [loadNote, setLoadNote] = useState('')
   const readOnly = Boolean(sources?.viewingAs)
   const sees = sources?.sees ?? (() => false)
@@ -114,7 +110,7 @@ export function MyDashboardPage({ month, azure, store, my, navigate, views, canS
       sees, months: monthsKey ? monthsKey.split(',') : [], today: utcToday(), me: my.me, items, settings,
       // STR-37: IEN counted from its Pulse Check source, the same count as Pulse Check (ienEpics.ts countingReleases).
       releases: { ...countingReleases({ state: store.state, profiles: azure.connectionProfiles, windchill: windchill ?? noWindchill }, items), excluded: excludedKey ? excludedKey.split('\u0000') : [] },
-      kpi, history: { file: history!.file, loaded: history!.loaded, connected: sources.git.connected },
+      history: { file: history!.file, loaded: history!.loaded, connected: sources.git.connected },
       windchill: store.state.windchillSources ?? [],
       pages: dataSources(onDemand!.pages, visibleStored, sources.isDashboard, ''),
       hours: (allowed) => allowed ? hoursLinesCached(items, monthsKey ? monthsKey.split(',') : [], utcToday(), settings) : [],
@@ -127,7 +123,7 @@ export function MyDashboardPage({ month, azure, store, my, navigate, views, canS
     // person field stays team-wide and says so.
     return limitToMe(sourceEntries(input, (key) => usedKey === '*' || usedKey.split(',').includes(key)), my.me, myNames(items, my.me))
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [areaKey, usedKey, monthsKey, items, settings, store.state, azure.connectionProfiles, kpi, history?.file, history?.loaded, onDemand?.pages, toolStore?.shown, toolStore?.connected, toolStore?.loaded, my.me.email, my.me.name, sources?.git.connected, windchill?.views, windchill?.sources, excludedKey, readOnly])
+  }, [areaKey, usedKey, monthsKey, items, settings, store.state, azure.connectionProfiles, history?.file, history?.loaded, onDemand?.pages, toolStore?.shown, toolStore?.connected, toolStore?.loaded, my.me.email, my.me.name, sources?.git.connected, windchill?.views, windchill?.sources, excludedKey, readOnly])
   const sourceOf = (key: string) => entryOf(entries, key, sees)
   const narrow = (dataset: Dataset, block: DashboardBlock) => dataset.problem ? null : narrowRows(dataset, block, months)
   const datasets = entries.map((entry) => entry.dataset)
@@ -169,17 +165,16 @@ export function MyDashboardPage({ month, azure, store, my, navigate, views, canS
   const setPeriod = (next: Period) => views.setFilter(myDashboardViewKey, narrowPeriod(next, currentYear))
   const load = (action: LoadAction) => {
     setLoadNote('')
-    if (action === 'kpi' && sources) void sources.git.readKpiTracker().then((read) => { kpiRead = read.text == null ? null : parseTracker(read.text); setKpi(kpiRead) }, (failure: unknown) => setLoadNote(`The KPI tracker was not read: ${failure instanceof Error ? failure.message : String(failure)}`))
     if (action === 'history') void history?.reload()
     if (action === 'windchill') navigate('windchill')
     if (action === 'azure') runInBackground('mydash:fetch', 'Fetch Azure DevOps', async () => { const result = await azure.fetchCloud(); return { text: result.skipped || `${result.ok} of ${result.targets} connection${result.targets === 1 ? '' : 's'} fetched.`, failed: Boolean(result.skipped) || result.ok < result.targets } })
   }
-  const loadLabel: Record<LoadAction, string> = { azure: 'Fetch from Azure DevOps', kpi: 'Load the KPI tracker', history: 'Load the historical hours', windchill: 'Open Windchill exports' }
+  const loadLabel: Record<LoadAction, string> = { azure: 'Fetch from Azure DevOps', history: 'Load the historical hours', windchill: 'Open Windchill exports' }
   const addReason = readOnly ? 'View as is read only.' : current.blocks.length >= maxMyBlocks ? `${onOverview ? 'My dashboard' : 'A tab'} holds at most ${maxMyBlocks} blocks of your own: remove one first.` : !sources ? 'No data sources here.' : ''
   const addBlock = () => { const first = firstSource ?? datasets[0]; if (first) setBlockEdit({ block: myBlankBlock(first, dashId('b'), 'bar'), isNew: true }) }
   usePageCommand('dashboardBlock', !addReason, addBlock)
 
-  if (!my.known) return <Page><EmptyState title="Who are you in Azure DevOps?" detail="Set your work email in Admin → Streams → Your work email, or choose your name on My Tasks [Board]. My dashboard then shows your own hours and work." /></Page>
+  if (!my.known) return <Page><EmptyState title="Who are you in Azure DevOps?" detail="Read your work email from your token (My settings), or choose your name on My Tasks [Board]. My dashboard then shows your own hours and work." /></Page>
   const capacity = capacityContext(store.state)
   const today = utcToday()
   const name = my.me.name ?? ''
@@ -288,7 +283,7 @@ export function MyDashboardPage({ month, azure, store, my, navigate, views, canS
         <button type="button" className="ghost" onClick={reset}>Reset to the default My dashboard</button>
         {canSetDefault && <button type="button" className="ghost" onClick={() => { setStatus('Saving…'); views.saveAsDefault().then((saved) => setStatus(saved.merged ? 'Saved as the default for everyone — merged with a change by someone else.' : 'The order of the sections saved as the default for everyone (your own blocks stay yours).'), (failure: unknown) => setStatus(`Not saved: ${failure instanceof Error ? failure.message : String(failure)}`)) }}>Use as default for everyone</button>}
       </div>
-      <small className="muted">Only you see your blocks and layout. {views.inGit ? 'Kept with your personal views in Git, on every computer.' : 'Kept in this browser (connect Git storage and set your work email to keep it everywhere).'} {mine.blocks.length} of {maxMyBlocks} blocks of your own.</small>
+      <small className="muted">Only you see your blocks and layout. {views.inGit ? 'Kept with your personal views in Git, on every computer.' : 'Kept in this browser (connect Git storage and read your work email from your token in My settings to keep it everywhere).'} {mine.blocks.length} of {maxMyBlocks} blocks of your own.</small>
     </div>}
     {status && <Notice tone={status.startsWith('Not saved') ? 'warning' : 'info'}>{status}</Notice>}
     {views.note && <Notice tone="warning">{views.note}</Notice>}

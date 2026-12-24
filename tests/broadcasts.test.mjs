@@ -226,7 +226,7 @@ test('BRD-37: the Page field offers every page of the menu â€” Admin pages too â
   const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.match(app, /const linkPages: LinkPage\[\] = inMenuOrder\(\[/, 'in the menu order of the groups and pages (PGB-44, PGB-45)')
   assert.match(app, /\.\.\.settingsPages\.map\(\(item\) => \(\{ id: `admin:\$\{item\.key\}`, key: `admin:\$\{item\.key\}`, label: item\.label, group: 'Admin' \}\)\)/, 'the Admin pages, as the menu lists them')
-  assert.match(app, /key\.startsWith\('admin:'\) \? allowed\('admin'\) && settingsPagesFor\(access\.can\)\.some/, 'an Admin page only for the people whose rights show it in their menu (else the link says their role cannot open it)')
+  assert.match(app, /key\.startsWith\('admin:'\) \? settingsPageAllowed\(key\.slice\('admin:'\.length\)\)/, 'an Admin page only for the people whose rights show it in their menu (else the link says their role cannot open it)')
   assert.match(app, /if \(key\.startsWith\('admin:'\)\) \{ openSettings\(key\.slice\('admin:'\.length\) as SettingsTab\); return \}/, 'it opens as from the menu')
   const panel = readFileSync(new URL('../src/components/BroadcastsPanel.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.match(panel, /<SearchSelect label="Page" listLabel="Pages of the menu"/, 'the shared searchable select')

@@ -35,7 +35,7 @@ import type { MenuLayoutStore } from '../useMenuLayout'
 import type { OnDemandStore } from '../useOnDemand'
 import type { PersonalViewsStore } from '../usePersonalViews'
 import { PageViewForEveryone } from '../components/ViewForEveryone'
-import { PageNameDialog } from './OnDemandPage'
+import { PageNameDialog } from './OnDemandPageDialogs'
 import { ExportNoteContext, sampleExportNote } from '../exportNote'
 import { PdfExport, type PrintItem } from '../components/PrintView'
 import { AddAzureQueryDialog, RemoveAzureQueryDialog, type QueryConnection } from '../components/AzureQueryDialogs'
@@ -43,6 +43,7 @@ import { maxQueryRefs, queryOfSource } from '../azureQueryRef'
 import { isConnectionSource, missingConnection } from '../azureQuerySources'
 import { useAzureQueries } from '../useAzureQueries'
 import type { AzureConnectionProfileSummary } from '../azureCredentials'
+import { pageMemory } from '../pageMemory'
 
 // DSH-01…DSH-12 An On-Demand Dashboard page (page builder, PGB-01): read only for everyone, built by its owners from
 // blocks over the rows of table pages. Top to bottom (UI-STANDARDS §1, §7, §9): the filter row (Year /
@@ -60,7 +61,7 @@ const defaultPeriod = (): Period => ({ years: [], quarters: [], months: [] })
 function readViewed(id: string, stored: unknown): Viewed {
   const fallback: Viewed = { tab: '', period: defaultPeriod(), choices: {} }
   try {
-    const saved = (stored && typeof stored === 'object' ? stored : JSON.parse(localStorage.getItem(localKey(id)) ?? 'null')) as Partial<Viewed> | null
+    const saved = (stored && typeof stored === 'object' ? stored : JSON.parse(pageMemory.getItem(localKey(id)) ?? 'null')) as Partial<Viewed> | null
     if (!saved) return fallback
     const choices = saved.choices && typeof saved.choices === 'object' ? Object.fromEntries(Object.entries(saved.choices).filter(([key, value]) => /^[\w-]{1,40}$/.test(key) && Array.isArray(value)).map(([key, value]) => [key, (value as unknown[]).filter((entry): entry is string => typeof entry === 'string').slice(0, 200)])) : {}
     return { tab: typeof saved.tab === 'string' ? saved.tab.slice(0, 40) : '', period: periodOf(saved.period, fallback.period), choices }
@@ -86,7 +87,7 @@ export function CustomDashboardPage({ git, store, pageId, menu, viewer, views, o
   const block = useWriteBlock()
   const currentYear = Number(utcToday().slice(0, 4))
   const [viewed, setViewed] = useState<Viewed>(() => readViewed(pageId, views?.filter(viewerKey(pageId), (value) => value)))
-  const update = (next: Partial<Viewed>) => setViewed((current) => { const value = { ...current, ...next }; try { localStorage.setItem(localKey(pageId), JSON.stringify(value)) } catch { /* convenience only */ } views?.setFilter(viewerKey(pageId), value); return value })
+  const update = (next: Partial<Viewed>) => setViewed((current) => { const value = { ...current, ...next }; try { pageMemory.setItem(localKey(pageId), JSON.stringify(value)) } catch { /* convenience only */ } views?.setFilter(viewerKey(pageId), value); return value })
   const [editing, setEditing] = useState<{ block: DashboardBlock; isNew: boolean } | null>(null)
   const [arranging, setArranging] = useState(false)
   const [arrangingSizes, setArrangingSizes] = useState(false)

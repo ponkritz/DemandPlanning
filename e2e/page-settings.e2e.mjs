@@ -8,7 +8,7 @@ import { loadSample, navigate, openPage, startApp } from './helpers.mjs'
 // page, each one click away with the same editor as Admin — changes the default last day to update the plan under Month
 // locks, and Admin → Capacity & time → Month locks shows the same change (one store, one save); ← All settings goes back
 // to the list and Open in Admin → to the section. A Team Member sees no ⚙ on Time Writing, My Tasks [Board], DP. On
-// Release Details → DP, ⚙ lists DP's row of Stream mapping, its Release counts and its Release Classification.
+// Release Details → DP, ⚙ lists DP's row of Stream mapping and its Release Classification.
 // Synthetic data only; every step waits for what it needs, never for a time.
 let app
 before(async () => { app = await startApp() })
@@ -89,13 +89,13 @@ test('TC-SET-38: a Tool Owner opens ⚙ Settings for Time Writing, changes a Mon
   await navigate(page, 'Team overview')
   await gear(page, 'Team overview').click()
   const overview = page.getByRole('dialog', { name: 'Settings for Team overview' })
-  assert.deepEqual(await listOf(overview), ['Utilization bands', 'Standard deductions', 'Funded hours per day', 'Calculation profiles', 'Capacity roles', 'Hour classification', 'Holidays and common activities', ...insights, 'Release counts'])
+  assert.deepEqual(await listOf(overview), ['Utilization bands', 'Standard deductions', 'Funded hours per day', 'Calculation profiles', 'Capacity roles', 'Hour classification', 'Holidays and common activities', ...insights])
   await overview.getByRole('button', { name: 'Close', exact: true }).last().click()
   await overview.waitFor({ state: 'detached' })
   await navigate(page, 'Pulse Check')
   await gear(page, 'Pulse Check').click()
   const pulse = page.getByRole('dialog', { name: 'Settings for Pulse Check' })
-  assert.deepEqual(await listOf(pulse), ['Release counts', 'Monthly pack setup', 'Calculation profiles', 'NPRA maximum'])
+  assert.deepEqual(await listOf(pulse), ['Monthly pack setup', 'Calculation profiles', 'NPRA maximum'])
   await page.keyboard.press('Escape')
   await pulse.waitFor({ state: 'detached' })
   assert.deepEqual(errors, [])
@@ -115,13 +115,13 @@ test('TC-SET-39: a Team Member sees no ⚙ settings on Time Writing, My Tasks [B
   await context.close()
 })
 
-test('TC-SET-37: on Release Details → DP the ⚙ lists DP’s row of Stream mapping, its Release counts and its Release Classification', async () => {
+test('TC-SET-37: on Release Details → DP the ⚙ lists DP’s row of Stream mapping and its Release Classification', async () => {
   const { page, context, errors } = await open(true, { streams: true })
   await navigate(page, 'Digital Platform')
   await gear(page, 'Digital Platform').click()
   const dialog = page.getByRole('dialog', { name: 'Settings for Digital Platform' })
   await dialog.waitFor()
-  assert.deepEqual(await listOf(dialog), ['Stream mapping', 'Release counts', 'Release Classification'])
+  assert.deepEqual(await listOf(dialog), ['Stream mapping', 'Release Classification'])
   // Stream mapping: DP's row (with its data sets) only, no other stream and none of the panels below it.
   await choose(dialog, 'Stream mapping')
   const rows = dialog.locator('.connection-panel table tbody tr td:first-child strong')
@@ -130,11 +130,6 @@ test('TC-SET-37: on Release Details → DP the ⚙ lists DP’s row of Stream ma
   assert.ok(streams.includes('Digital Platform'), 'DP’s row')
   for (const other of ['Time Writing', 'Clinical Platform', 'Interoperability', 'Content / Model Releases', 'Tool Validations']) assert.ok(!streams.includes(other), `no ${other} row`)
   await shot(page, 'page-settings-release-dp')
-  // Release counts: DP's, of the month shown.
-  await back(dialog)
-  await choose(dialog, 'Release counts')
-  assert.equal(await dialog.getByLabel('Stream for entered counts').inputValue(), 'DP')
-  assert.equal(await dialog.getByLabel('Stream for entered counts').isDisabled(), true, 'the stream is the page’s')
   // Release Classification: Setup per Epic of DP's bulk creation Epic (none mapped in the sample: it says so).
   await back(dialog)
   await choose(dialog, 'Release Classification')

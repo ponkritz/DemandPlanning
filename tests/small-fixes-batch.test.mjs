@@ -40,10 +40,10 @@ test('SMP-07: the sample user is a Tool Owner with every menu area and action; A
 })
 
 test('TVL-76: Table · Source of a source tab is a Segmented switch, not a nested tab row (TC-TVL-76)', () => {
-  const source = read('src/components/ToolValidations.tsx')
+  const source = read('src/components/ToolValidations.tsx') + read('src/components/ToolValidationsSources.tsx')
   assert.equal([...source.matchAll(/<ResultTabs\b[^>]*?\blabel=/g)].length, 0, 'no nested ResultTabs row is left')
   // TVL-88: the first view's name is given by the tab (Table, or Preview before merge for a Tool List source).
-  assert.match(source, /<Segmented label=\{`\$\{first\} or source`\}/)
+  assert.match(source, /<Segmented label="Views of this source"/)
   assert.match(source, /first = 'Table'/)
 })
 

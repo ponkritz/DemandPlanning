@@ -69,7 +69,7 @@ test('a release-source configuration keeps its role and needs no creator email',
   assert.throws(() => saveAzureConnectionProfile({ id: 'x', url: 'https://dev.azure.com/org/P', reason: 'r', role: 'admin', token: 't' }, storage))
 })
 
-import { approvalDateFrom, completedReleases, approvalMonthOf } from '../src/releaseSource.ts'
+import { approvalDateFrom, approvalMonthOf } from '../src/releaseSource.ts'
 test('Author Approval Date is read from the configured field or any approval-date field', () => {
   assert.equal(approvalDateFrom({ 'Custom.AuthorApprovalDate': '2026-10-09T10:00:00Z', 'System.CreatedDate': '2026-01-01T00:00:00Z' }), '2026-10-09T10:00:00Z')
   assert.equal(approvalDateFrom({ 'Custom.DateOfApproval': '2026-10-09T10:00:00Z' }), '2026-10-09T10:00:00Z')
@@ -81,14 +81,6 @@ test('Author Approval Date is read from the configured field or any approval-dat
   assert.equal(approvalMonthOf('2026-10-31T20:00:00Z', 'America/New_York'), '2026-10')
   assert.equal(approvalMonthOf('2026-11-01', 'America/New_York'), '2026-11', 'a plain date keeps its own month, never a day earlier')
 })
-test('completed releases are those approved in the selected month', () => {
-  const source = [doc(1, 'DHFI\\Dose Planning\\Release 4.2', { title: 'Design Review Approval', approvalDate: '2026-10-12T09:00:00Z' }), doc(2, 'DHFI\\Dose Planning\\Release 4.2', { title: 'Verification Summary', approvalDate: '2026-10-20T09:00:00Z' }), doc(3, 'DHFI\\Care Pathways\\Release 3.1', { approvalDate: '2026-09-12T09:00:00Z' }), doc(4, 'DHFI\\Clinical Library\\Release 7.0', { title: 'No approval yet' })]
-  const register = releaseRegister(source, [doc(100, 'X', { project: 'Quality', workItemType: 'Feature', title: 'DP | Dose Planning | v4.2' })])
-  assert.deepEqual(completedReleases(register, '2026-10').map((release) => [release.name, release.release, release.approvalDate, release.tracked]), [['Dose Planning', '4.2', '2026-10-20T09:00:00Z', true]])
-  assert.deepEqual(completedReleases(register, '2026-09').map((release) => release.release), ['3.1'])
-  assert.equal(register.find((release) => release.name === 'Clinical Library').approvalMonth, undefined)
-})
-
 test('planned and booked hours per release come from the Time Writing Tasks under the tracking Features, each counted once', () => {
   const source = [doc(1, 'DHFI\\DoseNav\\Release 2.1'), doc(2, 'DHFI\\Viewer\\Release 1.0')]
   const backlog = [

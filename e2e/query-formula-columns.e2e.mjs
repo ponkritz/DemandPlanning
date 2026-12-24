@@ -69,13 +69,13 @@ const releaseDetails = (page) => page.locator('.sidebar nav .nav-section', { has
 const headersOf = async (table) => (await table.locator('thead th').allTextContents()).map((label) => label.replace(/[▲▼↕▴▾↑↓ⓘ]/g, '').replace(/^ƒx\s*/, '').trim()).filter(Boolean)
 const until = async (check, what) => { for (const end = Date.now() + 60000; Date.now() < end;) { if (await check()) return; await new Promise((resolve) => setTimeout(resolve, 50)) } assert.fail(`timed out waiting for ${what}`) }
 async function openLabeling(role, files) {
-  const { page, context, errors } = await openPage(app, { init: setup, initArg: [profile] })
-  const writes = await mock(context, files, role)
+  // The mocked servers answer the first start already: no request leaves the machine and no second start is needed.
+  let writes
+  const { page, context, errors } = await openPage(app, { init: setup, initArg: [profile], routes: async (context) => { writes = await mock(context, files, role) } })
   const guide = page.getByRole('dialog').filter({ hasText: 'Could not fetch from Azure DevOps' })
   await page.addLocatorHandler(guide, () => guide.getByRole('button', { name: 'Close', exact: true }).last().click())
-  await page.reload()
-  await page.locator('.sidebar nav').waitFor()
   await releaseDetails(page).locator('button:not(.nav-missing)', { hasText: 'Labeling' }).first().click()
+  await page.locator('header.topbar h1', { hasText: 'Labeling' }).waitFor()
   await page.locator('.page-loading').waitFor({ state: 'detached' })
   await page.locator('.release-source').waitFor()
   return { page, context, errors, writes }

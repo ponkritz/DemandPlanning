@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
+import { withDfmeaCount, withIssueCounts } from '../scripts/release-changes.mjs'
 import { idsIn, readKnownIssues, readRequirements, readTestCases } from '../scripts/traceability.mjs'
 
 // The Validation Package documents (DOC-09, DOC-11): each has its required sections, its own IDs are unique, and every
@@ -17,6 +18,7 @@ const sections = {
   'KNOWN-ISSUES.md': ['## 1. Open', '### 1.1 Known bugs (KB)', '### 1.2 Open issues (OI)', '### 1.3 Accepted residual risks', '### 1.4 Accepted limitations', '## 2. Fixed', '### 2.1 Fixed bugs (KB)', '### 2.2 Closed open issues (OI)', '### 2.3 Closed residual risks', '### 2.4 Closed limitations'],
   'SOFTWARE-COMPONENTS.md': ['## 1. In-house components', '## 2. Third-party components (SOUP)', '## 3. Platforms and services', '## 4. Known vulnerabilities in third-party components'],
   'TECHNICAL-DESIGN.md': ['## 1. Purpose', '## 2. Architecture overview', '## 3. Detail by requirement area'],
+  'RETIRED-REQUIREMENTS.md': ['## 4. Detailed requirements', '## 5. Test cases', '## 6. Design'],
   'REQUIREMENTS-SPECIFICATION.md': ['## 2. Stakeholders and use cases', '## 3. User requirements', '## 4. System requirements', '## 5. Detailed requirements', '## 6. Non-functional requirements', '## 7. Interface requirements', '## 8. Open issues', '## 9. Traceability'],
 }
 
@@ -27,11 +29,13 @@ test('every package document has its required sections', () => {
   }
 })
 
-test('mitigations, DFMEA rows, findings, risks and issues have unique IDs and the summary counts match', () => {
+test('mitigations, DFMEA rows, findings, risks and issues have unique IDs; the counts are current on main (TC-CI-07)', () => {
   const security = doc('SECURITY-ASSESSMENT.md'), dfmea = doc('DFMEA.md'), issues = doc('KNOWN-ISSUES.md')
   unique(rowIds(security, 'PT'), 'finding'); unique(rowIds(security, 'R'), 'risk'); unique(rowIds(security, 'SM'), 'mitigation')
   unique(rowIds(dfmea, 'DF'), 'DFMEA'); unique([...rowIds(issues, 'KB'), ...rowIds(issues, 'OI'), ...rowIds(issues, 'LIM'), ...rowIds(issues, 'R')], 'issue')
-  assert.equal(rowIds(dfmea, 'DF').length, Number(/\| Failure modes analysed \| (\d+) \|/.exec(dfmea)[1]), 'DFMEA summary counts the rows')
+  // CI-11: the release commit writes the counts, so a pull request may leave them; the rows must still be countable.
+  const counted = [withDfmeaCount(dfmea), withIssueCounts(issues)]
+  if (process.env.CHECK_GENERATED === '1') assert.deepEqual(counted.map((text, i) => text === [dfmea, issues][i]), [true, true], 'the counts are current: run `node scripts/release-changes.mjs --counts`')
   assert.ok(rowIds(security, 'SM').length >= 20 && rowIds(security, 'R').length >= 15 && rowIds(security, 'PT').length >= 10)
 })
 
@@ -74,17 +78,17 @@ test('the package index lists every document in docs/, and the app bundles them 
 test('TECHNICAL-DESIGN.md has a section for every requirement area prefix', () => {
   const { detailed } = readRequirements()
   const design = doc('TECHNICAL-DESIGN.md')
-  const prefixes = [...new Set(detailed.map((req) => req.id.split('-')[0]))]
+  const prefixes = [...new Set(detailed.filter((req) => !req.retired).map((req) => req.id.split('-')[0]))]
   for (const prefix of ['NFR', 'IF']) if (!prefixes.includes(prefix)) prefixes.push(prefix)
   for (const prefix of prefixes) assert.match(design, new RegExp(String.raw`^### .+ \(${prefix}\)`, 'm'), `TECHNICAL-DESIGN.md has a section for ${prefix}`)
 })
 
 // DOC-17 (TC-DOC-07): the Documentation page groups the documents by the phases of the V-model map, in its order.
 test('DOC-17: every bundled document has a phase, in the order of the V-model map (TC-DOC-07)', () => {
-  const bundled = readFileSync(new URL('../src/docs/index.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const bundled = readFileSync(new URL('../src/docs/list.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   const phases = JSON.parse(/export const docPhases = (\[[^\]]+\])/.exec(bundled)[1].replaceAll("'", '"'))
   assert.deepEqual(phases, ['Start here', '1 Plan', '2 Design inputs', '3 Risk and security', '4 Design outputs', '5 Verification', '6 Validation', '7 Release and transfer', 'Reference'])
-  const entries = [...bundled.matchAll(/\{ file: '([^']+)', label: '[^']+', source: \w+, phase: '([^']+)' \}/g)].map((m) => ({ file: m[1], phase: m[2] }))
+  const entries = [...bundled.matchAll(/\{ file: '([^']+)', label: '[^']+', phase: '([^']+)' \}/g)].map((m) => ({ file: m[1], phase: m[2] }))
   const files = readdirSync(new URL('../docs/', import.meta.url)).filter((file) => file.endsWith('.md'))
   assert.deepEqual(entries.map((e) => e.file).sort(), files.sort(), 'every document in docs/ has one entry with a phase')
   const order = entries.map((e) => phases.indexOf(e.phase))
@@ -95,4 +99,14 @@ test('DOC-17: every bundled document has a phase, in the order of the V-model ma
     if (phase === 'Start here') continue
     assert.match(map, new RegExp(String.raw`^\| ${phase} \| [^|]*${file.replace(/[.]/g, '\\.')}`, 'm'), `VALIDATION-PACKAGE.md §1.1 puts ${file} under ${phase}`)
   }
+})
+
+test('DOC-28: retired requirements and test cases are only in RETIRED-REQUIREMENTS.md (TC-DOC-12)', () => {
+  const retired = doc('RETIRED-REQUIREMENTS.md')
+  assert.doesNotMatch(doc('REQUIREMENTS-SPECIFICATION.md'), /^\| [A-Z]{2,4}-\d+ \| \*\(Retired/m)
+  assert.doesNotMatch(doc('TEST-PLAN.md'), /^\*\*TC-[A-Z]+-\d+ [^*]+\*\* — \*\(Retired/m)
+  const rows = retired.split('\n').filter((line) => /^\| [A-Z]{2,4}-\d+ \|/.test(line)), cases = retired.split('\n').filter((line) => line.startsWith('**TC-'))
+  assert.ok(rows.length >= 199 && cases.length >= 109, 'nothing retired is lost')
+  for (const line of rows) assert.match(line, /^\| [A-Z]{2,4}-\d+ \| \*\(Retired/)
+  for (const line of cases) assert.match(line, /^\*\*TC-[A-Z]+-\d+ [^*]+\*\* — \*\(Retired/)
 })

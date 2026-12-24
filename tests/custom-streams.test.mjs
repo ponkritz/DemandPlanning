@@ -2,7 +2,7 @@ import test, { afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { addCustomStream, changeCustomStream, customStreamDefs, customStreamProblem, parseCustomStreams, removeCustomStream, ruleOf, ruleOptions, serializeCustomStreams } from '../src/customStreams.ts'
-import { allStreams, releaseMenuEntries, defaultStreams, exportForStream, isEcpExport, profileForStream, setCustomStreams, streamNamedBy, streamOfProfile, streamsVersion, windchillOptionsForView, windchillStreamExports } from '../src/streams.ts'
+import { allStreams, releaseMenuEntries, defaultStreams, isEcpExport, profileForStream, setCustomStreams, streamNamedBy, streamOfProfile, streamsVersion, windchillOptionsForView, windchillStreamExports } from '../src/streams.ts'
 import { defaultStreamReleases } from '../src/releaseOverview.ts'
 import { releaseRegister } from '../src/releaseSource.ts'
 import { windchillReleases } from '../src/windchillReleases.ts'
@@ -121,7 +121,6 @@ test('STR-03: a custom Windchill stream — “Like S&S IT” has its export, �
     { id: 'other', name: 'Something', exportFile: 'o.csv' },
   ]
   assert.deepEqual(windchillStreamExports(views).map((entry) => `${entry.stream.name}:${entry.name}:${entry.view?.id ?? '-'}`), ['S&S IT:S&S IT:ss', 'ECP:ECP - Type 1:ecp1', 'Service Docs:Service Docs:svc', 'Field Actions:Field Actions - EU:fa1', 'Field Actions:Field Actions - US:fa2'])
-  assert.equal(exportForStream(allStreams().find((stream) => stream.name === 'Service Docs'), views).id, 'svc')
   assert.ok(isEcpExport(views[4]), 'an export named after a stream “Like ECP” is read by project')
   assert.deepEqual(windchillOptionsForView(views[4]), { project: true, projectLevel: 2 })
   assert.deepEqual(otherMenuViews([], [], views).windchill.map((view) => view.id), ['other'])

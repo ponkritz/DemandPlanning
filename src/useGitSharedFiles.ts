@@ -8,8 +8,8 @@ import { historyPath } from './history'
 import { isRetiredFile } from './retiredData'
 import { personalSetupPath } from './featureSetup'
 import { personalViewsPath, viewsDefaultsPath } from './personalViews'
+import { playgroundPath } from './playground'
 import { roleStartersPath } from './roleStarters'
-import { kpiTrackerFile } from './kpiTracker'
 import { customStreamsFile } from './customStreams'
 import { connectionPresetsFile } from './connectionPresets'
 import { toolValidationsFile } from './toolValidationsBasics'
@@ -18,7 +18,7 @@ import { mergeSharedListsText, sharedListsFile } from './sharedLists'
 import { mergeTableFormulasText, tableFormulasFile } from './tableFormulas'
 import { menuLayoutFile, mergeMenuLayoutText } from './menuLayout'
 import { mergeStoryHoursText, storyHoursFile } from './storyHours'
-import { mergeHistoryText, mergeKpiTrackerText, mergeViewsDefaultsText } from './gitSaveQueue'
+import { mergeHistoryText, mergeViewsDefaultsText } from './gitSaveQueue'
 import type { GitTracking } from './useGitTracking'
 import type { GitSaveQueue } from './useGitSaveQueue'
 
@@ -104,16 +104,6 @@ export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead
     // STR-07, CON-133 (SE-94): CON-93 here too, not only in the page.
     assertCanManageStreams()
     return trackWrite(siblingConfig(config, customStreamsFile), token, text, sha, commitMessage)
-  }
-  // KPT-03: the KPI tracker's copy (kpi-tracker.json), read by everyone with Git storage, saved with a token that can write.
-  const readKpiTracker = useCallback(async () => {
-    if (!config || !token) throw new Error('Connect Git storage first.')
-    return trackRead(siblingConfig(config, kpiTrackerFile), token)
-  }, [config, token])
-  async function writeKpiTracker(text: string, commitMessage: string) {
-    if (!config || !token) throw new Error('Connect Git storage first.')
-    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
-    return queueText(siblingConfig(config, kpiTrackerFile), token, text, commitMessage, mergeKpiTrackerText)
   }
   // TVL-02: the Tool Validations master list (tool-validations.json next to the planning data), read by everyone with
   // Git storage; saved with a token that can write, queued and merged with what others saved meanwhile (GIT-17).
@@ -281,7 +271,7 @@ export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead
   const readPersonalFeatureSetup = useCallback(async (email: string) => {
     if (!config || !token) throw new Error('Connect Git storage first.')
     const path = personalSetupPath(email)
-    if (!path) throw new Error('Set your email on the Time Writing connection to keep your own Feature setup.')
+    if (!path) throw new Error('Read your work email from your token (My settings) to keep your own Feature setup.')
     return trackRead(siblingConfig(config, path), token)
   }, [config, token])
   // Personal views (MYD-06…MYD-09): personal-views/<email>.json per person, personal-views-defaults.json for everyone.
@@ -300,14 +290,29 @@ export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead
   const readPersonalViews = useCallback(async (email: string) => {
     if (!config || !token) throw new Error('Connect Git storage first.')
     const path = personalViewsPath(email)
-    if (!path) throw new Error('Set your work email to keep your own views.')
+    if (!path) throw new Error('Read your work email from your token (My settings) to keep your own views.')
     return trackRead(siblingConfig(config, path), token)
   }, [config, token])
   async function writePersonalViews(email: string, text: string, sha: string | null, commitMessage: string) {
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     const path = personalViewsPath(email)
-    if (!path) throw new Error('Set your work email to keep your own views.')
+    if (!path) throw new Error('Read your work email from your token (My settings) to keep your own views.')
+    return trackWrite(siblingConfig(config, path), token, text, sha, commitMessage)
+  }
+  // PGB-91: each person's My Playground (my-playground/<email>.json): only the signed-in person's own file, version-checked.
+  const readPlayground = useCallback(async (email: string) => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    const path = playgroundPath(email)
+    if (!path) throw new Error('Read your work email from your token (My settings) to keep pages of your own.')
+    return trackRead(siblingConfig(config, path), token)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config, token])
+  async function writePlayground(email: string, text: string, sha: string | null, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    const path = playgroundPath(email)
+    if (!path) throw new Error('Read your work email from your token (My settings) to keep pages of your own.')
     return trackWrite(siblingConfig(config, path), token, text, sha, commitMessage)
   }
   const readViewsDefaults = useCallback(async () => {
@@ -323,8 +328,8 @@ export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     const path = personalSetupPath(email)
-    if (!path) throw new Error('Set your email on the Time Writing connection to keep your own Feature setup.')
+    if (!path) throw new Error('Read your work email from your token (My settings) to keep your own Feature setup.')
     return trackWrite(siblingConfig(config, path), token, text, sha, commitMessage)
   }
-  return { readAppLocation, writeAppLocation, readFeatureSetup, writeFeatureSetup, readEpicSetup, writeEpicSetup, retiredFileSha, readRetiredFile, deleteRetiredFile, readCustomStreams, readConnectionPresets, writeConnectionPresets, writeCustomStreams, readKpiTracker, writeKpiTracker, readToolValidations, writeToolValidations, readPiForm, writePiForm, readSharedLists, writeSharedLists, readTableFormulas, writeTableFormulas, readStoryHours, writeStoryHours, readBroadcasts, writeBroadcasts, markBroadcastDone, readMenuLayout, writeMenuLayout, readBuiltinTabs, writeBuiltinTabs, builtinTabsPath: builtinTabsFile, readHistory, writeHistory, listWorkbooks, readWorkbook, removeHistory, readMonthlyPack, writeMonthlyPack, readPersonalFeatureSetup, readRoleStarters, writeRoleStarters, readPersonalViews, writePersonalViews, readViewsDefaults, writeViewsDefaults, writePersonalFeatureSetup }
+  return { readAppLocation, writeAppLocation, readFeatureSetup, writeFeatureSetup, readEpicSetup, writeEpicSetup, retiredFileSha, readRetiredFile, deleteRetiredFile, readCustomStreams, readConnectionPresets, writeConnectionPresets, writeCustomStreams, readToolValidations, writeToolValidations, readPiForm, writePiForm, readSharedLists, writeSharedLists, readTableFormulas, writeTableFormulas, readStoryHours, writeStoryHours, readBroadcasts, writeBroadcasts, markBroadcastDone, readMenuLayout, writeMenuLayout, readBuiltinTabs, writeBuiltinTabs, builtinTabsPath: builtinTabsFile, readHistory, writeHistory, listWorkbooks, readWorkbook, removeHistory, readMonthlyPack, writeMonthlyPack, readPersonalFeatureSetup, readRoleStarters, writeRoleStarters, readPersonalViews, writePersonalViews, readPlayground, writePlayground, readViewsDefaults, writeViewsDefaults, writePersonalFeatureSetup }
 }

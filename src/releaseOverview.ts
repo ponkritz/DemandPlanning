@@ -3,11 +3,11 @@ import { myPatternsVersion } from './myNamingPatterns.ts'
 import type { AppState, AzureWorkItem } from './domain'
 import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
 import { releaseFor, releaseOf } from './releasePath.ts'
-import { allStreams, defaultStreams, profileForStream, profilesForStream, readsLikeDp, sitExportRead, streamArea, streamOfProfile, streamsVersion, toolQueries, type ReleaseRule } from './streams.ts'
+import { allStreams, defaultStreams, profileForStream, profileNamed, windchillKindOf, profilesForStream, readsLikeDp, sitExportRead, streamArea, streamOfProfile, streamsVersion, toolQueries, windchillExportNamed, type ReleaseRule, type StreamDef } from './streams.ts'
 import { statusLabelOf, statusText, toolMasterList, toolMasterVersion, toolMonthReport, toolMonthStatus, toolQueryIndex, type MasterTool } from './toolQueries.ts'
 import { cpMonthReport, cpNameIndex, cpSignatures, fieldReader } from './cpReporting.ts'
-import { countStreams, modelFolderFilter, normalizeReleaseSourceSettings, releaseRegister, streamPatterns, viewDateOf, viewMonthOf, type EnteredCounts, type ModelFolderFilter } from './releaseSource.ts'
-import { cachedModelReleases, parseExportDate, releasesOnDays } from './windchillReleases.ts'
+import { countStreams, modelFolderFilter, normalizeReleaseSourceSettings, normalizeVersion, releaseRegister, streamPatterns, streamSourcesOf, viewDateOf, viewMonthOf, type EnteredCounts, type ModelFolderFilter, type StreamSourceRef } from './releaseSource.ts'
+import { cachedModelReleases, cachedWindchillReleases, parseExportDate, releasesOnDays } from './windchillReleases.ts'
 import { windchillCell } from './windchillViews.ts'
 import { inDays, monthDays, utcMonthKey, type DayRange } from './businessTime.ts'
 import { viewSource } from './viewSources.ts'
@@ -23,7 +23,9 @@ export interface StreamRelease { type?: string; name: string; release: string; d
 // none or another one (date), the documents counted for a Supported release, the milestones / documents / status
 // behind it (details) and, for Content's Windchill part, the export it is read from (source, fetchedAt). Kept beside
 // the release, never in it: whatever copies, compares or saves a release or a Supported entry stays as it was.
-export interface ReleaseDetail { id?: number; url?: string; state?: string; date?: string; type?: string; documents?: number; noDocuments?: boolean; details?: { text: string; date?: string }[]; source?: string; fetchedAt?: string }
+// sourceKind (STR-45): Azure DevOps, Windchill or Manual upload — the Source type of the row (pulseReleaseRows).
+export type SourceKind = 'Azure DevOps' | 'Windchill' | 'Manual upload'
+export interface ReleaseDetail { sourceKind?: SourceKind; id?: number; url?: string; state?: string; date?: string; type?: string; documents?: number; noDocuments?: boolean; details?: { text: string; date?: string }[]; source?: string; fetchedAt?: string }
 const releaseDetails = new WeakMap<object, ReleaseDetail>()
 export const withDetail = <T extends object>(entry: T, detail: ReleaseDetail): T => { releaseDetails.set(entry, detail); return entry }
 export const releaseDetailOf = (entry: object): ReleaseDetail | undefined => releaseDetails.get(entry)
@@ -60,7 +62,10 @@ export function countedRows<R>(counted: readonly CountedRelease[], rows: readonl
 }
 // completedKeys (QV-97): Tool Validations (two queries) — the supportedEntries keys of its tools Completed in the month, for
 // the dashboard data sources' Supported-only rows (dashboardSources supportedOnly); the other streams read them from counted.
-export interface ReleaseStream { completedKeys?: string[]; counted?: CountedRelease[]; models?: ModelCount; noData?: string; entered?: EnteredCounts; id: string; name: string; fetchedAt: string; releases: StreamRelease[]; documents: number; titles: StreamDocument[]; notSetUp?: boolean; supported?: number; supportedReleases?: SupportedRelease[]; supportedEntries?: SupportedEntry[]; milestones?: number; about?: string }
+// sources (STR-42…STR-44): the stream's further sources in the month (releaseSourceSettings.streamSources) — each with
+// whether it was found, the releases it added and those it found already counted (dedupe, releaseIdentity).
+export interface SourcePart { kind: StreamSourceRef['kind']; name: string; found: boolean; fetchedAt: string; added: number; duplicates: number }
+export interface ReleaseStream { sources?: SourcePart[]; completedKeys?: string[]; counted?: CountedRelease[]; models?: ModelCount; noData?: string; entered?: EnteredCounts; id: string; name: string; fetchedAt: string; releases: StreamRelease[]; documents: number; titles: StreamDocument[]; notSetUp?: boolean; supported?: number; supportedReleases?: SupportedRelease[]; supportedEntries?: SupportedEntry[]; milestones?: number; about?: string }
 
 // CMR-04, CMR-05: the Windchill part of Content / Model Releases — the S&S IT export as imported and the folder filter
 // of the shared settings; undefined without a filter or without the export.
@@ -91,7 +96,7 @@ function withModels(stream: ReleaseStream, state: ModelState, month: string, day
   const dateOf = (document: { row: Record<string, unknown> }) => part.result?.dateColumn ? parseExportDate(windchillCell(document.row, part.result.dateColumn)) : undefined
   // QV-76: the release's date in the month is its newest document dated in it, as its UTC day (approvalDate is its
   // newest of any month).
-  const releases: StreamRelease[] = found.map(({ release, documents }) => withDetail({ name: release.name, release: release.release, documents: documents.length, ...(release.latestAt !== undefined ? { approvalDate: isoOf(release.latestAt) } : {}) }, { date: isoOf(documents.reduce<number | undefined>((latest, document) => { const at = dateOf(document); return at !== undefined && (latest === undefined || at > latest) ? at : latest }, undefined))?.slice(0, 10), source: part.source?.name ?? '', fetchedAt: part.source?.fetchedAt ?? '' }))
+  const releases: StreamRelease[] = found.map(({ release, documents }) => withDetail({ name: release.name, release: release.release, documents: documents.length, ...(release.latestAt !== undefined ? { approvalDate: isoOf(release.latestAt) } : {}) }, { date: isoOf(documents.reduce<number | undefined>((latest, document) => { const at = dateOf(document); return at !== undefined && (latest === undefined || at > latest) ? at : latest }, undefined))?.slice(0, 10), source: part.source?.name ?? '', fetchedAt: part.source?.fetchedAt ?? '', sourceKind: windchillKindOf(part.source) }))
   // The Windchill documents in the quadrant without a link (the export has none).
   const titles: StreamDocument[] = found.flatMap(({ release, documents }) => documents.map((document) => ({ id: next--, title: document.name || release.name, url: '', release: [release.name, release.release].filter(Boolean).join(' '), ...(() => { const at = part.result?.dateColumn ? parseExportDate(windchillCell(document.row, part.result.dateColumn)) : undefined; return at !== undefined ? { approvalDate: isoOf(at) } : {} })() })))
   const windchillDocuments = titles.length
@@ -277,7 +282,8 @@ function computeStreamsOnly(state: Pick<AppState, 'azureSources' | 'releaseSourc
   const releaseConnections = profiles.filter((profile) => profile.role === 'release-source').length
   // STR-02: the built-in streams, then the custom ones. A custom stream "Like DP" reads its releases with DP's path rule
   // only (DP's milestones and data sets are DP's own); "Like IOCC" counts Completed and Supported as IOCC does.
-  return allStreams().filter((stream) => stream.source === 'azure').map((stream) => {
+  const azureStreams = allStreams().filter((stream) => stream.source === 'azure')
+  return azureStreams.map((stream) => {
     const profile = profileForStream(stream, profiles)
     if (readsLikeDp(stream) && profile) return { ...dpStream(state, profile, releaseConnections, month, timeZone, days), name: stream.name }
     if (stream.rule === 'iocc' && profile) return { ...ioccStream(state, profile, releaseConnections, month, timeZone, stream.name, streamArea(stream), days), name: stream.name }
@@ -286,7 +292,77 @@ function computeStreamsOnly(state: Pick<AppState, 'azureSources' | 'releaseSourc
     const found: ReleaseStream = profile ? { ...streamOf(state, profile, releaseConnections, month, timeZone, stream.rule, streamPatterns(state.releaseSourceSettings, stream.name), streamArea(stream), days), name: stream.name } : { id: `stream:${stream.name}`, name: stream.name, fetchedAt: '', releases: [], documents: 0, titles: [], notSetUp: true }
     // CMR-07: Content / Model Releases adds its Windchill releases (S&S IT export, folder filter) to every count.
     return stream.models && !stream.custom ? withModels(found, state, month, days) : found
+  }).map((found, index) => withStreamSources(found, azureStreams[index], state, profiles, releaseConnections, month, timeZone, days))
+}
+
+// STR-44: the identity of a release across the sources of one stream — its name and number as one text ("Leaflet Q" +
+// "2.0", or a Title "Leaflet Q v2.0.0"): the last number of the text is the release number, read as a version
+// ("v2.0.0" = "2.0" = "2"; a word Release, Rel, Version, Ver or v before it dropped), the rest the name without letter
+// case, spaces and punctuation; a text without a number is its name alone. The type (IOCC's group) is not part of it.
+// The same name-and-version rule Windchill uses to make an export's releases unique (windchillReleases), read over the
+// whole text so that a Title, a path and a Location give the same identity.
+const identityName = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '')
+export function releaseIdentity(name: string | undefined, release: string | undefined) {
+  const text = [name, release].filter(Boolean).join(' ').trim()
+  const match = /^(.*?)(?:\b(?:release|rel|version|ver)\b[\s._:-]*|\bv\.?\s*)?(\d+(?:\.\d+)*)\W*$/i.exec(text)
+  return match ? `${identityName(match[1])}\u0000${normalizeVersion(match[2])}` : `${identityName(text)}\u0000`
+}
+const entryIdentity = (entry: SupportedEntry) => entry.name != null ? releaseIdentity(entry.name, entry.release) : releaseIdentity(entry.label, '')
+// STR-43: one further source's releases of the month, each with the source it is read from (the Counted releases table's
+// and the Excel workbook's Source column), and its documents of the month (the quadrant's titles).
+type SourceState = Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings'>> & ModelState
+function sourceReleases(ref: StreamSourceRef, stream: StreamDef, state: SourceState, profiles: AzureConnectionProfileSummary[], releaseConnections: number, month: string, timeZone?: string, days?: DayRange): { found: boolean; fetchedAt: string; releases: StreamRelease[]; titles: StreamDocument[] } {
+  if (ref.kind === 'azure') {
+    const profile = profileNamed(ref.name, profiles)
+    if (!profile) return { found: false, fetchedAt: '', releases: [], titles: [] }
+    const read = streamOf(state, profile, releaseConnections, month, timeZone, ref.rule ?? 'path', streamPatterns(state.releaseSourceSettings, stream.name), undefined, days)
+    const name = profile.viewName || profile.reason
+    return { found: true, fetchedAt: read.fetchedAt, releases: read.releases.map((release) => withDetail(release, { source: name, fetchedAt: read.fetchedAt, sourceKind: 'Azure DevOps' })), titles: read.titles }
+  }
+  const read = windchillExportNamed(ref.name, state.windchillSources, undefined, ref.kind === 'upload')
+  if (!read) return { found: false, fetchedAt: '', releases: [], titles: [] }
+  const result = cachedWindchillReleases(read.source.rows, read.columns, read.options), date = result.dateColumn
+  const dateOf = (row: Record<string, unknown>) => date ? parseExportDate(windchillCell(row, date)) : undefined
+  const inMonth = (row: Record<string, unknown>) => { const at = dateOf(row); return at !== undefined && utcMonthKey(at) === month && inDays(at, days) }
+  const fetchedAt = (read.source as { fetchedAt?: string }).fetchedAt ?? ''
+  const found = releasesOnDays(result.releases, month, date, days).map((release) => ({ release, documents: release.documents.filter((document) => inMonth(document.row)) }))
+  const project = Boolean(read.options.project)
+  const releases: StreamRelease[] = found.map(({ release, documents }) => withDetail({ name: project ? release.release : release.name, release: project ? release.name : release.release, documents: documents.length, ...(release.latestAt !== undefined ? { approvalDate: isoOf(release.latestAt) } : {}) }, { date: isoOf(documents.reduce<number | undefined>((latest, document) => { const at = dateOf(document.row); return at !== undefined && (latest === undefined || at > latest) ? at : latest }, undefined))?.slice(0, 10), source: read.source.name, fetchedAt, sourceKind: windchillKindOf(read.source) }))
+  const titles: StreamDocument[] = found.flatMap(({ release, documents }) => documents.map((document) => ({ id: 0, title: document.name || release.name, url: '', release: [release.name, release.release].filter(Boolean).join(' '), ...(() => { const at = dateOf(document.row); return at !== undefined ? { approvalDate: isoOf(at) } : {} })() })))
+  return { found: true, fetchedAt, releases, titles }
+}
+// STR-42…STR-44: the stream's further sources added to its own counts — Completed = its releases and every further
+// source's releases of the month, a release seen in an earlier source of the stream (releaseIdentity) counted once, in
+// the first source it is found in; a stream counted with Supported Releases (DP, CP, IOCC and their kind, Tool
+// Validations with two queries) also counts each added release as Supported (a Completed release is Supported too),
+// once. Without further sources the stream is returned as it is (the same object: single-source setups count as before).
+// The stream's data state stays its own mapping's (fetchedAt, not set up): where that has no data for the month and an
+// Admin entered the month's counts (QV-58), the entered counts are the stream's counts, further sources included.
+export function withStreamSources(found: ReleaseStream, stream: StreamDef | undefined, state: SourceState, profiles: AzureConnectionProfileSummary[], releaseConnections: number, month: string, timeZone?: string, days?: DayRange): ReleaseStream {
+  const refs = stream ? streamSourcesOf(state.releaseSourceSettings, stream.name) : []
+  if (!stream || !refs.length) return found
+  const seen = new Set(found.releases.map((release) => releaseIdentity(release.name, release.release)))
+  const supportedSeen = found.supportedEntries ? new Set(found.supportedEntries.map(entryIdentity)) : undefined
+  const releases = [...found.releases], titles = [...found.titles], supportedEntries = found.supportedEntries ? [...found.supportedEntries] : undefined
+  let next = Math.min(0, ...found.titles.map((title) => title.id)) - 1, documents = found.documents
+  const sources: SourcePart[] = refs.map((ref) => {
+    const part = sourceReleases(ref, stream, state, profiles, releaseConnections, month, timeZone, days)
+    let added = 0, duplicates = 0
+    for (const release of part.releases) {
+      const identity = releaseIdentity(release.name, release.release)
+      if (seen.has(identity)) { duplicates += 1; continue }
+      seen.add(identity); releases.push(release); added += 1; documents += release.documents
+      if (supportedEntries && supportedSeen && !supportedSeen.has(identity)) {
+        supportedSeen.add(identity)
+        const detail = releaseDetailOf(release) ?? {}
+        supportedEntries.push(withDetail({ key: `source:${identity}`, label: [release.name, release.release].filter(Boolean).join(' '), name: release.name, release: release.release }, { ...detail, documents: release.documents }))
+      }
+    }
+    // The source's documents of the month, in the quadrant (a Windchill document has no ID or link: a negative ID).
+    for (const title of part.titles) if (ref.kind === 'windchill') titles.push({ ...title, id: next-- }); else if (!titles.some((known) => known.id === title.id)) titles.push(title)
+    return { kind: ref.kind, name: ref.name, found: part.found, fetchedAt: part.fetchedAt, added, duplicates }
   })
+  return { ...found, releases, titles, documents, sources, ...(supportedEntries ? { supportedEntries, supported: (found.supported ?? 0) + (supportedEntries.length - (found.supportedEntries?.length ?? 0)) } : {}) }
 }
 
 // only: the views to show, each even before it is fetched or when its paths carry no release; without it, every

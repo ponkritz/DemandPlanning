@@ -2,7 +2,7 @@ import { deleteFile, fileCommits, fileSha, GitConflictError, GitServerError, isN
 import { formatInteger } from './format.ts'
 
 // GIT-17 (design defaults review, decision 8): saves to these shared Git files — the
-// historical hours, the default views, the KPI tracker copy, the connection backups and the Monthly pack template — are
+// historical hours, the default views, the connection backups and the Monthly pack template — are
 // queued with their time (to the second) and written one after another, in that order, each as its own commit. Before
 // each write the file is read again from Git; when someone else changed it since it was read here, the change is merged
 // into the latest content entry by entry (both survive; where both changed the same entry, the later time wins). A
@@ -86,17 +86,7 @@ export const mergeViewsDefaultsText: Merge = (baseText, mineText, theirsText, mi
   return `${JSON.stringify({ schema: 1, kind: mine.kind, sections, menu, filters }, null, 2)}\n`
 }
 
-// KPI tracker copy (kpi-tracker.json): sheets by name; the details of the read (link, file name, when and by whom) as
-// one entry. At most 20 sheets, as at a read.
-export const mergeKpiTrackerText: Merge = (baseText, mineText, theirsText, mineLater) => {
-  const base = parseObject(baseText), mine = parseObject(mineText), theirs = parseObject(theirsText)
-  if (!mine || !theirs || !Array.isArray(theirs.sheets)) return mineText
-  const fields = ['fileUrl', 'fileName', 'readAt', 'readBy', 'modified', 'truncated']
-  const head = merge3(pick(base, fields), pick(mine, fields), pick(theirs, fields), mineLater) ?? pick(mine, fields) ?? {}
-  const sheetName = (sheet: Json) => String(sheet.name ?? '')
-  const sheets = Object.values(mergeKeyed(base ? byKey(list(base.sheets), sheetName) : null, byKey(list(mine.sheets), sheetName), byKey(list(theirs.sheets), sheetName), mineLater)).slice(0, 20)
-  return `${JSON.stringify({ schema: 1, ...head, sheets })}\n`
-}
+
 
 // A connection backup (azure-views-backups/<time>.json) is a new file each time; two backups in the same second keep
 // every connection of both, by connection id.

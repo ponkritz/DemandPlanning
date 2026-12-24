@@ -271,7 +271,7 @@ export const withItem = (notes: PiNotes, item: ActionItem): PiNotes => ({ ...not
 export function notesSaveBlock(input: { isSample: boolean; viewingAs: boolean; connected: boolean; readOnly: boolean; rightWhy: string; fileError: string; loaded: boolean }): string {
   if (input.viewingAs) return 'Viewing as someone else: read only — nothing is saved.'
   if (input.isSample) return 'Synthetic sample data is loaded. Saving to Git is disabled.'
-  if (!input.connected) return 'Connect Git storage (My settings → Servers and PATs) to save: the Actions, focus areas and action list are shared with the team through Git.'
+  if (!input.connected) return 'Connect Git storage (My settings → Connections) to save: the Actions, focus areas and action list are shared with the team through Git.'
   if (input.readOnly) return 'View only: your Git token can read but not save.'
   if (input.rightWhy) return input.rightWhy
   if (input.fileError) return `The actions file of this PI cannot be used, so nothing is saved over it: ${input.fileError}`

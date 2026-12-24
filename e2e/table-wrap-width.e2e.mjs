@@ -6,7 +6,7 @@ import { defaultPolicy, serializeAccess } from '../src/access.ts'
 
 // UI-78 (TC-UI-61, KB-369): with Wrap text on, a table takes the full width of its box and long text wraps at its
 // column's share of it — an On-Demand page with one Long text column at 1920 px (before: the text held at 42rem and the
-// table narrower than its panel) and the page Snapshots of the synthetic sample (a table of short text, before: as wide
+// table narrower than its panel) and the page Backlog Health of the synthetic sample (a table of short text, before: as wide
 // as its content). A dragged column keeps its width while the table still fills the box; Wrap text off brings back one
 // line per cell. Synthetic data only; every step waits for what it needs (a condition in the page), never for a time.
 let app
@@ -79,10 +79,10 @@ test('TC-UI-61: Wrap text — the table fills its box and a Long text wraps at i
   await context.close()
 })
 
-test('TC-UI-61: Wrap text — a table of short text (Snapshots) fills its panel instead of staying as wide as its content', async () => {
+test('TC-UI-61: Wrap text — a table of short text (Backlog Health) fills its panel instead of staying as wide as its content', async () => {
   const { page, context, errors } = await openPage(app, { roles: true, width: 1440, height: 900 })
   await loadSample(page)
-  await navigate(page, 'Snapshots')
+  await navigate(page, 'Backlog Health')
   const panel = page.locator('.data-table', { has: page.locator('label.wrap-toggle') }).first()
   await panel.waitFor()
   const table = panel.locator('table.resizable')

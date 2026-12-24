@@ -41,6 +41,7 @@ import { ConvertButton, OldFormatFlag } from './OldFormatParts'
 import { backfillText, checkBlock, checkFeatures, checkJobKey, checkJobLabel, lastCheckedText, cutNote, storeStatusLine, usePiReviewStore, type StoredComment } from '../piReviewStore'
 import { rateLimitWait } from '../azureDevOps'
 import { isRunning, runInBackground } from '../backgroundJobs'
+import { pageMemory } from '../pageMemory'
 
 // My PI Review (PIR-17, My Work group): the Features assigned to me in a PI (the current PI first, a PI picker), each
 // with my review status — my latest review comment (a comment I wrote with the review headings) and its date, its Move
@@ -57,8 +58,8 @@ const piKey = myPiReviewPiKey
 // PIR-71: which Features — assigned to me, or those of the Epics I am the Product Owner of; remembered in this browser.
 type Show = 'assigned' | 'epics'
 const showKey = myPiReviewShowKey
-const readShow = (): Show => { try { return localStorage.getItem(showKey) === 'epics' ? 'epics' : 'assigned' } catch { return 'assigned' } }
-const writeShow = (value: Show) => { try { localStorage.setItem(showKey, value) } catch { /* this visit only */ } }
+const readShow = (): Show => { try { return pageMemory.getItem(showKey) === 'epics' ? 'epics' : 'assigned' } catch { return 'assigned' } }
+const writeShow = (value: Show) => { try { pageMemory.setItem(showKey, value) } catch { /* this visit only */ } }
 // PIR-216: the status of a Feature — the one function the PI review reminder counts with (piReviewReminder.ts).
 type Status = ReviewStatus
 const statusOf = (item: AzureWorkItem, name: string | undefined, period: ReviewPeriod, setup?: PiFormSetup, now = Date.now(), stored?: StoredComment[]): Status => reviewStatusOf(discussionOf(item.key), name, period, setup, now, stored)
@@ -243,7 +244,7 @@ export function MyPiReviewPage({ azure, my, store, git, history }: { azure: Azur
   // PIR-30: ⚙ PI Review Setup in the page actions, when the page is in the viewer's menu (UI-STANDARDS §6).
   return <Page className="my-pir-page" intro="Your Features of a PI and whether their PI review is written." bar={showSwitch} actions={<>{!reviewStore.off && <><small className="muted pir-last-check">{lastCheckedText(reviewStore.record)}</small><button type="button" className="ghost" disabled={Boolean(checkWhy)} title={checkWhy || 'Read from Azure DevOps the Discussions of the Features shown that changed since their last check, and store their reviews in Git'} onClick={checkNow}>Check now</button></>}{!presentWhy && <MeetingOpenButton meeting={meeting} reviewOnly label={myPresentationLabel} />}<PiSetupGear /></>}>
     {notice && <Notice tone="warning">{notice}</Notice>}
-    {!shownMe ? <EmptyState title="Who are you in Azure DevOps?" detail="Enter your work email on the Time Writing connection, or choose your name in My Tasks [Board]." />
+    {!shownMe ? <EmptyState title="Who are you in Azure DevOps?" detail="Read your work email from your token (My settings), or choose your name in My Tasks [Board]." />
       : <TablePanel title={asOwner ? who ? `Features of the Epics of ${who} (Product Owner)` : 'Features of my Epics (as Product Owner)' : who ? `Features of ${who}` : 'My Features'} info={<>
         <p>The Features of the chosen PI assigned to you — or, for a lead, to the person chosen in Person (Assigned To, matched by work email where known) — not Removed, not under the absence Epic. {offersEpics ? 'As an Epic’s Product Owner, choose My Epics (as Product Owner) at the top to list the Features of your Epics, whoever they are assigned to. ' : ''}Choosing another person needs “PI Review: post the review of a Feature” (a lead); without it you see your own Features — an Admin can change this in Admin → People & access → Role rights.</p>
         <p>Their Discussions are read from Azure DevOps when the page opens and kept for this page load; the review column says whether that person wrote a review comment for the chosen PI, and when, and its filter shows only the Features with the review statuses ticked. A review counts for the chosen PI only when it is headed “Feature Review for” that PI (e.g. “Feature Review for PI 26.4” counts for PI 26.4, not for PI 26.5) — whatever its date. A review for another PI shows as Not reviewed with its date and PI; choosing another PI recomputes the column. {reviewHeadingNote} {cutoffNote(cutoff)}</p>

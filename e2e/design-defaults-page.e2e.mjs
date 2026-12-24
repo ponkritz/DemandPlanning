@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
-import { openPage, profileItem, startApp, text } from './helpers.mjs'
+import { openPage, profileItem, startApp, text, indexItems, openIndexItem } from './helpers.mjs'
 
 // UI-52…UI-59 (TC-UI-55 UAT; TC-UI-47, TC-UI-48, TC-UI-53, TC-UI-54): Admin → Design defaults, a page of its own with a tab
 // per kind of component of UI-STANDARDS. As a Tool Owner: the page in the Admin menu after Pages & reports; each settable
@@ -16,8 +16,7 @@ after(async () => { await app.stop() })
 const shots = process.env.DESIGN_SHOTS
 const shot = async (page, name) => { if (!shots) return; mkdirSync(shots, { recursive: true }); await page.screenshot({ path: `${shots}/${name}.png` }) }
 const adminGroup = (page) => page.locator('.sidebar .nav-section', { has: page.locator('button.nav-group', { hasText: 'ADMIN' }) })
-const tabList = (page) => page.getByRole('tablist', { name: 'Sections' })
-const openTab = async (page, name) => { await tabList(page).getByRole('tab', { name, exact: true }).click(); await page.locator('.panel', { has: page.getByRole('heading', { name: 'Fixed rules' }) }).waitFor() }
+const openTab = async (page, name) => { await openIndexItem(page, 'Design defaults', name); await page.locator('.panel', { has: page.getByRole('heading', { name: 'Fixed rules' }) }).waitFor() }
 const panel = (page, title) => page.locator('.panel', { has: page.getByRole('heading', { name: title }) })
 const summary = async (page, title) => Object.fromEntries((await panel(page, title).locator('.settings-summary > div').evaluateAll((rows) => rows.map((row) => [row.querySelector('dt').textContent.trim(), row.querySelector('dd').textContent.trim()]))))
 const margins = (page) => page.evaluate(() => { const main = document.querySelector('.app-shell > main').getBoundingClientRect(); const r = document.querySelector('.app-shell > main > .content').getBoundingClientRect(); return { left: Math.round(r.left - main.left), right: Math.round(main.right - r.right) } })
@@ -30,16 +29,24 @@ test('TC-UI-55: Design defaults — a tab per component, Pop-ups as a share of t
   assert.equal(menu[menu.indexOf('Pages & reports') + 1], 'Design defaults')
   await adminGroup(page).locator('.nav-items button', { hasText: 'Design defaults' }).click()
   await page.locator('header.topbar h1', { hasText: 'Design defaults' }).waitFor()
-  await tabList(page).waitFor()
-  assert.deepEqual((await tabList(page).getByRole('tab').allInnerTexts()).map((label) => label.trim()), ['Page layout', 'Panels', 'Forms', 'Pop-ups', 'Drawers', 'Tables', 'Buttons', 'Tabs & filters', 'Messages', 'KPI cards', 'Charts', 'Colours & type', 'Dates & numbers', 'UI defaults'])
+  await indexItems(page, 'Design defaults').first().waitFor()
+  assert.deepEqual((await indexItems(page, 'Design defaults').allInnerTexts()).map((label) => label.trim()), ['Page layout', 'Panels', 'Pop-ups', 'Drawers', 'Tables', 'Tabs & filters', 'Colours & type', 'Forms', 'Buttons', 'Messages', 'KPI cards', 'Charts', 'Dates & numbers', 'UI defaults'])
   // Each settable tab: its summary; each tab its fixed rules.
   await openTab(page, 'Tables')
   assert.equal((await summary(page, 'Tables'))['Alternating row colours'], 'Off')
+  // UI-86 (TC-UI-71): Rows drawn at most, one limit for every table.
+  assert.equal((await summary(page, 'Tables'))['Rows drawn at most'], '1,000')
+  await panel(page, 'Tables').getByRole('button', { name: 'Edit…' }).click()
+  await page.getByRole('dialog').getByLabel('Rows drawn at most').selectOption('200')
+  await page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  assert.equal((await summary(page, 'Tables'))['Rows drawn at most'], '200')
   await openTab(page, 'Drawers')
   assert.equal((await summary(page, 'Drawers')).Drawer, '40% of the window, at least 400 px, at most 520 px')
   await openTab(page, 'KPI cards')
   assert.deepEqual(await summary(page, 'KPI cards'), { 'Tiles per row': 'Auto (by the number of tiles)', 'Room inside a tile': 'Compact' })
   assert.equal(await panel(page, 'How it looks').locator('.metric-grid article').count(), 6, 'sample tiles')
+  assert.equal(await panel(page, 'How it looks').locator('.metric-grid').evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length), 3, 'UI-55: six tiles in two rows of three')
   await openTab(page, 'Tabs & filters')
   assert.equal((await summary(page, 'Tabs & filters'))['Filter by column row'], 'Starts hidden')
   await openTab(page, 'Dates & numbers')
@@ -131,7 +138,7 @@ test('TC-UI-55: Design defaults — a tab per component, Pop-ups as a share of t
 test('TC-UI-47: a Pages & reports remembered on Design defaults opens the new page on its Tables tab', async () => {
   const { page, context, errors } = await openPage(app, { roles: true, init: () => { localStorage.setItem('demand-planning-settings-tab-v1', 'pages'); localStorage.setItem('demand-planning-settings-section-v1', JSON.stringify({ pages: 'tables' })) } })
   await adminGroup(page).locator('.nav-items button', { hasText: 'Design defaults' }).click()
-  await tabList(page).getByRole('tab', { name: 'Tables', selected: true }).waitFor()
+  await page.locator('.section-index-item[aria-current]', { hasText: 'Tables' }).waitFor()
   assert.deepEqual(errors, [])
   await context.close()
 })

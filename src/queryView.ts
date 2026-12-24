@@ -1,6 +1,5 @@
 import { finishedStates } from './workStates.ts'
 import { formatDate } from './format.ts'
-import { csvCell } from './csv.ts'
 import type { AzureWorkItem } from './domain'
 import { releaseOf } from './releasePath.ts'
 
@@ -154,7 +153,7 @@ export function sortItems(items: AzureWorkItem[], order: QueryOrder[]) {
   return [...items].sort((a, b) => { for (const { ref, desc } of order) { const result = compare(cellValue(a, ref), cellValue(b, ref)); if (result) return desc ? -result : result } return 0 })
 }
 
-// Summary strip: counts by State, Work Item Type and Assigned To; overdue = open with a passed target date;
+// The counts of the filters (QV-132): by State, Work Item Type and Assigned To; overdue = open with a passed target date;
 // changed in the last 7 days.
 // Not open: finished (owner decision 10), gone (Removed, Cut) or an approved release.
 const closedStates = new Set<string>([...finishedStates, 'removed', 'cut', 'approved'])
@@ -171,17 +170,9 @@ export function viewSummary(items: AzureWorkItem[], today: string) {
 
 // extra: a column that is not a field (DP: the board match, ref extraColumnRef), exported by its text where it stands.
 export const extraColumnRef = '@extra'
-export function viewCsv(items: AzureWorkItem[], columns: { ref: string; name: string }[], extra?: { text: (item: AzureWorkItem) => string }) {
-  const text = (item: AzureWorkItem, ref: string) => ref === extraColumnRef ? extra?.text(item) ?? '' : formatCell(cellValue(item, ref))
-  return [columns.map((column) => csvCell(column.name)).join(','), ...items.map((item) => columns.map((column) => csvCell(text(item, column.ref))).join(','))].join('\r\n')
-}
 // The column chooser of a query view: the columns not hidden, in the query's order (never none: with every column
 // hidden, the first one stays), and the hidden ones remembered per view in this browser.
 export const hiddenColumnsKey = (view: string) => `demand-planning-query-hidden-columns-v1:${view}`
-export function visibleColumns<T extends { ref: string }>(columns: T[], hidden: string[]): T[] {
-  const shown = columns.filter((column) => !hidden.includes(column.ref))
-  return shown.length ? shown : columns.slice(0, 1)
-}
 // The column order of a query view, remembered per view in this browser: the saved order first; a column the saved
 // order does not know (added to the query later) keeps its place after the column it follows in the query.
 export const columnOrderKey = (view: string) => `demand-planning-query-column-order-v1:${view}`

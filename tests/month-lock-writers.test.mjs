@@ -115,7 +115,7 @@ test('MON-25 (M06-007), MON-26: ＋ Time Writing Task / New Feature months — t
   assert.ok(january.tags.includes('ad-hoc'))
   assert.deepEqual(fake.writes.filter((write) => write.title === 'January 2026 | F'), [{ op: 'create', type: 'Task', title: 'January 2026 | F', adhoc: true, plan: 40 }], 'one write: the estimate rides in the create request')
   assert.ok(!fake.writes.some((write) => write.op === 'hours' && write.id === january.id), 'no second request writes the estimate')
-  // The same check for the New Feature form and createAzureReleaseHierarchy (typedHoursProblem: no Task yet).
+  // The same check for the New Feature form (typedHoursProblem: no Task yet).
   assert.equal(typedHoursProblem('January 2026', { originalEstimate: 40 }, rules), '', 'MON-26: an estimate for a new Task of a planning-locked month is not refused')
   assert.equal(typedHoursProblem('January 2026', { completedWork: 8 }, rules), actualsLockedMessage)
   assert.equal(typedHoursProblem('January 2026', {}, rules), '', 'no hours typed: the Task may still be made (ad-hoc)')

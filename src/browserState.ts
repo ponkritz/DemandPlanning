@@ -16,15 +16,18 @@ const storeName = 'snapshots'
 const stateKey = 'current'
 export interface StateRepository { read: () => Promise<unknown>; write: (state: AppState) => Promise<void> }
 
+const retiredFields = new Set(['people', 'activities', 'efforts', 'baselines', 'releases', 'snapshots', 'masters', 'releasePlans'])
 export function validateBackup(value: unknown): AppState {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Not a Demand Planning JSON backup.')
-  const state = value as AppState
-  if (state.schemaVersion !== 1 || !['people', 'activities', 'efforts', 'baselines', 'periods', 'releases', 'audits', 'snapshots', 'masters'].every((key) => Array.isArray((value as Record<string, unknown>)[key])) || (state.azureWorkItems !== undefined && !Array.isArray(state.azureWorkItems)) || (state.capacitySettings !== undefined && (!state.capacitySettings || typeof state.capacitySettings !== 'object' || Array.isArray(state.capacitySettings))) || (state.releaseSource !== undefined && (!state.releaseSource || typeof state.releaseSource !== 'object' || !Array.isArray(state.releaseSource.items))) || (state.releasePlans !== undefined && !Array.isArray(state.releasePlans)) || (state.baselineRules !== undefined && !Array.isArray(state.baselineRules)) || (state.azureSources !== undefined && !Array.isArray(state.azureSources)) || (state.releaseScopes !== undefined && !Array.isArray(state.releaseScopes)) || (state.resourceProfiles !== undefined && (!state.resourceProfiles || typeof state.resourceProfiles !== 'object' || Array.isArray(state.resourceProfiles)))) throw new Error('Backup schema is invalid or unsupported. Existing data has not been replaced.')
+  // Fields of removed pages (the first version's activities, baselines, releases …) are dropped as saved data is read.
+  const state = Object.fromEntries(Object.entries(value).filter(([key]) => !retiredFields.has(key))) as unknown as AppState
+  if (state.schemaVersion !== 1 || !['periods', 'audits'].every((key) => Array.isArray((value as Record<string, unknown>)[key])) || (state.azureWorkItems !== undefined && !Array.isArray(state.azureWorkItems)) || (state.capacitySettings !== undefined && (!state.capacitySettings || typeof state.capacitySettings !== 'object' || Array.isArray(state.capacitySettings))) || (state.releaseSource !== undefined && (!state.releaseSource || typeof state.releaseSource !== 'object' || !Array.isArray(state.releaseSource.items))) || (state.baselineRules !== undefined && !Array.isArray(state.baselineRules)) || (state.azureSources !== undefined && !Array.isArray(state.azureSources)) || (state.releaseScopes !== undefined && !Array.isArray(state.releaseScopes)) || (state.resourceProfiles !== undefined && (!state.resourceProfiles || typeof state.resourceProfiles !== 'object' || Array.isArray(state.resourceProfiles)))) throw new Error('Backup schema is invalid or unsupported. Existing data has not been replaced.')
   // Reject malformed records before they reach views or are persisted as a restored backup.
-  for (const key of ['people', 'activities', 'efforts', 'baselines', 'periods', 'releases', 'audits', 'snapshots', 'masters', 'azureWorkItems'] as const) {
+  for (const key of ['periods', 'audits', 'azureWorkItems'] as const) {
     if ((state[key] ?? []).some((item) => !item || typeof item !== 'object' || Array.isArray(item))) throw new Error(`Invalid ${key} records in backup.`)
   }
   if (state.azureWorkItems?.some((item) => !validAzureWorkItem(item))) throw new Error('Invalid Azure work items in backup.')
+  if (state.releaseSource?.items.some((item) => !validAzureWorkItem(item))) throw new Error('Invalid release data in backup.')
   // View data: each source names its connection, carries a fetch time and holds valid work items only.
   if (state.azureSources?.some((source) => !source || typeof source !== 'object' || typeof source.connectionId !== 'string' || !validFetchedAt(source.fetchedAt) || !Array.isArray(source.items) || source.items.some((item) => !validAzureWorkItem(item)))) throw new Error('Invalid Azure view data in backup.')
   return state

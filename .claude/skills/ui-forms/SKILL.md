@@ -32,7 +32,7 @@ description: How to build forms in the Demand Planning app — shared settings a
 - **Disabled main button always says why** in visible text next to it — not only a tooltip.
 - **File upload** (§3): the shared `FileButton` — a real button, reached with Tab, Enter opens the file picker; never a `<label>` around a hidden file input. As a panel's main action it goes in the panel's `action` slot with `WriteBlocked` under the heading.
 - **Missing permission (CON-102)**: a button that changes Azure DevOps is **disabled, not hidden**; reason from `useWriteBlock()`, shown with `WriteBlocked` next to it. A table of row buttons: one `WriteBlocked` line above the table; each row button carries the same reason as `title`.
-- **Epic picker** (one way everywhere): **several Epics** → `MultiSelect` with `search`, options ``[String(epic.id), `#${epic.id} ${epic.title}`]``; **one Epic** → `SearchSelect` with the same "#id title" options. Never a typed Epic ID, comma-separated IDs, a checkbox list or chips + "Add Epic…" select of its own, a plain `<select>` without search, or "title (#id)".
+- **Epic picker** (one way everywhere): **several Epics** → `EpicsSelect`; **one Epic** → `EpicSelect` (`src/components/EpicPicker.tsx`, UI-85; options "#id title" from `boardEpics`). Never a typed Epic ID, comma-separated IDs, a checkbox list or chips + "Add Epic…" select of its own, a plain `<select>` without search, or "title (#id)".
 - **Exception**: a per-object ⋯ menu (chart, block, row) is **hidden** for people who cannot set that object up, when the page-level ⋯ keeps the same actions disabled with their reason.
 
 ## Pattern — field set inside an editor pop-up
@@ -88,4 +88,4 @@ const why = block || (busy ? 'Saving the template to Git — see Background jobs
 - [ ] Cancel (ghost) then one primary with a verb + object.
 - [ ] Error Notice above the buttons; every disabled button says why; `WriteBlocked` for permissions.
 - [ ] A file upload is a `FileButton` (Tab reaches it, Enter opens the file picker).
-- [ ] Epics chosen with the Epic picker: several → `MultiSelect` with `search`; one → a searchable select; options "#id title".
+- [ ] Epics chosen with the Epic picker: several → `EpicsSelect`; one → `EpicSelect`.

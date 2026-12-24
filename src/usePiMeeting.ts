@@ -58,8 +58,6 @@ export interface MeetingGit {
   readToolValidations?: () => Promise<{ text: string | null }>
   // PIS-07: the PI Review Insights file (dashboards/builtin-pireviewsummary.json) — read only, for the Insight slides.
   readDashboard?: (id: string) => Promise<{ text: string | null }>
-  // PIS-17: the KPI tracker's Git copy, read at the build for a Summary block over it that is marked as a slide.
-  readKpiTracker?: () => Promise<{ text: string | null }>
   // PIR-110: the PowerPoint template kept in Storage (null: none).
   readMeetingTemplate?: () => Promise<Uint8Array | null>
   // PIR-183, PIR-187: this PI's slide arrangement (arrangement.json next to its meetings; null: none saved).
@@ -180,7 +178,7 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
   // PIR-183: a PI's saved slide arrangement (none without Git storage, with sample data or when it cannot be read —
   // the setup order is then used, with the reason; PM-46: on the deck also when none is read at all).
   const readsArrangement = Boolean(git?.readMeetingArrangement && git.connected && !git.isSample && !viewer.isSample)
-  const unreadWhy = viewer.isSample || git?.isSample ? 'Synthetic sample data is loaded: the setup order is used; a saved slide arrangement is not read.' : 'Git storage is not connected (My settings → Servers and PATs): the setup order is used; a saved slide arrangement is not read.'
+  const unreadWhy = viewer.isSample || git?.isSample ? 'Synthetic sample data is loaded: the setup order is used; a saved slide arrangement is not read.' : 'Git storage is not connected (My settings → Connections): the setup order is used; a saved slide arrangement is not read.'
   const readSaved = (at: string, onDeck = false) => readSavedArrangement(readsArrangement && git?.readMeetingArrangement ? git.readMeetingArrangement : null, at, onDeck ? unreadWhy : '')
   // PIR-112, PIR-118, PIR-172: the team template from Storage when there is one (else the built-in layout / look).
   async function readTemplate(target: MeetingGit | undefined, format: 'html' | 'pptx') {

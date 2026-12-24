@@ -231,13 +231,13 @@ test('TC-GIT-28: Load latest Release Details runs as a background job reading th
   await shot(person.page, 'release-details-job-done', loadJob(person.page))
   await closeJobs(person.page)
   assert.equal(await prompt(person.page).count(), 0, 'loaded: the pop-up does not come back')
-  // GIT-37, SET-55: Load everything from Git is with Git storage in My settings → Servers and PATs (not in Data & history).
+  // GIT-37, SET-55: Load everything from Git is with Git storage in My settings → Connections (not in Data & history).
   await navigate(person.page, 'Data & history')
   const tabs = person.page.getByRole('tablist', { name: 'Sections' })
   assert.equal(await tabs.getByRole('tab', { name: 'Load from Git' }).count(), 0)
   assert.equal(await tabs.getByRole('tab', { name: 'Git storage' }).count(), 0, 'Git storage is not in Data & history')
   await profileItem(person.page, 'My settings')
-  await person.page.getByRole('tab', { name: 'Servers and PATs' }).click()
+  await person.page.getByRole('tab', { name: 'Connections' }).click()
   const full = person.page.locator('.load-everything-panel')
   await full.waitFor()
   await shot(person.page, 'git-storage-load-everything', full)

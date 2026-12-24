@@ -1,6 +1,6 @@
 // Single source for navigation labels, header text and grouping so the sidebar and page header always agree.
-export type Page = 'home' | 'mydash' | 'activities' | 'teamcapacity' | 'overview' | 'pulse' | 'pireview' | 'risks' | 'improvements' | 'initiatives' | 'mywork' | 'bulk' | 'mypireview' | 'board' | 'health' | 'windchill' | 'brite' | 'snapshots' | 'kpitracker' | 'ondemand' | 'admin' | 'docs'
-export type PageGroup = 'Home' | 'Data Insights' | 'My Work' | 'I&D Board' | 'Release Details' | 'Other views' | 'On-Demand' | 'Data & governance' | 'Settings'
+export type Page = 'home' | 'mydash' | 'activities' | 'teamcapacity' | 'overview' | 'pulse' | 'pireview' | 'people' | 'risks' | 'improvements' | 'initiatives' | 'mywork' | 'bulk' | 'mypireview' | 'board' | 'health' | 'windchill' | 'brite' | 'ondemand' | 'admin' | 'docs'
+export type PageGroup = 'Home' | 'Data Insights' | 'My Work' | 'I&D Board' | 'Release Details' | 'Other views' | 'On-Demand' | 'Data & governance' | 'My Playground' | 'Settings'
 
 // hidden: kept in the build but not offered in the menu.
 export interface PageMeta { id: Page; label: string; icon: string; group: PageGroup; detail: string; usesMonth: boolean; hidden?: boolean }
@@ -12,11 +12,12 @@ export const pages: PageMeta[] = [
   { id: 'overview', label: 'Team overview', icon: '▦', group: 'Data Insights', detail: 'The team at a glance: six headline tiles, each opening its analysis — capacity and workload, streams, plan quality — for a period and filters.', usesMonth: false },
   { id: 'pulse', label: 'Pulse Check', icon: '◔', group: 'Data Insights', detail: 'Last month’s releases and analysis, ongoing activities, and the current month’s releases.', usesMonth: true },
   { id: 'pireview', label: 'PI Review', icon: '◈', group: 'Data Insights', detail: 'The Features of a PI and their Discussions, read from Azure DevOps.', usesMonth: false },
+  // CAP-120: the People list of Admin → People & access as a page of its own, which the Tool Owner can move to any group.
+  { id: 'people', label: 'People', icon: '◍', group: 'Data Insights', detail: 'The people of the team — region, role, reporting line, start and leave dates, access — in the same list and editor as Admin → People & access.', usesMonth: false },
   // REC-01: the shared records, each a page of its own at the end of Data Insights (after PI Review).
   { id: 'risks', label: 'Risks', icon: '⚑', group: 'Data Insights', detail: 'Every risk recorded by anyone, with who recorded it: change, close or remove your own — or anyone’s with the right to.', usesMonth: false },
   { id: 'improvements', label: 'Improvements', icon: '↗', group: 'Data Insights', detail: 'Every scope for improvement recorded by anyone, with who recorded it: change, close or remove your own — or anyone’s with the right to.', usesMonth: false },
   { id: 'initiatives', label: 'AI Initiatives', icon: '✦', group: 'Data Insights', detail: 'Every AI initiative recorded by anyone — its tool, how far it is and what it brings — with who recorded it.', usesMonth: false },
-  { id: 'kpitracker', label: 'KPI tracker', icon: '◫', group: 'Data Insights', detail: 'The team’s KPI tracker from SharePoint, read only: read live in the desktop app, with the copy saved in Git when SharePoint cannot be reached.', usesMonth: false, hidden: true },
   { id: 'mydash', label: 'My dashboard', icon: '◐', group: 'My Work', detail: 'Your hours against your capacity, your open work and your streams and releases.', usesMonth: true },
   { id: 'activities', label: 'Time Writing', icon: '✎', group: 'My Work', detail: 'Your activities for the month: add this month’s tasks, enter planned and actual hours, and see what is left before the deadline.', usesMonth: true },
   { id: 'mywork', label: 'My Tasks [Board]', icon: '◉', group: 'My Work', detail: 'Your pending Azure DevOps items; finish them with Resolved or Closed.', usesMonth: false },
@@ -30,7 +31,8 @@ export const pages: PageMeta[] = [
   { id: 'brite', label: 'BRITE', icon: '◇', group: 'Release Details', detail: 'BRITE releases (planned): the exports and their rules are still to be defined.', usesMonth: false },
   // OND-01: one entry for every On-Demand page (CoNQ first); the menu lists each page by its name under On-Demand.
   { id: 'ondemand', label: 'On-Demand', icon: '▦', group: 'On-Demand', detail: 'Blank tables the team sets up itself — CoNQ (Cost of Non-Quality) and the pages added there: columns of text, numbers, dates, drop-downs and multi-selects, rows added and edited here, shared through Git.', usesMonth: false },
-  { id: 'snapshots', label: 'Snapshots', icon: '▣', group: 'Data & governance', detail: 'Save point-in-time app data to Git for LTE and PI Review; manage browser backups.', usesMonth: true },
+  // NAV-100: Snapshots was removed and Git history is a section of Admin → Data & history (product owner, 24 Dec 2026); a
+  // pin, page count or remembered page of either is left out.
   // NAV-53: Backlog Health is in Data & governance, before Documentation.
   { id: 'health', label: 'Backlog Health', icon: '◎', group: 'Data & governance', detail: 'What the Scrum Master needs from the backlog, for everyone in Time Writing: open work in Sprints that have ended, Features without DoD, unassigned work; each list as CSV.', usesMonth: false },
   { id: 'admin', label: 'Settings', icon: '⚙', group: 'Settings', detail: 'Azure DevOps connections, Git storage, capacity, periods, resources, master data and audit.', usesMonth: true },
@@ -48,7 +50,8 @@ export const pages: PageMeta[] = [
 // PI Review Testing (PIR-261): the preview page is removed (its actions are in the PI Review Meeting); a pin, hidden entry
 // or count of it names no page any more and is skipped where it is read, and a key of it asked for opens PI Review (pageFor).
 // On-Demand (OND-01): the pages the team sets up itself, each listed by its name.
-export const pageGroups: PageGroup[] = ['Data Insights', 'My Work', 'I&D Board', 'Release Details', 'Other views', 'On-Demand', 'Data & governance', 'Settings']
+// PGB-90: My Playground (each person's own private pages, src/playground.ts) is last before Admin.
+export const pageGroups: PageGroup[] = ['Data Insights', 'My Work', 'I&D Board', 'Release Details', 'Other views', 'On-Demand', 'Data & governance', 'My Playground', 'Settings']
 export const pageMeta = (id: Page) => pages.find((page) => page.id === id)!
 // PGB-50: the names in the menu the Tool Owner gave the pages of the tool (menu-layout.json builtInPages), set by the app
 // from the layout it shows; the menu, Home and the top bar use menuLabel. Empty: the page's own label.

@@ -43,7 +43,7 @@ test('PIS-13, PIS-15: the period of the Summary’s blocks is the PI by default 
 test('PIS-14: the Summary offers every source of My dashboard’s registry with its area rules — On-Demand table pages, hours, Azure DevOps work … — but not the six twice nor a personal My view; a source the role cannot see is “Not available for your role.”, never another source’s rows (TC-PIS-23)', () => {
   const all = summaryEntries(site(), ['2026-10'], '2026-12-17')
   const keys = all.map((entry) => entry.dataset.key)
-  for (const key of ['page:issues', 'hours:time-writing', 'azure:work', 'capacity:people', 'kpi:tracker', 'history:hours']) assert.ok(keys.includes(key), key)
+  for (const key of ['page:issues', 'hours:time-writing', 'azure:work', 'capacity:people', 'history:hours']) assert.ok(keys.includes(key), key)
   for (const key of piReviewSources) assert.ok(!keys.includes(key), `${key} comes from the six (PIS-01)`)
   assert.ok(!keys.some((key) => key.startsWith('azm:')))
   assert.equal(isSummaryExtra('azm:c1'), false); assert.equal(isSummaryExtra('tools:master'), false); assert.equal(isSummaryExtra('page:issues'), true)
@@ -62,20 +62,18 @@ test('PIS-14: the Summary offers every source of My dashboard’s registry with 
   assert.equal(lazy.find((entry) => entry.dataset.key === 'page:issues').dataset.page.rows.length, 5, 'a saved page is already rows')
 })
 
-test('PIS-16, PIS-17: a Summary block over an On-Demand table page marked as a slide becomes an Insight slide of the meeting, over the PI’s days, with the builder’s rights; the KPI tracker is read for it at the build (TC-PIS-24)', async () => {
+test('PIS-16, PIS-17: a Summary block over an On-Demand table page marked as a slide becomes an Insight slide of the meeting, over the PI’s days, with the builder’s rights; a block over the removed KPI tracker says so (TC-PIS-24)', async () => {
   const file = JSON.stringify({ schema: 1, kind: 'dashboard', id: 'builtin-pireviewsummary', tabs: [], filters: [], blocks: [
     { ...block(), slide: true, slideTopic: 'Quality', slidePage: 1 },
     { id: 'b2', title: 'KPI values', type: 'kpi', source: 'kpi:tracker', measure: 'count', slide: true, slideTopic: 'Quality', slidePage: 2 }] })
-  let kpiReads = 0
-  const git = { connected: true, readDashboard: async () => ({ text: file }), readKpiTracker: async () => { kpiReads += 1; return { text: null } } }
+  const git = { connected: true, readDashboard: async () => ({ text: file }) }
   const input = { pi: 'PI 2026.4', piText: 'PI 2026.4', today: '2026-12-17', period: { start: '2026-10-05', end: '2026-12-18' }, months: ['2026-10', '2026-11', '2026-12'], summaryRows: [], site: site() }
   const read = await insightsReader(git, false, () => true)(input)
   const [issuesSlide, kpiSlide] = read.insights.items
   assert.equal(issuesSlide.topic, 'Quality'); assert.equal(issuesSlide.page, 1)
   assert.deepEqual(issuesSlide.chart.categories.sort(), ['Audit', 'CAPA'])
   assert.match(issuesSlide.counted, /^2 of 5 rows counted/)
-  assert.equal(kpiReads, 1, 'the KPI tracker is read for the block marked as a slide')
-  assert.ok(kpiSlide.note, 'no KPI tracker copy: the fixed sentence, no rows')
+  assert.ok(kpiSlide.note, 'a removed source: the fixed sentence, no rows')
   // A builder who may not see On-Demand pages: the fixed sentence, no row worked out (PIS-07).
   const blind = await insightsReader(git, false, (area) => area === 'release')({ ...input, site: site({ sees: (area) => area === 'release' }) })
   assert.equal(blind.insights.items[0].note, insightNotAvailable)

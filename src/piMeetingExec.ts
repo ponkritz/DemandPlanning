@@ -257,7 +257,7 @@ export function leftOutNote(exec: MeetingExec, settings: MeetingSettings | undef
   const count = (part: unknown) => part && typeof part === 'object' && Array.isArray((part as MeetingExec).streaks) ? repeatRows(part as MeetingExec, settings).length : 0
   const epics = count(left.epic), tagged = count(left.tag)
   const parts = [...(epics ? [`${plural(epics, 'Feature')} of Epics not chosen for Repeat carry-overs (or without an Epic)`] : []), ...(tagged ? [`${plural(tagged, 'Feature')} tagged “${settings?.repeatSkipTag ?? ''}”`] : [])]
-  return parts.length ? [note(`Left out: ${parts.join('; ')}. The Epics and the tag are set in Admin → PI Review setup → Meeting presentation.`)] : []
+  return parts.length ? [note(`Left out: ${parts.join('; ')}. The Epics and the tag are set in PI Review → Setup → Meeting presentation.`)] : []
 }
 
 // ---- PIR-98: Features per group ----
@@ -377,7 +377,7 @@ function breakdownText(entry: StreamRow): string {
 export function releaseSlides(meeting: Meeting): Slide[] {
   const exec = execOf(meeting)
   if (!exec) return single('releases', 'RELEASES', 'Releases in the PI', [missingBlock(noData)])
-  if (!exec.releases.length) return single('releases', 'RELEASES', 'Releases in the PI', [paragraph('', `${exec.releasesWhy || 'No release-based streams chosen'}.`), paragraph('muted', 'The streams are ticked in Admin → PI Review setup → Meeting presentation.')])
+  if (!exec.releases.length) return single('releases', 'RELEASES', 'Releases in the PI', [paragraph('', `${exec.releasesWhy || 'No release-based streams chosen'}.`), paragraph('muted', 'The streams are ticked in PI Review → Setup → Meeting presentation.')])
   const rows = exec.releases, known = rows.filter((entry) => isCount(entry.releases))
   const old = rows.some((entry) => !Array.isArray(entry.months))
   const months = exec.span ? piMonths(exec.span) : []
@@ -449,7 +449,7 @@ export function utilizationSlides(meeting: Meeting): Slide[] {
     ...(figures.missingWhy && !figures.why ? [missingBlock(figures.missingWhy)] : []),
     barsBesideTable({ label: 'Utilization per month (%)', axis: 'Utilization (%)', rows: figures.byMonth.map((entry) => ({ label: monthLabel(entry.month), parts: [entry.percent ?? 0], total: percent(entry.percent) })), series: [{ name: 'Utilization %', colour: chartColours.bar }] },
       sortableSpec('Utilization per month', [{ label: 'Month', width: 28 }, { label: 'Actual hours', width: 24, num: true }, { label: 'Available capacity', width: 24, num: true }, { label: 'Utilization', width: 24, num: true }], figures.byMonth.map((entry) => [monthCell(entry), entry.missing ? cellOf('—', -1) : cellOf(hours(entry.actual), entry.actual), cellOf(hours(entry.capacity), entry.capacity), cellOf(percent(entry.percent), entry.percent ?? -1)])),
-      note(`${historyLead(figures.history?.cutoff, past)}The Dashboard’s formula: actual (utilized) hours ÷ available capacity (contractual hours less absence) for the PI’s months, the team as a whole.`))])
+      note(`${historyLead(figures.history?.cutoff, past)}The Dashboard’s formula: actual (utilized) hours ÷ available capacity (Funded Hours less absence) for the PI’s months, the team as a whole.`))])
 }
 
 // PIR-56: Trends, peaks and spikes — one slide per measure: the line, the peak labelled, the spikes marked and listed.

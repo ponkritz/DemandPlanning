@@ -43,7 +43,7 @@ export interface InsightSources { site?: SiteInput; load?: (action: LoadAction) 
 // STR-37 (items): the fetched board's work items, so PI Review's release sources count IEN from its Pulse Check source.
 // PIS-14 (InsightSources): site — every other source of My dashboard's registry for the Summary's blocks; load — the app's own load of a source not loaded yet.
 export type PanelSources = InsightSources & { sees: (area: Area) => boolean; pi: string }
-const loadLabel: Record<LoadAction, string> = { azure: 'Fetch from Azure DevOps', kpi: 'Load the KPI tracker', history: 'Load the historical hours', windchill: 'Open Windchill exports' }
+const loadLabel: Record<LoadAction, string> = { azure: 'Fetch from Azure DevOps', history: 'Load the historical hours', windchill: 'Open Windchill exports' }
 const monthShort = (month: string, withYear: boolean) => new Intl.DateTimeFormat('en', { month: 'short', ...(withYear ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`))
 export function BuiltinInsights({ page, dataset, sources }: { page: BuiltinPage; dataset: Dataset; sources?: PanelSources }) {
   const env = useContext(ToolValidationsContext)

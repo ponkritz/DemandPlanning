@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
-import { navigate, openPage, startApp, text } from './helpers.mjs'
+import { navigate, openPage, startApp, text, openPiFeatures, openPiSetup } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
@@ -92,7 +92,7 @@ test('TC-PIR-34: PI Review starts from a date — the PI picker starts at PI 202
   const { page, context, errors } = await open(gh)
   // PI Review: PI 2026.2 (no dates, an older number) and PI 2026.3 (ended the day before) are not offered; the remembered
   // PI 2026.3 falls back to today's PI, without a fallback warning.
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-filters .pill', { hasText: 'Current PI' }).waitFor()
   assert.deepEqual(await optionsOf(page), ['PI 2027.1', 'PI 2026.4 (current)'])
   assert.equal(await piSelect(page).inputValue(), 'Project\\PI 2026.4')
@@ -133,8 +133,7 @@ test('TC-PIR-34: PI Review starts from a date — the PI picker starts at PI 202
   await dialog.getByRole('button', { name: 'Cancel' }).click()
   await dialog.waitFor({ state: 'detached' })
   // PI Review setup → Dates and reminders (PIR-251): the date from Git is shown locked — no Edit start date… for the Scrum Master.
-  await navigate(page, 'PI Review setup')
-  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Dates and reminders' }).click()
+  await openPiSetup(page)
   const panel = page.locator('article.pir-start')
   await panel.getByRole('heading', { name: 'PI Review start date (locked)' }).waitFor()
   await until(async () => !/\(the default\)/.test(await text(panel)), 'the date from Git')
@@ -149,13 +148,12 @@ test('TC-PIR-34: PI Review starts from a date — the PI picker starts at PI 202
   gh.put('pi-review-form.json', serializePiFormSetup({ ...parsePiFormSetup(gh.read('pi-review-form.json')), reviewStart: earlier }), 'main', 'edited by hand in Git')
   await page.reload()
   await page.locator('.sidebar nav').waitFor()
-  await navigate(page, 'PI Review setup')
-  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Dates and reminders', selected: true }).waitFor()
+  await openPiSetup(page)
   await until(async () => { const now = await text(panel.locator('.settings-summary')); return now !== shown && !/\(the default\)/.test(now) }, 'the hand-edited date read from Git')
   assert.equal(await text(panel.locator('.pill')), 'Locked')
   assert.equal(parsePiFormSetup(gh.read('pi-review-form.json')).fields.length, 5, 'the form fields kept')
   // PI Review offers PI 2026.3 and PI 2026.2 again; the older comment of 201 is read again and counted.
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await until(async () => (await optionsOf(page)).length === 4, 'the older PIs offered')
   assert.deepEqual(await optionsOf(page), ['PI 2027.1', 'PI 2026.4 (current)', 'PI 2026.3', 'PI 2026.2'])
   // The remembered PI 2026.3 is offered again, so it is chosen; back to PI 2026.4.

@@ -6,30 +6,30 @@ Every picture and the clip below were made from **synthetic data**: the app's bu
 
 <video controls muted preload="none" src="user-guide/media/clip-first-steps.webm" poster="user-guide/media/clip-first-steps.png" title="First steps in the app"></video>
 
-*Clip: Home and the menu, then each button below outlined in turn — ↻ Refresh, Setup · n/4, your initial, Take the tour, My settings, the month, ＋ Add a new activity, the hours, Save, the type filter, Edit, Close Feature and ＋ Add block…. The clip has no sound; every step is written out below.*
+*Clip: Home and the menu, then each button below outlined in turn — ↻ Refresh, Setup · n/3, your initial, Take the tour, My settings, the month, ＋ Add a new activity, the hours, Save, the type filter, Edit, Close Feature and ＋ Add block…. The clip has no sound; every step is written out below.*
 
 **Prefer to be shown around?** The first time you open the app, a short **guided tour** shows these steps on the real screens, outlining each button named below; it only points and changes nothing. **Take the tour** in your profile (your initial at the top right) shows it again.
 
 ## 1. Connect and set up
 
-The first time you open the app, **Get started** lists what to set up, in order. **Setup · n/4** in the top bar opens it again until every step is done.
+The first time you open the app, **Get started** lists what to set up, in order. **Setup · n/3** in the top bar opens it again until every step is done.
 
 ![The Get started pop-up](user-guide/images/get-started.png)
 
 1. **Connect Git storage.** Paste your GitHub token and press **Connect**. The team's connections, roles and setup are loaded.
-2. **Enter your Azure DevOps token (PAT)** and press **Save PAT**. You enter one PAT per server.
-3. **Set your work email.** **Detect from my token** reads it from Azure DevOps; confirm it with **Save email**. The app uses it to find your work.
+2. **Enter your Azure DevOps token (PAT)** and press **Save PAT**. You enter one PAT per server. You can do this before step 1: type your organization as well.
+3. **Your work email** is read from that token by itself. The app uses it to find your work.
 4. **Fetch data** with **Fetch now**.
 
 You can enter the Azure DevOps PAT before connecting Git. Enter the Azure DevOps project URL when asked; the PAT stays on this computer for that organization.
 
 Each step has **ⓘ Info** with more help, and the optional steps below them (such as your region and role) can wait.
 
-You can do the same later in **My settings** (click your initial at the top right): **Your work email** and **Servers and PATs**.
+You can do the same later in **My settings** (click your initial at the top right): **Your work email** and **Connections**.
 
 ![My settings](user-guide/images/my-settings.png)
 
-- **Your tokens stay with you.** The PAT and the GitHub token are kept only in this browser or desktop app: never in Git, a backup or SharePoint.
+- **Your tokens stay with you.** The PAT and the GitHub token are kept only in this browser or desktop app: never in Git or a backup.
 - **Writes go to the cloud only.** The app writes work items to dev.azure.com; an on-premises server is read only.
 - **Just looking?** Press **Load synthetic sample** to try the app before you connect anything. Nothing is written while the sample is loaded; **↻ Refresh** in the top bar fetches your real data.
 
@@ -46,12 +46,12 @@ The top bar, from left to right:
 
 ![The top bar with Setup, ↻ Refresh, the month and your initial outlined](user-guide/images/qs-top-bar.png)
 
-- **Setup · n/4** — shown until everything is set up; click it to open Get started again.
+- **Setup · n/3** — shown until everything is set up; click it to open Get started again.
 - **↻ Refresh** — click it to fetch your data from Azure DevOps again. The data status next to it says how fresh the data is (or **Sample data**).
 - **The month** — on pages that show one month (not Home), the month the page shows; type or pick another.
 - **Person** — on pages about one person, whose data you see.
 - **☀ Light / Dark / Auto** — the theme.
-- **Your initial** (the round button at the far right) — click it for **My settings**, **Take the tour**, **User guide** and Search settings (**Ctrl K**).
+- **Your initial** (the round button at the far right) — click it for **My settings**, **Take the tour**, **User guide** and Search pages and settings (**Ctrl K**).
 - **⟳ n running** — appears once a save has started; click it for the details of each job (**Background jobs**).
 
 **A greyed-out button says why**, in a line next to it: your role, Git storage not connected, the sample loaded, or someone else editing the row.

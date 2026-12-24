@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
-import { loadSample, openPage, profileItem, startApp, text } from './helpers.mjs'
+import { loadSample, openPage, profileItem, startApp, text, openPiSetup, indexItems, navigate } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { builtInFormSetup, serializePiFormSetup } from '../src/piReviewSetup.ts'
@@ -30,7 +30,7 @@ const tabs = async (page) => (await page.getByRole('tablist', { name: 'Sections'
 const adminGroup = (page) => page.locator('.sidebar .nav-section', { has: page.locator('button.nav-group', { hasText: 'ADMIN' }) })
 const adminMenu = async (page) => (await adminGroup(page).locator('.nav-items button').allTextContents()).map((label) => label.replace(/^\W+/, '').trim())
 const openAdmin = async (page, label) => { await adminGroup(page).locator('.nav-items button', { hasText: label }).first().click(); await page.locator('header.topbar h1', { hasText: label }).waitFor(); await page.locator('.page-loading').waitFor({ state: 'detached' }) }
-const pages = ['Overview', 'Streams', 'Feature setup', 'PO & Team mapping', 'PI Review setup', 'People & access', 'Capacity & time', 'Pages & reports', 'Design defaults', 'Data & history']
+const pages = ['Overview', 'Streams', 'Feature setup', 'PO & Team mapping', 'People & access', 'Capacity & time', 'Pages & reports', 'Design defaults', 'Data & history']
 // Opens the app with an Admin page (and its sections) remembered from before, as a browser of an older version had them.
 // UI-42: waits until the page's top-level panels alternate — the 1st, 3rd, … the plain --surface, the 2nd, 4th, … the
 // --section-alt tint (resolved in the theme in use) — and returns how many there are.
@@ -43,14 +43,19 @@ const alternating = (page) => page.waitForFunction(() => {
 }).then((handle) => handle.jsonValue())
 const remembered = ({ tab, sections }) => { localStorage.setItem('demand-planning-settings-tab-v1', tab); if (sections) localStorage.setItem('demand-planning-settings-section-v1', JSON.stringify(sections)) }
 
-test('TC-SET-13: Admin has ten pages in order, opening on the Overview; old keys open their new place; a role with only PI Review setup sees PI Review setup and, read only, Lists and templates', async () => {
+// SET-80: the parts of PI Review → Setup, from the list on its left; a part scrolled to.
+const parts = ['Dates and reminders', 'Review form', 'Meeting presentation', 'Teams', 'PowerPoint template']
+const setupParts = async (page) => (await page.getByRole('navigation', { name: 'Setup sections' }).getByRole('link').allInnerTexts()).map((label) => label.trim())
+const inView = (page, key) => page.waitForFunction((id) => { const box = document.querySelector(id).getBoundingClientRect(); return box.top < innerHeight && box.bottom > 0 }, `#pi-setup-${key}`)
+
+test('TC-SET-13: Admin has nine pages in order, opening on the Overview; old keys open their new place; old names found by the search', async () => {
   const { page, context, errors } = await openPage(app, { roles: true, width: 1440, height: 1000, scale: shots ? 2 : undefined })
   await page.emulateMedia({ colorScheme: 'light' })
   await loadSample(page)
   // The seven pages, in order, in the ADMIN group of the menu.
   await adminGroup(page).locator('.nav-items button', { hasText: 'Data & history' }).waitFor({ state: 'attached' })
   const menu = await adminMenu(page)
-  assert.deepEqual(menu, pages, 'the ten pages, in order (UI-52: Design defaults)')
+  assert.deepEqual(menu, pages, 'the nine pages, in order (UI-52: Design defaults)')
   for (const old of ['Stream options', 'Epic & Feature setup', 'PI Review Setup', 'People & roles', 'Reports', 'Data & sharing', 'Pages & menu', 'History']) assert.ok(!menu.includes(old), `no ${old}`)
   // Admin (the Home tile, the first page) opens on the Overview.
   await openAdmin(page, 'Overview')
@@ -58,9 +63,9 @@ test('TC-SET-13: Admin has ten pages in order, opening on the Overview; old keys
   await page.getByRole('heading', { name: 'Latest changes' }).waitFor()
   assert.ok(await alternating(page) >= 2, 'UI-42: the Overview alternates its panels')
   await shot(page, 'admin-7-pages-overview')
-  // Streams: Stream mapping (with the Epics to match per stream), Release counts, Bulk creation.
+  // Streams: Stream mapping (with the Epics to match per stream), Bulk creation.
   await openAdmin(page, 'Streams')
-  assert.deepEqual(await tabs(page), ['Stream mapping', 'Release counts', 'Bulk creation'])
+  assert.deepEqual(await tabs(page), ['Stream mapping', 'Bulk creation'])
   await page.getByRole('tab', { name: 'Stream mapping' }).click()
   await page.locator('th', { hasText: 'Epics to match' }).waitFor()
   await page.getByRole('button', { name: 'Epics to match Digital Platform Features in' }).click()
@@ -73,12 +78,10 @@ test('TC-SET-13: Admin has ten pages in order, opening on the Overview; old keys
   await page.getByRole('tab', { name: 'Bulk creation' }).click()
   const bulk = page.getByRole('table', { name: 'Bulk creation Epics' })
   await bulk.waitFor()
-  assert.deepEqual((await bulk.locator('thead th').allTextContents()).map((label) => label.trim()), ['Stream', 'Shared', 'Used'], 'the shared Epics only (SET-29)')
+  assert.deepEqual((await bulk.locator('thead th').allTextContents()).map((label) => label.trim()), ['Stream', 'Shared', 'Mine', 'Used'], 'shared and own in one table (SET-71)')
   // Feature setup: the four sections; PI Review setup: five; Capacity & time: five; Pages & reports: five; Design defaults: fourteen; Data & history: five.
   await openAdmin(page, 'Feature setup')
   assert.deepEqual(await tabs(page), ['Setup per Epic', 'Lists', 'User Story templates', 'Hours per User Story'])
-  await openAdmin(page, 'PI Review setup')
-  assert.deepEqual(await tabs(page), ['Dates and reminders', 'Review form', 'Meeting presentation', 'Teams', 'PowerPoint template'])
   await openAdmin(page, 'Capacity & time')
   assert.deepEqual(await tabs(page), ['Capacity', 'Calculation profiles', 'Hour classification', 'Thresholds', 'Month locks'])
   await page.getByRole('tab', { name: 'Capacity', exact: true }).click()
@@ -90,29 +93,26 @@ test('TC-SET-13: Admin has ten pages in order, opening on the Overview; old keys
   assert.deepEqual(await tabs(page), ['People', 'Role rights', 'Change log'], 'the Team tree is PO & Team mapping → Team members (SET-40); PAL-08: the Change log after Role rights')
   await openAdmin(page, 'Pages & reports')
   assert.deepEqual(await tabs(page), ['Menu groups & pages', 'Monthly pack', 'Broadcasts', 'App address', 'Risks, improvements, AI initiatives'])
-  // UI-52: Design defaults is a page of its own, a tab per kind of component.
+  // UI-52: Design defaults is a page of its own, an index of the kinds of component (UI-63).
   await openAdmin(page, 'Design defaults')
   // The page loads with its first use: wait for its tab row, not for a time.
-  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Page layout' }).waitFor()
-  assert.deepEqual(await tabs(page), ['Page layout', 'Panels', 'Forms', 'Pop-ups', 'Drawers', 'Tables', 'Buttons', 'Tabs & filters', 'Messages', 'KPI cards', 'Charts', 'Colours & type', 'Dates & numbers', 'UI defaults'])
+  await indexItems(page, 'Design defaults').first().waitFor()
+  assert.deepEqual(await indexItems(page, 'Design defaults').allInnerTexts(), ['Page layout', 'Panels', 'Pop-ups', 'Drawers', 'Tables', 'Tabs & filters', 'Colours & type', 'Forms', 'Buttons', 'Messages', 'KPI cards', 'Charts', 'Dates & numbers', 'UI defaults'])
   await openAdmin(page, 'Data & history')
-  assert.deepEqual(await tabs(page), ['Other views', 'Connections in Git', 'Historical hours', 'Changes', 'Demo data'])
+  assert.deepEqual(await tabs(page), ['Other views', 'Connections in Git', 'Historical hours', 'Git history', 'Backup and restore', 'Demo data'])
   await page.getByRole('tab', { name: 'Demo data' }).click()
   await page.getByRole('button', { name: 'Load synthetic sample dataset' }).waitFor()
   await page.getByRole('button', { name: 'Reset synthetic MVP data' }).waitFor()
   await shot(page, 'admin-7-pages-data')
-  // My settings: the person's own bulk creation Epics (the Mine column, SET-29).
+  // My settings: no bulk creation of its own (SET-71).
   await profileItem(page, 'My settings')
-  await page.getByRole('tab', { name: 'Servers and PATs' }).click()
-  await page.locator('section.content article.panel').nth(1).waitFor()
+  await page.getByRole('tab', { name: 'Connections' }).click()
+  await page.locator('.connections-table').waitFor()
   assert.equal(await page.locator('section.content article.panel[data-section-alt]').count(), 0, 'UI-42: My settings is not tinted')
-  await page.getByRole('tab', { name: 'My bulk creation Epics' }).click()
-  const mine = page.getByRole('table', { name: 'My bulk creation Epics' })
-  await mine.waitFor()
-  assert.deepEqual((await mine.locator('thead th').allTextContents()).map((label) => label.trim()), ['Stream', 'Mine', 'Used'])
+  assert.equal(await page.getByRole('tab', { name: /bulk creation/i }).count(), 0, 'SET-71: Bulk creation is only in Admin → Streams')
   // Look & feel no longer holds Table and chart defaults (SET-30).
   await profileItem(page, 'Look & feel')
-  assert.deepEqual(await tabs(page), ['Page layout', 'Theme and zoom', 'Start view and menu'])
+  assert.deepEqual(await tabs(page), ['Page layout', 'Theme and zoom', 'Start view and menu', 'Tabs and filters'])
   assert.deepEqual(errors, [])
   await context.close()
 
@@ -122,33 +122,32 @@ test('TC-SET-13: Admin has ten pages in order, opening on the Overview; old keys
   await opened.page.getByRole('tab', { name: 'Month locks', selected: true }).waitFor()
   await openAdmin(opened.page, 'Data & history')
   await opened.page.getByRole('tab', { name: 'Other views', selected: true }).waitFor()
-  // The old names still find the new place in Search settings (Ctrl K), which opens it.
-  for (const [words, header, section] of [['stream options', 'Streams', 'Stream mapping'], ['pi review setup', 'PI Review setup', 'Review form'], ['review start', 'PI Review setup', 'Dates and reminders'], ['history audit', 'Data & history', 'Changes'], ['synthetic sample', 'Data & history', 'Demo data'], ['period control', 'Capacity & time', 'Month locks']]) {
+  // The old names still find the new place in Search pages and settings (Ctrl K), which opens it.
+  for (const [words, header, section] of [['stream options', 'Streams', 'Stream mapping'], ['pi review setup', 'PI Review', 'Setup'], ['review start', 'PI Review', 'Setup'], ['monthly pack slides', 'Pulse Check', /^Monthly pack/], ['workload', 'Team Capacity', 'Workload'], ['history audit', 'Data & history', 'Git history'], ['synthetic sample', 'Data & history', 'Demo data'], ['period control', 'Capacity & time', 'Month locks']]) {
     await opened.page.keyboard.press('Control+k')
-    const search = opened.page.getByRole('dialog').filter({ hasText: 'Search settings' })
-    await search.getByLabel('Search settings').fill(words)
-    await search.getByLabel('Search settings').press('Enter')
+    const search = opened.page.getByRole('dialog').filter({ hasText: 'Search pages and settings' })
+    await search.getByLabel('Search pages and settings').fill(words)
+    await search.getByLabel('Search pages and settings').press('Enter')
     await search.waitFor({ state: 'detached' })
     await opened.page.locator('header.topbar h1', { hasText: header }).waitFor()
-    await opened.page.getByRole('tab', { name: section, exact: true, selected: true }).waitFor()
+    await opened.page.getByRole('tab', { name: section, exact: typeof section === 'string', selected: true }).waitFor()
   }
   assert.deepEqual(opened.errors, [])
   await opened.context.close()
 })
 
-test('TC-SET-13: a Scrum Master whose role holds only “PI Review: set up the review form” sees PI Review setup and, read only, Lists and User Story templates in Feature setup, and no Latest changes', async () => {
-  const policy = defaultPolicy(); policy.defaultRole = 'Scrum Master'; policy.roles['Scrum Master'].actions = ['pireview.setup']
+test('TC-SET-13: a Scrum Master whose role holds only “PI Review: set up the review form” sees PI Review → Setup and, read only, Lists and User Story templates in Feature setup, and no Latest changes', async () => {
+  const policy = defaultPolicy(); policy.defaultRole = 'Scrum Master'; policy.roles['Scrum Master'].actions = ['pireview.setup']; policy.roles['Scrum Master'].areas = [...new Set([...policy.roles['Scrum Master'].areas, 'insights'])]
   const { page, context, errors } = await openPage(app, { init: (text) => { localStorage.setItem('demand-planning-access-v1', text) }, initArg: serializeAccess(policy) })
-  await adminGroup(page).locator('.nav-items button', { hasText: 'PI Review setup' }).waitFor({ state: 'attached' })
+  await adminGroup(page).locator('.nav-items button', { hasText: 'Feature setup' }).waitFor({ state: 'attached' })
   const menu = await adminMenu(page)
   assert.ok(!menu.includes('Capacity & time'), 'no Capacity & time: none of its rights')
   assert.ok(!menu.includes('PO & Team mapping'), 'SET-42: no PO & Team mapping — its Groups moved to PI Review setup')
   await openAdmin(page, 'Feature setup')
   assert.equal(await text(page.locator('header.topbar h1')), 'Feature setup')
   assert.deepEqual(await tabs(page), ['Lists', 'User Story templates', 'Hours per User Story'], 'Lists and templates read only for everyone (SET-31); no Setup per Epic')
-  await openAdmin(page, 'PI Review setup')
-  assert.deepEqual(await tabs(page), ['Dates and reminders', 'Review form', 'Meeting presentation', 'Teams', 'PowerPoint template'])
-  await page.getByRole('tab', { name: 'Dates and reminders' }).click()
+  await openPiSetup(page)
+  assert.deepEqual(await setupParts(page), parts)
   // PIR-251: the Scrum Master sees the start date locked, without Edit start date….
   const locked = page.locator('article.pir-start')
   await locked.getByRole('heading', { name: 'PI Review start date (locked)' }).waitFor()
@@ -156,14 +155,13 @@ test('TC-SET-13: a Scrum Master whose role holds only “PI Review: set up the r
   assert.equal(await locked.locator('button:not(.info-button)').count(), 0, 'no Edit start date… for the Scrum Master (only the ⓘ)')
   assert.equal(await page.getByRole('button', { name: 'Edit start date…' }).count(), 0)
   await shot(page, 'admin-7-pages-scrum-master')
-  await page.getByRole('tab', { name: 'Teams' }).click()
   await page.locator('article.pir-groups-setup').getByRole('button', { name: 'Edit teams…' }).waitFor()
   // The Overview without Latest changes; Data & history without Changes and Connections in Git (SET-27).
   await openAdmin(page, 'Overview')
   await page.getByRole('heading', { name: 'Setup health' }).waitFor()
   assert.equal(await page.getByRole('heading', { name: 'Latest changes' }).count(), 0)
   await openAdmin(page, 'Data & history')
-  assert.deepEqual(await tabs(page), ['Other views', 'Demo data'])
+  assert.deepEqual(await tabs(page), ['Other views', 'Backup and restore', 'Demo data'])
   await page.getByRole('tab', { name: 'Demo data' }).click()
   await page.getByRole('button', { name: 'Load synthetic sample dataset' }).waitFor()
   assert.equal(await page.getByRole('button', { name: 'Reset synthetic MVP data' }).count(), 0, 'Reset needs “Shared setup in Git”')
@@ -200,7 +198,7 @@ test('TC-SET-21: the Tool Owner finds PO & Team mapping after Feature setup — 
   await adminGroup(page).locator('.nav-items button', { hasText: 'PO & Team mapping' }).waitFor({ state: 'attached' })
   const menu = await adminMenu(page)
   assert.equal(menu[menu.indexOf('Feature setup') + 1], 'PO & Team mapping', 'right after Feature setup')
-  assert.equal(menu[menu.indexOf('PO & Team mapping') + 1], 'PI Review setup', 'SET-42: PI Review setup right after PO & Team mapping')
+  assert.ok(!menu.includes('PI Review setup'), 'SET-80: PI Review setup is the last tab of PI Review')
   await openAdmin(page, 'PO & Team mapping')
   assert.deepEqual(await tabs(page), ['Product Owners', 'Team members'])
 
@@ -227,8 +225,7 @@ test('TC-SET-21: the Tool Owner finds PO & Team mapping after Feature setup — 
   await row('Tools').filter({ hasText: 'None' }).waitFor()
 
   // Groups (SET-42: in PI Review setup): the summary and Edit teams… (the editor of before, without the Agenda sentence).
-  await openAdmin(page, 'PI Review setup')
-  await page.getByRole('tab', { name: 'Teams' }).click()
+  await openPiSetup(page)
   const groups = page.locator('article.pir-groups-setup')
   await groups.getByText('1. Quality Tools (QTL) (1 Epic) · 2. General / Misc (not included in the meeting)').waitFor()
   await shot(page, 'po-team-mapping-3-groups')
@@ -253,22 +250,20 @@ test('TC-SET-21: the Tool Owner finds PO & Team mapping after Feature setup — 
   await page.locator('.efe-epics button', { hasText: '#100' }).click()
   await page.getByRole('heading', { name: /Tools #100/ }).first().waitFor()
   assert.equal(await page.getByRole('combobox', { name: 'Product Owner' }).count(), 0, 'Setup per Epic no longer shows the Product Owner')
-  await openAdmin(page, 'PI Review setup')
-  await page.getByRole('tab', { name: 'Meeting presentation' }).click()
+  await openPiSetup(page)
   const meeting = page.locator('article.pir-meeting-setup')
   await meeting.getByRole('button', { name: 'Edit meeting presentation…' }).waitFor()
   assert.equal(await meeting.getByRole('button', { name: 'Edit teams…' }).count(), 0)
-  await meeting.getByRole('button', { name: 'Teams tab →' }).click()
-  await page.locator('header.topbar h1', { hasText: 'PI Review setup' }).waitFor()
-  await page.getByRole('tab', { name: 'Teams', selected: true }).waitFor()
+  await meeting.getByRole('button', { name: 'Teams →' }).click()
+  await inView(page, 'groups')
   await openAdmin(page, 'People & access')
   assert.deepEqual(await tabs(page), ['People', 'Role rights', 'Change log'])
-  // Search settings (Ctrl K) finds each by its former words.
-  for (const [words, section, header] of [['team tree', 'Team members', 'PO & Team mapping'], ['product owner', 'Product Owners', 'PO & Team mapping'], ['presenting teams', 'Teams', 'PI Review setup']]) {
+  // Search pages and settings (Ctrl K) finds each by its former words.
+  for (const [words, section, header] of [['team tree', 'Team members', 'PO & Team mapping'], ['product owner', 'Product Owners', 'PO & Team mapping'], ['presenting teams', 'Setup', 'PI Review']]) {
     await page.keyboard.press('Control+k')
-    const search = page.getByRole('dialog').filter({ hasText: 'Search settings' })
-    await search.getByLabel('Search settings').fill(words)
-    await search.getByLabel('Search settings').press('Enter')
+    const search = page.getByRole('dialog').filter({ hasText: 'Search pages and settings' })
+    await search.getByLabel('Search pages and settings').fill(words)
+    await search.getByLabel('Search pages and settings').press('Enter')
     await search.waitFor({ state: 'detached' })
     await page.locator('header.topbar h1', { hasText: header }).waitFor()
     await page.getByRole('tab', { name: section, exact: true, selected: true }).waitFor()
@@ -283,36 +278,30 @@ test('TC-SET-21: the Tool Owner finds PO & Team mapping after Feature setup — 
   const table = member.page.locator('.po-mapping')
   await table.locator('tbody tr', { hasText: 'Tools' }).waitFor()
   assert.equal(await member.page.getByRole('tablist', { name: 'Sections' }).count(), 0, 'no Team members without its right')
-  assert.equal(await adminGroup(member.page).locator('.nav-items button', { hasText: 'PI Review setup' }).count(), 0, 'no PI Review setup without its right')
   assert.equal(await text(table.locator('.write-blocked')), 'View only: your role is not allowed “Edit the Epic setup”.')
   assert.equal(await table.getByRole('button', { name: 'Edit the Product Owner of Tools' }).isDisabled(), true)
   assert.deepEqual(member.errors, [])
   await member.context.close()
 })
 
-test('TC-SET-27: PI Review setup — five tabs shown one at a time, each with its panel and its save; Dates and reminders with its four panels, every second tinted, the start date locked; Feature setup keeps no PI section; old remembered places (Feature & PI setup → PI Review form, PO & Team mapping → Groups) open the new tab', async () => {
+test('TC-SET-27: PI Review → Setup — the last tab, its five parts below each other with a list on the left; Dates and reminders with its four panels, every second tinted, the start date locked; not in the Admin menu; the tab is remembered', async () => {
   const gh = fakeGitHub({ files: { 'access.json': mappingPolicy(), 'pi-review-form.json': piForm({ reviewStart: '2026-09-14' }) } })
   const { page, context, errors } = await withGit(gh, 'owner@example.com')
-  await adminGroup(page).locator('.nav-items button', { hasText: 'PI Review setup' }).waitFor({ state: 'attached' })
-  await openAdmin(page, 'PI Review setup')
-  assert.deepEqual(await tabs(page), ['Dates and reminders', 'Review form', 'Meeting presentation', 'Teams', 'PowerPoint template'])
-  await page.locator('.page-toolbar', { hasText: 'When PI Review starts, the fields of the PI review form' }).waitFor()
-  // One tab at a time: each shows its own panel only.
-  const panels = { 'Dates and reminders': 'article.pir-start', 'Review form': 'article.pir-setup', 'Meeting presentation': 'article.pir-meeting-setup', Teams: 'article.pir-groups-setup', 'PowerPoint template': 'article.pir-deck-template' }
-  for (const [name, selector] of Object.entries(panels)) {
-    await page.getByRole('tab', { name, exact: true }).click()
-    await page.locator(selector).waitFor()
-    for (const [other, otherSelector] of Object.entries(panels)) if (other !== name) assert.equal(await page.locator(otherSelector).count(), 0, `${other} hidden on ${name}`)
-    await shot(page, `pi-review-setup-${name.toLowerCase().replace(/\W+/g, '-')}`)
-  }
+  await adminGroup(page).locator('.nav-items button', { hasText: 'Feature setup' }).waitFor({ state: 'attached' })
+  assert.ok(!(await adminMenu(page)).includes('PI Review setup'))
+  await openPiSetup(page)
+  assert.deepEqual(await setupParts(page), parts)
+  for (const selector of ['article.pir-start', 'article.pir-setup', 'article.pir-meeting-setup', 'article.pir-groups-setup', 'article.pir-deck-template']) await page.locator(selector).waitFor()
+  await page.getByRole('navigation', { name: 'Setup sections' }).getByRole('link', { name: 'PowerPoint template' }).click()
+  await inView(page, 'template')
+  await shot(page, 'pi-review-setup')
   // Dates and reminders (SET-42): the four panels in order; every second one tinted (UI-42) in light and dark.
-  await page.getByRole('tab', { name: 'Dates and reminders' }).click()
   const titles = ['PI Review start date (locked)', 'Team reminder — complete your reviews', 'PI Review meeting dates', 'Completion reminder — Scrum Master, Admin, Tool Owner']
   await page.locator('article.pir-completion-setup').waitFor()
-  assert.deepEqual((await page.locator('section.content article.panel h2').allTextContents()).map((title) => title.replace('ⓘ Info', '').trim()), titles)
-  assert.equal(await alternating(page), 4, 'light: the 2nd and 4th panel tinted')
+  assert.deepEqual((await page.locator('#pi-setup-start article.panel h2').allTextContents()).map((title) => title.replace('ⓘ Info', '').trim()), titles)
+  assert.ok(await alternating(page) >= 8, 'light: every second panel tinted')
   await page.emulateMedia({ colorScheme: 'dark' })
-  assert.equal(await alternating(page), 4, 'dark: the 2nd and 4th panel tinted')
+  assert.ok(await alternating(page) >= 8, 'dark: every second panel tinted')
   await page.emulateMedia({ colorScheme: 'light' })
   // PIR-251: the start date read-only with Locked, no Edit start date… for the Tool Owner either.
   const startPanel = page.locator('article.pir-start')
@@ -335,23 +324,32 @@ test('TC-SET-27: PI Review setup — five tabs shown one at a time, each with it
   await until(() => JSON.parse(gh.read('pi-review-form.json')).reminderDays === 20, 'the reminder saved in pi-review-form.json')
   assert.equal(JSON.parse(gh.read('pi-review-form.json')).reviewStart, '2026-09-14', 'the start date kept')
   assert.deepEqual(JSON.parse(gh.read('pi-review-form.json')).meeting.teams.map((team) => team.name), ['Quality Tools'], 'the groups kept')
-  // The tab is remembered: Admin → PI Review setup opens on it again.
-  await page.getByRole('tab', { name: 'Meeting presentation' }).click()
+  // The tab is remembered; Feature setup has no PI section.
   await openAdmin(page, 'Feature setup')
   assert.deepEqual(await tabs(page), ['Setup per Epic', 'Lists', 'User Story templates', 'Hours per User Story'], 'no PI section on Feature setup')
-  await openAdmin(page, 'PI Review setup')
-  await page.getByRole('tab', { name: 'Meeting presentation', selected: true }).waitFor()
+  await navigate(page, /^\W*PI Review$/)
+  await page.getByRole('tab', { name: 'Setup', exact: true, selected: true }).waitFor()
   assert.deepEqual(errors, [])
   await context.close()
+})
 
-  // A browser of the older version: Feature & PI setup remembered on its PI Review form; PO & Team mapping on Groups.
-  for (const [sections, tab, selected] of [[{ epics: 'pireview' }, 'epics', 'Review form'], [{ mappings: 'groups' }, 'mappings', 'Teams']]) {
-    const old = await openPage(app, { roles: true, init: remembered, initArg: { tab, sections } })
-    await openAdmin(old.page, 'PI Review setup')
-    await old.page.getByRole('tab', { name: selected, exact: true, selected: true }).waitFor()
-    await openAdmin(old.page, tab === 'epics' ? 'Feature setup' : 'PO & Team mapping')
-    await old.page.getByRole('tab', { name: tab === 'epics' ? 'Setup per Epic' : 'Product Owners', selected: true }).waitFor()
-    assert.deepEqual(old.errors, [])
-    await old.context.close()
-  }
+test('TC-CAP-80: People is a page of its own with the list and editor of Admin → People & access → People, and stays there; only with “Edit people”', async () => {
+  const gh = fakeGitHub({ files: { 'access.json': mappingPolicy() } })
+  const { page, context, errors } = await withGit(gh, 'owner@example.com')
+  await navigate(page, /^\W*People$/)
+  assert.equal(await text(page.locator('header.topbar h1')), 'People')
+  const panel = page.locator('article.people-panel')
+  await panel.getByRole('heading', { name: 'People' }).waitFor()
+  assert.equal(await page.locator('section.content article.panel').count(), 1, 'the People panel alone')
+  assert.equal(await page.getByRole('tablist', { name: 'Sections' }).count(), 0, 'one view, no tabs')
+  await shot(page, 'people-page')
+  await openAdmin(page, 'People & access')
+  await page.getByRole('tab', { name: 'People', exact: true }).click()
+  await panel.getByRole('heading', { name: 'People' }).waitFor()
+  assert.deepEqual(errors, [])
+  await context.close()
+  const member = await withGit(gh, 'member@example.com')
+  await member.page.locator('.sidebar nav button', { hasText: 'Documentation' }).waitFor({ state: 'attached' })
+  assert.equal(await member.page.locator('.sidebar nav button', { hasText: /^\W*People$/ }).count(), 0, 'not without the right')
+  await member.context.close()
 })

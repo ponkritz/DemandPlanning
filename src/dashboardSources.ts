@@ -7,7 +7,6 @@ import { personMonths } from './dashboard.ts'
 import { datasetPage, hoursSource, missingDataset, pageOfSource, type Dataset } from './dashboardPages.ts'
 import { hoursFor, notAvailable, type HoursLine } from './dashboardHours.ts'
 import type { HistoryFile } from './history.ts'
-import { sheetTable, type KpiTracker } from './kpiTracker.ts'
 import { isMine, myNames, piPathOf, type Me } from './myWork.ts'
 import type { OnDemandColumn, OnDemandRow, OnDemandType } from './onDemand.ts'
 import { completedCount, supportedCount, type ReleaseStream } from './releaseOverview.ts'
@@ -35,7 +34,7 @@ export interface SourceField { id: string; name: string; type: FieldType; shown?
 // A built row: its cells by field id, an optional key shown as the row's ID in a drill-down and its link (https only).
 export interface SourceRow { key?: string; link?: string; cells: Record<string, string | string[]> }
 // load: what the person loads for a source whose data is not there yet (the page offers the app's own action).
-export type LoadAction = 'azure' | 'kpi' | 'history' | 'windchill'
+export type LoadAction = 'azure' | 'history' | 'windchill'
 export interface SourceEntry { dataset: Dataset; kind: string; load?: LoadAction }
 
 // What the sources read — everything already loaded by the app (App.tsx); months: the dashboard period's months.
@@ -52,7 +51,6 @@ export interface SourceInput {
   // PIS-13: days — only these UTC days count (PI Review's Insights: the PI's start and finish day); streamsOf(month, days)
   // gives the month's streams counted on those days (defaultStreamReleases' range). Without days: whole months.
   releases: { state: Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings'>>; profiles: AzureConnectionProfileSummary[]; streamsOf: (month: string, days?: DayRange) => ReleaseStream[]; windchill?: WindchillInput; excluded?: string[]; days?: DayRange }
-  kpi: KpiTracker | null | undefined // undefined: not loaded in this visit yet
   history: { file: HistoryFile | null; loaded: boolean; connected: boolean }
   windchill: { viewId: string; name: string; fetchedAt: string; columns: string[]; rows: Record<string, unknown>[] }[]
   pages: Dataset[] // the table pages as saved in Git (DSH-03), built by the page
@@ -259,7 +257,7 @@ export const capacitySource = 'capacity:people'
 export const capacityFields: SourceField[] = [
   { id: 'cp-person', name: 'Team member', type: 'category' }, { id: 'cp-region', name: 'Region', type: 'category' }, { id: 'cp-role', name: 'Role', type: 'category' },
   { id: 'cp-month', name: 'Month', type: 'date' }, { id: 'cp-status', name: 'Month status', type: 'category' },
-  { id: 'cp-available', name: 'Available (capacity) hours', type: 'number' }, { id: 'cp-contractual', name: 'Contractual hours', type: 'number' }, { id: 'cp-absence', name: 'Absence hours', type: 'number' },
+  { id: 'cp-available', name: 'Available (capacity) hours', type: 'number' }, { id: 'cp-contractual', name: 'Funded Hours', type: 'number' }, { id: 'cp-absence', name: 'Absence hours', type: 'number' },
   { id: 'cp-planned', name: 'Planned hours', type: 'number' }, { id: 'cp-actual', name: 'Recorded hours', type: 'number' },
   { id: 'cp-planutil', name: 'Planned utilization %', type: 'number' }, { id: 'cp-util', name: 'Utilization %', type: 'number' },
 ]
@@ -271,46 +269,6 @@ export function capacityRows(items: AzureWorkItem[], months: string[], today: st
     'cp-available': numberText(row.capacity), 'cp-contractual': numberText(row.contractual), 'cp-absence': numberText(row.absence),
     'cp-planned': numberText(row.plan), 'cp-actual': numberText(row.actual), 'cp-planutil': percent(row.plan, row.capacity), 'cp-util': percent(row.actual, row.capacity),
   } }))
-}
-
-// ---- MYD-20 KPI tracker ----
-export const kpiSource = 'kpi:tracker'
-export const kpiFields: SourceField[] = [
-  { id: 'kp-sheet', name: 'Sheet', type: 'category' }, { id: 'kp-kpi', name: 'KPI', type: 'category' }, { id: 'kp-column', name: 'Column', type: 'category' },
-  { id: 'kp-month', name: 'Month', type: 'date' }, { id: 'kp-value', name: 'Value', type: 'number' },
-]
-const monthNames = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
-// A column heading that names a month: "2026-03", "Mar 2026", "March-26", "03/2026".
-export function headingMonth(text: string): string {
-  const value = text.trim().toLowerCase()
-  let found = /^(\d{4})-(\d{2})(?:-\d{2})?$/.exec(value)
-  if (found && Number(found[2]) >= 1 && Number(found[2]) <= 12) return `${found[1]}-${found[2]}`
-  found = /^(\d{1,2})[/.](\d{4})$/.exec(value)
-  if (found && Number(found[1]) >= 1 && Number(found[1]) <= 12) return `${found[2]}-${found[1].padStart(2, '0')}`
-  found = /^([a-z]{3})[a-z]*[\s'-]*(\d{2}|\d{4})$/.exec(value)
-  if (found && monthNames.includes(found[1])) return `${found[2].length === 2 ? `20${found[2]}` : found[2]}-${String(monthNames.indexOf(found[1]) + 1).padStart(2, '0')}`
-  return ''
-}
-// Every number of every sheet as a row: the sheet, the KPI (the row's first cell), the column heading, the month the
-// heading names (else none) and the value. Cells that are not numbers ("n/a", text) are left out.
-export function kpiRows(tracker: KpiTracker): SourceRow[] {
-  const rows: SourceRow[] = []
-  for (const sheet of tracker.sheets) {
-    const table = sheetTable(sheet)
-    for (const row of table.rows) {
-      const kpi = (row[0] ?? '').trim()
-      if (!kpi) continue
-      table.headers.forEach((header, at) => {
-        if (at === 0) return
-        const raw = (row[at] ?? '').trim().replace(/,/g, '')
-        const value = /^-?\d+(\.\d+)?%?$/.test(raw) ? Number(raw.replace('%', '')) : NaN
-        if (!Number.isFinite(value)) return
-        const month = headingMonth(header)
-        rows.push({ cells: { 'kp-sheet': sheet.name, 'kp-kpi': kpi, 'kp-column': header, 'kp-month': month ? `${month}-01` : '', 'kp-value': String(value) } })
-      })
-    }
-  }
-  return rows
 }
 
 // ---- MYD-21 Historical hours ----
@@ -374,7 +332,7 @@ export function toolDatasets(tools: ToolSourceInput | undefined, allowed: boolea
   ]
   return pairs.map(([key, name, expiryOnly, note]) => {
     if (!allowed) return blocked(key, name, toolKind, notAvailable)
-    if (!tools?.connected) return blocked(key, name, toolKind, 'Connect Git storage (My settings → Servers and PATs) to see the Tool Validations master list.')
+    if (!tools?.connected) return blocked(key, name, toolKind, 'Connect Git storage (My settings → Connections) to see the Tool Validations master list.')
     const file = tools.file
     // TVL-26: the window Status is worked out with, for the block pop-up's "Show expiry status" ⓘ.
     return { ...fieldsDataset(key, name, toolKind, `${note}; the team default window is ${file.defaultDays} days`, expiryOnly ? toolFields : [...toolFields, ...toolColumnFields(file)], wanted(key) ? toolRows(file, today, expiryOnly, !expiryOnly) : []), statusDays: file.defaultDays }
@@ -421,15 +379,7 @@ export const sourceKinds: SourceKind[] = [
     entries: (input, wanted) => {
       const name = 'Capacity and utilization', kind = 'as in Team overview'
       if (!input.sees('insights')) return [entry(blocked(capacitySource, name, kind, notAvailable), name)]
-      return [entry(fieldsDataset(capacitySource, name, kind, 'Team overview’s available, contractual, absence, planned and recorded hours per team member and month; a group’s utilization is the Sum of Recorded hours ÷ the Sum of Available hours (an Average of Utilization % is the average of the people’s)', capacityFields, wanted(capacitySource) ? capacityRows(input.items, input.months, input.today, input.settings) : []), name)]
-    } },
-  { id: 'kpi', label: 'KPI tracker', areas: ['insights'], describe: 'Every number of the KPI tracker’s Git copy, by sheet, KPI and column.',
-    entries: (input, wanted) => {
-      const name = 'KPI tracker values', kind = 'KPI tracker'
-      if (!input.sees('insights')) return [entry(blocked(kpiSource, name, kind, notAvailable), name)]
-      if (input.kpi === undefined) return [entry(blocked(kpiSource, name, kind, 'Load the KPI tracker to see this.'), name, 'kpi')]
-      if (input.kpi === null) return [entry(blocked(kpiSource, name, kind, 'There is no KPI tracker copy in Git yet.'), name)]
-      return [entry(fieldsDataset(kpiSource, name, kind, 'The numbers of the KPI tracker’s Git copy by sheet, KPI (a row’s first cell) and column; Month when the column heading names one', kpiFields, wanted(kpiSource) ? kpiRows(input.kpi) : []), name)]
+      return [entry(fieldsDataset(capacitySource, name, kind, 'Team overview’s available, funded, absence, planned and recorded hours per team member and month; a group’s utilization is the Sum of Recorded hours ÷ the Sum of Available hours (an Average of Utilization % is the average of the people’s)', capacityFields, wanted(capacitySource) ? capacityRows(input.items, input.months, input.today, input.settings) : []), name)]
     } },
   { id: 'history', label: 'Historical hours', areas: ['insights'], describe: 'The imported historical hours (history-hours.json) as written.', person: fixed('hs-person'),
     entries: (input, wanted) => {
@@ -468,9 +418,9 @@ export const personFieldOf = (dataset: Dataset) => sourceKinds.find((kind) => ki
 export const sourceEntries = (input: SourceInput, wanted: (key: string) => boolean = () => true) => sourceKinds.flatMap((kind) => kind.entries(input, wanted))
 // A block's source as the viewer gets it — fail closed: a kind the viewer's role cannot see is "Not available for your
 // role." whatever the key; a source no longer there says so.
-// MYD-30: a source kind removed from the app (QE Mapping, qe:…): a stored block that reads it is kept as written and
+// MYD-30: a source kind removed from the app (QE Mapping, qe:…; KPI tracker, kpi:…): a stored block that reads it is kept as written and
 // says so — whatever the role — so that its owner can remove it.
-export const removedSources: Record<string, string> = { qe: 'QE Mapping' }
+export const removedSources: Record<string, string> = { qe: 'QE Mapping', kpi: 'KPI tracker' }
 export const removedSourceProblem = (label: string) => `This block’s data source (${label}) was removed.`
 export const removedSourceOf = (key: string): string | undefined => { const kind = key.split(':')[0]; return Object.hasOwn(removedSources, kind) ? removedSources[kind] : undefined }
 export function entryOf(entries: SourceEntry[], key: string, sees: (area: Area) => boolean): SourceEntry {

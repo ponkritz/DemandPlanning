@@ -69,7 +69,7 @@ export function StoryEditor({ feature: initial, items, config, savedPat = '', me
     const token = pat || savedPat
     const points = storyPoints.trim() ? Number(storyPoints) : undefined
     if (points != null && !validStoryPoints(points)) { setError('Story Points must be a number from 0 to 1,000.'); return }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(assignee)) { setError(me ? 'Choose who the User Story is assigned to.' : 'Set your work email (Feature creator email on the Time Writing connection) first.'); return }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(assignee)) { setError(me ? 'Choose who the User Story is assigned to.' : 'Read your work email from your token (My settings) first.'); return }
     if (!token.trim()) { setError('Enter a Work Items (Read & Write) PAT.'); return }
     submitting.current = true
     onSavePat?.(token)
@@ -99,7 +99,7 @@ export function StoryEditor({ feature: initial, items, config, savedPat = '', me
     <input className="nf-title" aria-label="User Story title" required maxLength={255} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="User Story title" autoFocus />
     <label className="story-parent">Under Feature<select value={feature.key} onChange={(event) => setFeature(features.find((item) => item.key === event.target.value) ?? feature)}>{features.map((item) => <option value={item.key} key={item.key}>#{item.id} · {item.title}</option>)}</select></label>
     <div className="story-row">
-      <label>Assigned to{canChoose ? <PersonPicker label="Assigned to" value={assigneeName} people={people.filter((person) => person.email !== me).map((person) => person.name)} onChange={setAssigneeName} meLabel={me ? `Me (${me})` : 'Choose a person…'} /> : <span className="nf-value" title={me}>{me || 'Set your work email in Settings'}</span>}</label>
+      <label>Assigned to{canChoose ? <PersonPicker label="Assigned to" value={assigneeName} people={people.filter((person) => person.email !== me).map((person) => person.name)} onChange={setAssigneeName} meLabel={me ? `Me (${me})` : 'Choose a person…'} /> : <span className="nf-value" title={me}>{me || 'Read your work email from your token (My settings)'}</span>}</label>
       <label><span className="field-label">Sprint<RequiredMark /></span><select aria-label="PI / Sprint schedule" required value={sprintPath} onChange={(event) => setSprintPath(event.target.value)} disabled={iterationLoading}><option value="">{iterationLoading ? 'Loading…' : pairs.length + futurePairs.length ? 'Select a Sprint' : 'Load the schedule ↻'}</option>{pairs.length > 0 && <optgroup label="Current">{pairs.map((pair) => <option key={pair.sprint.path} value={pair.sprint.path}>{pairLabel(pair)}</option>)}</optgroup>}{futurePairs.length > 0 && <optgroup label="Future">{futurePairs.map((pair) => <option key={pair.sprint.path} value={pair.sprint.path}>{pairLabel(pair)}</option>)}</optgroup>}</select>
         {!iterationLoading && !sprintPath && <button type="button" className="text-button" onClick={() => void loadIterations()} disabled={!(pat || savedPat)} title="Reload the current and future PI / Sprint schedule">↻ Reload</button>}</label>
       <label>Story Points<input type="number" min="0" max="1000" step="any" value={storyPoints} onChange={(event) => setStoryPoints(event.target.value)} placeholder="—" /></label>

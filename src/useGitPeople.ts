@@ -25,7 +25,7 @@ export interface PeopleLogRead { entries: LogEntry[]; problems: string[] }
 export function useGitPeople({ config, token, isSample, rememberSaved, seenText, saving, queue, adoptPeopleCommit }: PeopleNeeds) {
   const listeners = useRef(new Set<(entries: LogEntry[]) => void>())
   const ready = () => {
-    if (!config || !token) throw new Error('Connect Git storage first (My settings → Servers and PATs).')
+    if (!config || !token) throw new Error('Connect Git storage first (My settings → Connections).')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     return { config, token }
   }
@@ -83,4 +83,3 @@ export function useGitPeople({ config, token, isSample, rememberSaved, seenText,
 
   return { savePeople, readPeopleLog, onLogEntries, planPeopleBackfill, runPeopleBackfill, peopleLogFolder: logFolder }
 }
-export type GitPeople = ReturnType<typeof useGitPeople>

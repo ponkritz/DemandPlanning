@@ -85,7 +85,7 @@ export function PiReviewSummary({ sees, insightSources, pi, features, setup, pic
       <Metric label="Review completion (%)" value={percentCell(shown.percent)} hint={notReadHint ?? `${plural(shown.features, 'Feature')} ${filtered ? 'of the people shown' : `of ${shownPi}`}`} />
       <Metric label="Features reviewed" value={`${formatInteger(shown.reviewed)} of ${formatInteger(shown.features)}`} hint={notReadHint ?? `${plural(shown.pending, 'Feature')} pending`} />
       <Metric label="People with pending reviews" value={formatInteger(shown.peoplePending)} hint={`of ${plural(shown.people, 'person', 'people')}${shown.notRead ? ' · some not read yet' : ''}`} />
-      <Metric label="Days to the PI Review meeting" value={meetingText(days)} hint={meeting ? formatDate(meeting) : 'Admin → PI Review setup → Review start'} />
+      <Metric label="Days to the PI Review meeting" value={meetingText(days)} hint={meeting ? formatDate(meeting) : 'PI Review → Setup → Review start'} />
     </Metrics>}
     <TablePanel title="Review completion by person" info={`One row per person for ${shownPi || 'the chosen PI'}: their own Features (Assigned To) and how many have their review for the PI — Reviewed, Pending (none yet, or only a review for another PI) and Not read (the Discussion is not read yet, nor in the PI review store). The same rule as My PI Review and the PI review reminder: a review counts when the Feature’s Assigned To wrote it headed “${reviewHeadingOf(shownPi || 'PI …')}”. ${reviewHeadingNote} The reviews come from the Discussions read in this page load and the PI review store in Git; ↻ Read all Discussions reads the others. Nothing is saved.`}>
       {problems.map((problem) => <Notice key={problem} tone="warning">{problem}</Notice>)}

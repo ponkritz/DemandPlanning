@@ -4,7 +4,7 @@
 
 Windows desktop MVP for demand planning, effort tracking, capacity, release milestones, governance and monthly reporting.
 
-**User guide: [docs/USER-GUIDE.md](docs/USER-GUIDE.md)** — how to use the app, task by task, with screenshots and short clips. In the app, open it from **Documentation** or from **User guide** in the profile menu. **Ask the app** in the top bar answers questions from it (HLP-01). **Documentation → Version history** lists every version, its pull requests and their GitHub mergers as a table. IDs: DOC-15.
+**User guide: [docs/USER-GUIDE.md](docs/USER-GUIDE.md)** — how to use the app, task by task, with screenshots and short clips. In the app, open it from **Documentation** or from **User guide** in the profile menu. **Ask the app** in the top bar answers questions from it (HLP-01). **Documentation → Version history** lists every version as a table. IDs: DOC-15.
 
 **How it works:** [docs/TECHNICAL-DESIGN.md](docs/TECHNICAL-DESIGN.md) holds the detail of each feature, under its requirement ID.
 
@@ -17,6 +17,9 @@ With the synthetic sample loaded and no roles file in force (the demo without Gi
 Implemented in the MVP UI:
 
 - **Menu**: Home, QMS-0025, Data insights, My work, Release Details, Insights, Data & governance and Admin. Each heading can be collapsed; the app remembers it in this browser. IDs: NAV-58.
+- **Search pages and settings** (Ctrl K), Ask the app and the search on Home find every page, tab, document and setting. IDs: NAV-105, ADM-03.
+- **Epics** are chosen everywhere with one searchable list, "#id title". IDs: UI-85.
+- **Section index**: Documentation and Design defaults list their sections on the left, in groups with a filter. IDs: UI-63.
 - **Team overview** (formerly the Dashboard): pick Year, Quarter and Month, then see the team's planned and actual hours, utilization and releases for that period. IDs: CAP-35, CAP-36, CAP-37, CAP-40, CAP-41, CAP-42, CAP-43, CAP-44, CAP-45, CAP-46, CAP-47, OV-15, OV-16.
 - **Backlog Health** (what the Scrum Master needs from the backlog): open work in Sprints that have ended, Features without DoD, unassigned work — for everyone, with CSV export
 - **People & access** (Admin): each person's Azure DevOps name, work email, roles and rights in one place. IDs: CAP-49, CAP-57, CAP-59, CON-104, CON-130, CON-131, CON-132, CON-133, CON-134.
@@ -47,6 +50,7 @@ Implemented in the MVP UI:
 - **Streams and their sources**: Admin → Streams → Stream mapping shows each stream with its sources under it, each with its role. IDs: LIM-735, STR-16, STR-20.
 - **＋ Add stream…** is always on the Stream mapping. The Tool Owner adds a stream there and picks its Epics from a list. An added stream works like the other streams. IDs: STR-17, STR-18.
 - **Duplicate stream…**: ⋯ on a stream's row of the Stream mapping makes a copy of the stream with its rule, matching, Epics and query. Both read the same data until you change the copy's query. IDs: LIM-736, LIM-737, STR-21…STR-23.
+- **Several sources under one stream**: ⋯ on an Azure DevOps stream's row of the Stream mapping → **Further sources…** adds Azure DevOps connections, Windchill exports and manual uploads (a CSV file imported through Import Windchill export) to the stream. Its counts are added up everywhere (Pulse Check, Download (Excel), Monthly pack, My dashboard, PI Review); a release found in two of its sources counts once. The stream's menu entry opens its own (first) source. Download (Excel) names each row's **Source** and **Source type** (Azure DevOps, Windchill, Manual upload). IDs: STR-42…STR-46, LIM-795…LIM-797.
 - **Save the connection presets from the app**: Admin → Streams → Connection presets → **Save connections as presets…** writes the Stream mapping's connections to `connection-presets.json` in Git storage, without any PAT. IDs: CON-162.
 - **A copy of Digital Platform has its own Epics** (STR-25): its QMS-0025 match searches the Epics set in its **Edit**, and **Admin → Streams → Bulk creation** has a row for its own bulk creation Epic. It also has its own bulk creation dates and milestone Sprints (Off until turned on, STR-28).
 - **Streams load from Git by themselves** (GIT-60…GIT-62): the Stream mapping, the Windchill exports and added streams load at start, every 5 minutes and when you open a stream page — no pop-up unless the load fails. After a new release the app shows **Loading the new version…** and loads it (UPD-10).
@@ -54,10 +58,10 @@ Implemented in the MVP UI:
 - **Tool Validations**: the built-in source is shown as "Tool List [TFS]". IDs: TVL-57.
 - **Tool Validations**: each other source has its own tab. IDs: TVL-58.
 - **Tool Validations**: on a source's tab a switch **Table · Source** chooses the view (Table first); each tab keeps its own choice. IDs: TVL-76.
-- **Tool Validations**: on each other Tool List source the switch reads **Preview before merge · Source** — the rows as mapped, Merged / Not merged yet and **Merge into master list…** — and a manual list's table page is its own tab **Working Page** right after the source ("Working Page · {source}" with more than one). IDs: TVL-87, TVL-88.
+- **Tool Validations**: each other Tool List source is one tab with the views **Preview before merge · Source Mapping** — the rows as mapped with **Merge into master list…**, and the mapping. A manual list has its table page there too, as the first view **Working Page**. IDs: TVL-87, TVL-88.
 - **Every Release page looks the same**: the source bar, up to three count tiles, then the tabs Releases and Source data. IDs: QV-70, QV-72, QV-73, QV-74, QV-84, TVL-23, UI-33.
 - **Interoperability** is counted by its document titles, whatever its query returns. IDs: LIM-711, QV-36, QV-90…QV-103, QV-104.
-- **Formula columns**: add a column that is worked out from other columns to the Source data and Releases tables. IDs: LIM-587, LIM-588, OND-145…OND-152, QFC-01…QFC-18.
+- **Formula columns**: add a column that is worked out from other columns to the Source data and Releases tables and to On-Demand pages, also with a value looked up in an On-Demand page (XLOOKUP, VLOOKUP). IDs: LIM-587, LIM-588, LIM-807, OND-145…OND-152, OND-201, QFC-01…QFC-19.
 - **Tool Validations master list**: the tools, their validations and when each expires, with an Expiry list, the master list, sources and setup. IDs: GIT-17, LIM-583, LIM-660, TVL-01…TVL-18, TVL-24…TVL-30, TVL-32, TVL-34…TVL-54, TVL-57…TVL-64.
 - **Tool Validations from two queries**: the stream can read the Tool List query and the Validation Documents query together. IDs: TVL-19…TVL-22, TVL-31, TVL-33.
 - **Stream mapping** shows every connection. A renamed connection can no longer empty the master list. IDs: CON-153…CON-155, KB-339, KB-340, LIM-659, TVL-55, TVL-56.
@@ -85,7 +89,7 @@ Implemented in the MVP UI:
 - **Business time is UTC**: the app decides which month a date falls in by UTC. IDs: NAV-51.
 - **Between Sprints**: when no Sprint holds today, the app uses the Sprint that ended last. IDs: NAV-59, PIR-25.
 - TFS/Windchill/manual release staging model
-- LTE/PI Review snapshots plus CSV/JSON export
+- JSON backup and restore of the browser data (Admin → Data & history)
 - Owner, Admin, Process Owner, Contributor and Viewer role model
 - Resource list read from Azure (Assigned To), with region, role and reporting line kept in the shared app data; admin-controlled master data
 
@@ -97,6 +101,7 @@ The same documents are in the app under **Data & governance → Documentation**.
 
 - [User guide](docs/USER-GUIDE.md): for end users — how to set up the app and do each task. IDs: DOC-12…DOC-14.
 - [Validation package](docs/VALIDATION-PACKAGE.md): the index of the validation documents, with the V-model map and the approval table.
+- [Data flow](docs/DATA-FLOW.md): a chart of where the data comes from, where it is kept and where it goes. IDs: DOC-29.
 - [Requirements specification](docs/REQUIREMENTS-SPECIFICATION.md): user requirements (UR), system requirements (SR) and detailed "shall" requirements with rationale, verification method, priority and use-case trace.
 - [Traceability matrix](docs/TRACEABILITY-MATRIX.md): generated by `pnpm trace`; the chain from use case to test case and software component, with the gap list.
 - [Known issues](docs/KNOWN-ISSUES.md): known bugs, open issues needing a decision, accepted residual risks and limitations.
@@ -208,11 +213,15 @@ The capacity view on **Pulse Check → Last month** and the Dashboard use the sa
 
 **My Tasks [Board].** The page lists the New and Active items assigned to you, with a count in the sidebar. Change their state, Sprint and effort from the board. IDs: ATM-31, ATM-32, ATM-34.
 
-**Fetch at start.** Each start fetches the Time Writing connection and the read-only connections that have a PAT in this browser. IDs: GIT-47.
+**Fetch at start.** Each start fetches the Time Writing connection and the read-only connections that have a PAT in this browser. The on-premises streams follow, also in the web app; without VPN the data saved to Git stays. IDs: GIT-47, FET-29.
+
+**Edit a server.** **Edit…** in My settings → Connections changes a server's address once for all its connections. IDs: CON-257, CON-261.
 
 **My dashboard and team insights.** The app opens on **My dashboard**. It shows your hours against your capacity, your open work and your streams. IDs: MYD-37…MYD-40, MYD-41…MYD-44. The Azure DevOps work source offers Description as a text field (MYD-16).
 
-**PI Review** (Data Insights). Choose a **PI** and see its Features, their reviews and who still has to review. IDs: LIM-574, PIR-01…PIR-18, PIR-49, PIR-205, PIR-253, PIR-254.
+**People** (Data Insights). The people of the team as a page of its own: the list and editor of Admin → People & access → People. IDs: CAP-120.
+
+**PI Review** (Data Insights). Its last tab, **Setup**, holds the setup of the reviews and the meeting (SET-80). Choose a **PI** and see its Features, their reviews and who still has to review. IDs: LIM-574, PIR-01…PIR-18, PIR-49, PIR-205, PIR-253, PIR-254.
 
 **Writing the PI review.** **Review…** opens a form with Learnings, Struggles, Move to next PI and the other fields. The app posts the review as a comment on the Feature. IDs: CON-113, PIR-13, PIR-14, PIR-17, PIR-18, PIR-24, PIR-25, PIR-26, PIR-27, PIR-28, PIR-32, PIR-48, PIR-49, PIR-131, PIR-194.
 
@@ -224,7 +233,7 @@ The capacity view on **Pulse Check → Last month** and the Dashboard use the sa
 
 **PI review reminder.** Before a PI closes (by default 10 days before its end), the app reminds everyone who still has Features to review. IDs: PIR-214…PIR-217.
 
-**PI Review meeting date.** The Scrum Master and the Tool Owner set each PI's meeting date in Admin → PI Review setup → Dates and reminders. IDs: PIR-218…PIR-222.
+**PI Review meeting date.** The Scrum Master and the Tool Owner set each PI's meeting date in PI Review → Setup → Dates and reminders. IDs: PIR-218…PIR-222.
 
 **Summary of review completion.** PI Review has the tabs **Features** and **Summary**. The Summary shows tiles and a table of review completion per person. IDs: PIR-223…PIR-226, PIR-249, PIR-250.
 
@@ -243,7 +252,7 @@ The capacity view on **Pulse Check → Last month** and the Dashboard use the sa
 
 **Reviews written in the old format** do not count. The app offers to rewrite them with the new heading. IDs: PIR-75…PIR-78, PIR-81.
 
-**Who changes a page — set on the page** (PGR-01…PGR-05). The person who adds an On-Demand page is its owner. The owners choose **who contributes**: everyone, the people named, or only the owners. A contributor changes only the rows they added. Change it in ⋯ → **Page rights…**.
+**Who changes a page — set on the page** (PGR-01…PGR-05). The person who adds an On-Demand page is its Owner (or picks someone else; PGR-10), with the Co-owners they name. The owners choose **who contributes**: everyone, the people named, or only the owners. A contributor changes only the rows they added. Change it in ⋯ → **Page rights…**.
 
 **Tabs on Team Capacity** (PGB-41…PGB-43): the Tool Owner and the co-owners of Team Capacity add their own tabs with **⋯ → ＋ Add tab…**. **Tabs…** renames, orders and removes them. Everyone else sees them read only.
 
@@ -275,7 +284,7 @@ The capacity view on **Pulse Check → Last month** and the Dashboard use the sa
 
 **Feature ID and Epic ID in PI Review.** The Features table shows both IDs. IDs: PIR-296.
 
-**Teams in the PI Review Meeting.** Name the teams that present, and the Epics of each team, in Admin → PI Review setup. IDs: PIR-86…PIR-90, PIR-96…PIR-99, PIR-166, PIR-270…PIR-274, PIR-275…PIR-278, PIR-279, PIR-292, SET-39.
+**Teams in the PI Review Meeting.** Name the teams that present, and the Epics of each team, in PI Review → Setup. IDs: PIR-86…PIR-90, PIR-96…PIR-99, PIR-166, PIR-270…PIR-274, PIR-275…PIR-278, PIR-279, PIR-292, SET-39.
 
 **Check the Agenda and the teams before the meeting is built.** The app shows what is missing before it builds the whole meeting. IDs: PIR-234…PIR-238, PIR-280.
 
@@ -317,7 +326,7 @@ The capacity view on **Pulse Check → Last month** and the Dashboard use the sa
 
 **Order, columns and Insights on the records pages.** Each records page has the tabs **Data** and **Insights**. IDs: LIM-493, REC-10…REC-17, UI-40.
 
-**Co-owners and History on the records pages.** The Tool Owner names the co-owners of Risks, Improvements or AI Initiatives (⋯ → Co-owners…); they manage everyone's entries there. A row opens the entry in a drawer with its History: who changed what, and when. IDs: LIM-791, LIM-792, REC-29…REC-35.
+**Co-owners and History on the records pages.** The Tool Owner names the co-owners of Risks, Improvements or AI Initiatives (⋯ → Page rights…, the same pop-up as an added page's); they manage everyone's entries there and may name more co-owners. A row opens the entry in a drawer with its History: who changed what, and when. IDs: LIM-791, LIM-792, REC-29…REC-35.
 
 **Who adds Insights on the records pages.** Each page has its own right to add and change Insights. IDs: LIM-713, RIN-01…RIN-03.
 
@@ -331,7 +340,7 @@ The capacity view on **Pulse Check → Last month** and the Dashboard use the sa
 
 **What the Review meeting advice shows.** The values of the advice field are set in **Edit form…**. IDs: PIR-194, PIR-195.
 
-**The PI Review form setup.** The Scrum Master and the Tool Owner change the review form in **Admin → PI Review setup → Review form**. IDs: CON-114, PIR-19…PIR-22, PIR-29…PIR-31.
+**The PI Review form setup.** The Scrum Master and the Tool Owner change the review form in **PI Review → Setup → Review form**. IDs: CON-114, PIR-19…PIR-22, PIR-29…PIR-31.
 
 **Your own My dashboard.** Add, move and remove blocks on My dashboard: KPI tiles, charts and tables. IDs: MYD-14…MYD-25, QV-97.
 
@@ -357,8 +366,6 @@ The capacity view on **Pulse Check → Last month** and the Dashboard use the sa
 
 **Two people saving the same shared file both keep their change.** The app merges the saves.
 
-**KPI tracker** (hidden from the menu): shows the team's KPI tracker workbook from SharePoint, read only.
-
 **Regions, roles and regional holidays.** Give each person a region and a role; the region decides the public holidays.
 
 **Holidays and common activities.** Map an Epic or a Feature as Holidays (absence) or as a Common activity (reserved time).
@@ -373,9 +380,9 @@ Each Azure DevOps connection has a **role**: *Time tracking (Read & Write)* or *
 
 **Guided tour.** The first time the app opens, a short guided tour of fifteen steps starts by itself. IDs: DOC-16, TOUR-01…TOUR-10.
 
-**Work email.** Set your work email under **My settings → Your work email**. The app uses it to find your items.
+**Work email.** The app reads your work email from your Azure DevOps token as you save it; it is shown under **My settings → Your work email**. IDs: CON-259.
 
-**Look & feel** (profile menu): page layout, theme, menu and clock settings, one tab each. Until you change the page layout, the team default of Admin → Design defaults applies. IDs: NAV-50, SET-18, UI-58.
+**Look & feel** (profile menu): page layout, theme, menu, and whether the app remembers your tabs and filters, one tab each. Until you change the page layout, the team default of Admin → Design defaults applies. IDs: NAV-50, SET-18, UI-58, UI-87.
 
 **Pop-ups.** In Settings, adding or editing opens a pop-up over the page. IDs: UI-48.
 
@@ -427,9 +434,9 @@ Each Azure DevOps connection has a **role**: *Time tracking (Read & Write)* or *
 
 **Resources: remove a person, see who counts.** Capacity & time → Capacity shows who counts in the month and how many hours they have.
 
-**Get started: your email from your token, short steps and token links.** Each step is one line with its status.
+**Connections in one table.** **My settings → Connections** is the one place for the Git storage, every Azure DevOps server and your tokens. The Tool Owner sets names, order, instructions, address, Mandatory or Optional, and whether Get started opens by itself. IDs: CON-258, CON-260, CON-261, NAV-102. Get started takes the Azure DevOps token also before the Git storage is connected (NAV-103).
 
-**Get started: enter it right there.** Type the values a step needs directly in Get started.
+**Get started: enter it right there.** Paste the token of each connection directly in Get started.
 
 **One Time Writing Task rule.** Every month Task is "<Month> | <Feature>" under "<Feature> - Time Writing", assigned to you. IDs: BKL-60.
 
@@ -512,7 +519,9 @@ Every section shows a **scope chip** that says whom a change affects.
 
 **My page usage** (My settings, off by default): counts how often you open each page. The counts stay in this browser.
 
-**My views** (My settings): your own read-only views. They appear under **Other views**.
+**My Playground** (menu): pages of your own that only you see — not the Tool Owner, not someone viewing the app as you. Everyone has it: choose **＋ Add page** in the group and pick a Table or Table + Insights, of your own rows or of an Azure DevOps query. They are saved to your own file in Git (`my-playground/<your work email>.json`), so they follow you to every computer; you need Git storage that can be written and your work email. The Tool Owner can move and rename the group in Admin → Pages & reports → Menu groups & pages but not remove it. IDs: PGB-90…PGB-97, LIM-800…LIM-802.
+
+**My views moved to My Playground**: on your first start of this version, each of your own views (My settings → My views) becomes a Table (Query) page in My Playground with the same name and query, and the My views section is gone. Views that cannot move yet (no Git storage, no work email) wait in My settings → My views, which says why; nothing is lost. IDs: PGB-94, PGB-95.
 
 **Delete a view of your own from its page**: **⋯** → **Delete this view…**. IDs: SET-19.
 
@@ -576,19 +585,22 @@ Choose **Admin settings** in Ask the app to open permitted sections and editors.
 
 Choose a page-specific question or search by task, feature name or requirement ID. Spelling suggestions and checks for missing data or disabled saves run locally (HLP-11…13).
 
-**Concept answers** (HLP-17): ask "concept of Time Writing", "what is Pulse Check", "how does Tool Validations work" or "explain streams" and Ask the app shows that area's concept from the User guide's **Concepts** chapter — a heading, one sentence, short bullets with a bold term each and why it works that way — with links to the pages it names and **Open in the User guide →**. The concepts are written texts of the build: nothing is generated, sent or stored (LIM-782).
+**Concept answers** (HLP-17): ask "concept of Time Writing", "what is Pulse Check", "how does Tool Validations work" or "explain streams" and Ask the app shows that area's concept from the User guide's **Concepts** chapter — a heading, one sentence, short bullets with a bold term each and why it works that way — with links to the pages it names and **Open in the User guide →**. Every page of the menu and every core term has one. The concepts are written texts of the build: nothing is generated, sent or stored (LIM-782).
+**Other words, comparisons and related concepts** (HLP-18…HLP-20): abbreviations, synonyms and misspelled words find the same answers ("Read as: …" says how a question was read), "X vs Y" shows both sides, and **Related concepts** under an answer are asked with one click. Retired requirements are never an answer (HLP-21).
+
 **Ask the app** (HLP-01…HLP-10): a button in the top bar opens a panel that answers "how do I…", "where do I find…" and "what can the app do?" from the app's own documents. It searches in your browser; nothing leaves the computer (LIM-717).
 
 ### Sharing through Git
 
-Shared data lives in a **separate private GitHub repository**. Set it in **My settings → Servers and PATs (Git storage)**. IDs: GIT-24.
+Shared data lives in a **separate private GitHub repository**. Set it in **My settings → Connections (Git storage)**. IDs: GIT-24.
 
 The files in the data repository, what each holds, and who writes and reads it, are listed in TECHNICAL-DESIGN.md (Git storage). IDs: GIT-41, LIM-380.
 
 - **Load everything from Git** (Admin → Data & history) loads all shared data at once and lists what was loaded.
 - **Default connection setup.** At start, the app adds the shared connections you do not have yet. IDs: CON-141, CON-142.
-- **Load everything from Git** is also in **My settings → Servers and PATs (Git storage)**.
+- **Load everything from Git** is also in **My settings → Connections (Git storage)**.
 - **Default connection setup**: connections you did not change follow Git; connections you changed stay as they are.
+- **Git history** (Admin → Data & history) lists every save to Git storage with its details, owner and email, your own changes first. IDs: GIT-67, GIT-68.
 - **A repository the token cannot read is not empty.** The app says when the token cannot see the repository. IDs: GIT-25.
 - **After changing the repository**, the first sync only adds connections. It removes or replaces none. IDs: GIT-26.
 - **Removed in Git, removed here.** A shared connection removed in Git is removed at the next start for everyone who did not change it.
@@ -786,7 +798,7 @@ The **report pages** can also be published as an offline HTML file: Team Capacit
 
 **Release counts.** The Completed and Supported releases of CP, DP and IOCC for the month.
 
-**IOCC bulk Features and bulk creation Epics.** Create IOCC Features by the DP rules.
+**IOCC bulk Features and bulk creation Epics** (Admin → Streams → Bulk creation, shared and your own in one table)**.** Create IOCC Features by the DP rules.
 
 **Bulk creation Epics are mapped, none built in.** Each stream creates its Features under the Epic mapped for it. IDs: CNB-01, DPF-04, QV-59.
 
@@ -844,12 +856,6 @@ Feature closure counts need a finished state (Closed, Resolved, Completed or Don
 
 Refresh Azure once after an update to fill the new fields. `pnpm test:azure` runs the Azure mapping tests.
 
-### Snapshots in Git
-
-LTE and PI Review snapshots are JSON files in the private Git data repository, in the folder `lte-snapshots/`. IDs: SNP-04…08.
-
-Each snapshot freezes all the app data present at that moment (SNP-05).
-
 ### Backlogs, columns, refresh and current iterations
 
 The Azure fetch reads only the selected team's Epic backlog.
@@ -876,7 +882,7 @@ App data is kept in **IndexedDB**. PATs, connection settings and column choices 
 
 The app saves automatically. When a save fails, it keeps the last good data, shows a warning and offers a JSON backup.
 
-If an old version shows a storage-full warning, first export a JSON backup from **Snapshots → Portable data**, then restore it in the new version.
+If an old version shows a storage-full warning, first export a JSON backup with the button of the warning, then restore it in the new version (Admin → Data & history → Backup and restore). IDs: STO-10.
 
 `pnpm test:azure` runs the Azure and storage tests, including a 14,000-item backlog.
 
@@ -902,5 +908,3 @@ Shared data is kept in the private Git data repository. Each save is a commit. A
 ## Maintenance-risk controls
 
 The solution is documented, typed, version-controlled and built on adapters, to reduce the single-maintainer risk. Before production, name a second maintainer and use pull-request review.
-
-In Get started, an Azure DevOps PAT entered before Git is kept for the organization in the project URL. The matching connection can then detect the work email.

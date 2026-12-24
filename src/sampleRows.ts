@@ -118,5 +118,3 @@ export function samplePage(page: OnDemandPage, now: Date = new Date()): OnDemand
   return out
 }
 export const isSamplePage = (page: Pick<OnDemandPage, 'sample'> | null | undefined) => Boolean(page?.sample)
-// OND-67: an export of sample rows — the file name starts with "Sample-" and the first line says "Sample data".
-export const sampleFileName = (name: string, sample: boolean) => sample ? `Sample-${name}` : name

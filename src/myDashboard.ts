@@ -1,6 +1,6 @@
 import { clampSize, type GridSize } from './chartSize.ts'
 import { blankBlock, parseDashboard, type BlockType, type DashboardBlock, type Dataset } from './dashboardPages.ts'
-import { capacitySource, completedSource, countedSource, historySource, kpiSource, mySourcePattern, personFieldOf, releasesSource, type SourceEntry } from './dashboardSources.ts'
+import { capacitySource, completedSource, countedSource, historySource, mySourcePattern, personFieldOf, releasesSource, type SourceEntry } from './dashboardSources.ts'
 import type { Me } from './myWork.ts'
 import { maxPageTabs, movePageTab, parsePageTabs, removePageTab, renamePageTab, tabNameProblem, type PageTab } from './pageTabs.ts'
 import { arrangeSections, type SectionLayout } from './personalViews.ts'
@@ -84,7 +84,6 @@ export function myBlankBlock(dataset: Dataset, id: string, type: BlockType = 'kp
   // QV-77: by Month (the month a row was counted in) — an entered row and some Windchill rows carry no Date.
   if (dataset.key === countedSource) return { ...block, period: period('cc-month') }
   if (dataset.key === historySource) return { ...block, measure: 'sum', value: 'hs-actual', period: period('hs-month') }
-  if (dataset.key === kpiSource) return { ...block, measure: 'sum', value: 'kp-value', period: '' }
   if (dataset.key === 'azure:work') return { ...block, period: '', ...(type !== 'kpi' && type !== 'line' && dataset.page.columns.some((column) => column.id === 'aw-state') ? { category: 'aw-state' } : {}) }
   return block
 }
@@ -113,7 +112,7 @@ export function isMeValue(value: string, me: Me, names: readonly string[], same?
   const key = same(value)
   return Boolean(key) && [...wanted].some((name) => same(name) === key)
 }
-export const unknownMe = 'Who you are is not known, so your own rows cannot be picked: set your work email in Admin → Streams → Your work email, or choose your name on My Tasks [Board].'
+export const unknownMe = 'Who you are is not known, so your own rows cannot be picked: read your work email from your token (My settings), or choose your name on My Tasks [Board].'
 // The one place the rule is applied (MYD-39): every source of My dashboard's blocks — so the blocks, the block editor's
 // preview, Rows behind, exports and the KPI tiles — keeps only the rows whose person field names the viewer; a source
 // without such a field (MYD-38) keeps all its rows and says so (scope 'team'). A source with a problem is left as it is.

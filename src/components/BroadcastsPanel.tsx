@@ -39,7 +39,7 @@ export function BroadcastsPanel({ draft, clearDraft, viewingAs, git, by, people,
   const [adding, setAdding] = useState(false)
   const [asking, setAsking] = useState<{ row: Row; kind: 'end' | 'remove' } | null>(null)
   const { noteFor } = useWriteBlock()
-  const blocked = viewingAs ? 'View as is read-only. Exit View as to save.' : git.isSample ? 'Synthetic sample data is loaded: broadcasts are not saved to Git.' : !git.connected ? 'Connect Git storage (My settings → Servers and PATs) to add broadcasts.' : git.readOnly ? 'Your Git storage token can only read: ask for one that can write to add broadcasts.' : noteFor('in Git', 'broadcast.manage')
+  const blocked = viewingAs ? 'View as is read-only. Exit View as to save.' : git.isSample ? 'Synthetic sample data is loaded: broadcasts are not saved to Git.' : !git.connected ? 'Connect Git storage (My settings → Connections) to add broadcasts.' : git.readOnly ? 'Your Git storage token can only read: ask for one that can write to add broadcasts.' : noteFor('in Git', 'broadcast.manage')
   // A capability opens the draft. Storage availability only affects submission.
   const [loaded, setLoaded] = useState(false)
   useEffect(() => {

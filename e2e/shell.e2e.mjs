@@ -1,6 +1,6 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { actionRow, cachedRoles, closeColumnOptions, infoText, loadSample, sampleOnGitState, navigate, openColumnOptions, openGitStorage, openPage, openPerson, openSampleOnGit, openSection, peopleSource, profileItem, rolesFile, startApp, text, toggleFilter } from './helpers.mjs'
+import { actionRow, cachedRoles, closeColumnOptions, infoText, loadSample, sampleOnGitState, navigate, openColumnOptions, openGitStorage, openPage, openPerson, openSampleOnGit, openSection, peopleSource, profileItem, rolesFile, startApp, text, toggleFilter, openPiSetup, chooseEpic } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultGitRepository } from '../src/gitStorage.ts'
 // UI-84: the app's own confirmation pop-up (not the browser's box): wait for it by its question, click its action.
@@ -37,7 +37,7 @@ test('TC-NAV-48: the profile at the top right holds My settings, the view switch
   // NAV-48: the profile menu.
   await page.locator('header.topbar').getByRole('button', { name: /^Profile/ }).click()
   const menu = page.getByRole('menu', { name: 'Profile' })
-  assert.deepEqual((await menu.getByRole('menuitem').allInnerTexts()).map((entry) => entry.replace(/^\S+\s*/, '').trim()), ['My settings', 'Look & feel', 'Classic view', 'Search settings', 'Customize menu', 'Take the tour', 'User guide'])
+  assert.deepEqual((await menu.getByRole('menuitem').allInnerTexts()).map((entry) => entry.replace(/^\S+\s*/, '').trim()), ['My settings', 'Look & feel', 'Classic view', 'Search pages and settings', 'Customize menu', 'Take the tour', 'User guide'])
   await page.keyboard.press('Escape')
   assert.equal(await menu.count(), 0, 'Escape closes it')
   // NAV-49: the footer — version and build — at the end of the page; the page content ends where the footer starts.
@@ -52,7 +52,7 @@ test('TC-NAV-48: the profile at the top right holds My settings, the view switch
   await profileItem(page, 'My settings')
   await page.locator('.settings-sections').waitFor()
   const widths = []
-  for (const name of ['Your work email', 'Servers and PATs', 'Connection speed', 'My views', 'My bulk creation Epics', 'My naming patterns', 'My page usage']) {
+  for (const name of ['Your work email', 'Connections', 'Connection speed', 'My naming patterns', 'My page usage']) {
     await page.getByRole('tab', { name }).click()
     widths.push(await page.evaluate(() => { const tabs = document.querySelector('.settings-sections').getBoundingClientRect(), block = document.querySelector('.settings-sections').parentElement.lastElementChild.getBoundingClientRect(), content = document.querySelector('main > .content').getBoundingClientRect(); return [Math.round(tabs.width), Math.round(block.width), Math.round(content.top)] }))
   }
@@ -92,7 +92,7 @@ test('TC-NAV-42: Home is the start page — a tile per area with links to its pa
   assert.equal(await text(page.locator('header.topbar h1')), 'Home')
   assert.equal((await page.locator('.sidebar nav .nav-items button').first().innerText()).replace(/\s+/g, ' ').trim().replace(/^\S+\s/, ''), 'Home', 'Home is first in the menu')
   const tiles = page.getByRole('listitem')
-  assert.deepEqual((await tiles.locator('.home-tile-title').allInnerTexts()).map((entry) => entry.trim()), ['My Work', 'QMS-0025', 'Team Insights', 'Release Details', 'On-Demand', 'Snapshots & Documents', 'Admin', 'My settings'], 'NAV-58: My dashboard is in the My Work tile; QMS-0025 has a tile of its own')
+  assert.deepEqual((await tiles.locator('.home-tile-title').allInnerTexts()).map((entry) => entry.trim()), ['My Work', 'QMS-0025', 'Team Insights', 'Release Details', 'On-Demand', 'Data & Documents', 'Admin', 'My settings'], 'NAV-58: My dashboard is in the My Work tile; QMS-0025 has a tile of its own')
   const release = page.locator('article[aria-label="Release Details"]')
   assert.equal(await release.locator('.home-link').count(), 7, 'six links and “+n more”')
   await release.getByRole('button', { name: /^Show \d+ more Release Details pages$/ }).click()
@@ -102,8 +102,8 @@ test('TC-NAV-42: Home is the start page — a tile per area with links to its pa
   assert.deepEqual((await tiles.locator('.home-tile-title').allInnerTexts()).map((entry) => entry.trim()), ['Admin'])
   assert.deepEqual((await page.locator('article[aria-label="Admin"]').locator('.home-link-label').allInnerTexts()), ['People & access'], 'only the matching link')
   await page.getByLabel('Search pages').fill('backlog health')
-  assert.deepEqual((await tiles.locator('.home-tile-title').allInnerTexts()).map((entry) => entry.trim()), ['Snapshots & Documents'], 'a tile whose description matches keeps all its links')
-  assert.deepEqual(await page.locator('article[aria-label="Snapshots & Documents"]').locator('.home-link-label').allInnerTexts(), ['Snapshots', 'Backlog Health', 'Documentation'], 'NAV-53: Backlog Health before Documentation')
+  assert.deepEqual((await tiles.locator('.home-tile-title').allInnerTexts()).map((entry) => entry.trim()), ['Data & Documents'], 'a tile whose description matches keeps all its links')
+  assert.deepEqual(await page.locator('article[aria-label="Data & Documents"]').locator('.home-link-label').allInnerTexts(), ['Backlog Health', 'Documentation'], 'NAV-53: Backlog Health before Documentation')
   await page.getByLabel('Search pages').fill('nothing like this')
   assert.match(await text(page.locator('.home')), /Nothing matches “nothing like this”/)
   await page.getByLabel('Search pages').fill('')
@@ -127,7 +127,7 @@ test('TC-NAV-53, TC-NAV-58: QMS-0025 right under Home in no group, My dashboard 
   assert.deepEqual((await home.locator('button').allInnerTexts()).map((entry) => entry.replace(/^\s*\S+\s*/u, '').trim()), ['Home', 'QMS-0025'], 'NAV-58: QMS-0025 right under Home')
   assert.deepEqual(await labels('My work'), ['My dashboard', 'Time Writing', 'My Tasks [Board]', 'Sprint check', 'My PI Review'], 'NAV-58: My dashboard leads My Work')
   assert.deepEqual(await page.locator('.sidebar nav button.nav-group').evaluateAll((buttons) => buttons.map((button) => button.textContent.replace(/[▾▸]/g, '').trim()).slice(0, 2)), ['Data insights', 'My work'], 'NAV-58: the headings in sentence case')
-  assert.deepEqual(await labels('DATA & GOVERNANCE'), ['Snapshots', 'Backlog Health', 'Documentation'], 'Backlog Health right before Documentation')
+  assert.deepEqual(await labels('DATA & GOVERNANCE'), ['Backlog Health', 'Documentation'], 'Backlog Health right before Documentation')
   assert.equal(await page.locator('.sidebar nav button.nav-group', { hasText: 'I&D BOARD' }).count(), 0, 'no I&D Board heading')
   assert.ok(await page.getByRole('button', { name: 'Expand all', exact: true }).isDisabled(), 'the old I&D Board key does not count')
   // The open page's heading: QMS-0025 is in My Work, Backlog Health in Data & governance (a collapsed heading is highlighted).
@@ -137,18 +137,18 @@ test('TC-NAV-53, TC-NAV-58: QMS-0025 right under Home in no group, My dashboard 
   await navigate(page, 'Backlog Health')
   await section('DATA & GOVERNANCE').locator('button.nav-group').click()
   assert.match(await section('DATA & GOVERNANCE').locator('button.nav-group').getAttribute('class'), /nav-group-active/, 'collapsed Data & governance holds Backlog Health')
-  // Home: My Work starts with My dashboard (QMS-0025 has a tile of its own); Snapshots & Documents has Backlog Health before Documentation; no I&D Board tile.
+  // Home: My Work starts with My dashboard (QMS-0025 has a tile of its own); Data & Documents has Backlog Health before Documentation; no I&D Board tile.
   await page.locator('.sidebar nav button', { hasText: 'Home' }).first().click()
   assert.deepEqual(await page.locator('article[aria-label="My Work"]').locator('.home-link-label').allInnerTexts(), ['My dashboard', 'Time Writing', 'My Tasks [Board]', 'Sprint check', 'My PI Review'])
   assert.equal(await page.locator('article[aria-label="QMS-0025"]').count(), 1)
-  assert.deepEqual(await page.locator('article[aria-label="Snapshots & Documents"]').locator('.home-link-label').allInnerTexts(), ['Snapshots', 'Backlog Health', 'Documentation'])
+  assert.deepEqual(await page.locator('article[aria-label="Data & Documents"]').locator('.home-link-label').allInnerTexts(), ['Backlog Health', 'Documentation'])
   assert.equal(await page.locator('article[aria-label="I&D Board"]').count(), 0)
   await context.close()
   // Rights follow the page, not the group: a Team Member sees QMS-0025 in My Work but still no Backlog Health.
   const member = await openPage(app, { roles: 'Team Member' })
   await member.page.locator('.sidebar nav .nav-items button', { hasText: 'QMS-0025' }).waitFor()
   assert.equal(await member.page.locator('.sidebar nav button', { hasText: 'Backlog Health' }).count(), 0, 'Backlog Health stays closed to a Team Member')
-  assert.equal(await member.page.locator('article[aria-label="Snapshots & Documents"]').locator('.home-link-label', { hasText: 'Backlog Health' }).count(), 0)
+  assert.equal(await member.page.locator('article[aria-label="Data & Documents"]').locator('.home-link-label', { hasText: 'Backlog Health' }).count(), 0)
   await member.context.close()
   // A Product Owner (no Time Writing, My Tasks or Sprint check) sees QMS-0025 under Home, never in My Work, and Backlog Health.
   const owner = await openPage(app, { roles: 'Product Owner' })
@@ -211,87 +211,62 @@ test('TC-NAV-03: the header shows the page title with its description, and the m
   await context.close()
 })
 
+// A Time Writing connection without a token, as the shared setup brings it.
+const timeWritingOnly = () => { if (!localStorage.getItem('demand-planning-azure-connection-profiles-v1')) localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify([{ id: 'tw', url: 'https://dev.azure.com/example-org/Example/_backlogs/backlog/Example%20Team/Epics', reason: 'Time Writing', role: 'time-tracking', token: '' }])) }
 test('TC-NAV-33: a new browser gets the Get started pop-up; dismissing it keeps it closed after a reload', async () => {
-  const { page, context, errors } = await openPage(app, { guide: true })
+  const { page, context, errors } = await openPage(app, { guide: true, init: timeWritingOnly })
   const dialog = page.getByRole('dialog').filter({ hasText: 'Get started' })
   await dialog.waitFor()
   assert.match(await text(dialog), /REQUIRED STEPS DONE/)
   // NAV-38: the values are entered in the pop-up itself.
   assert.equal(await dialog.getByLabel('GitHub token').count(), 1, 'the Git token can be entered here')
-  assert.equal(await dialog.getByLabel('Azure DevOps PAT').getAttribute('type'), 'password', 'the PAT can be entered here, hidden')
-  // NAV-39: Git, then the connection and token, then the email (with Detect from my token), then Fetch.
-  assert.match(await text(dialog), /Connect Git storage.*Azure DevOps token \(PAT\) \[QMS-0025\].*Your work email.*Fetch data.*Region and role.*TFS APAC settings \[Digital Platform \/ Clinical Platform \/ Interoperability \/ Content \/ Model Releases\]/)
+  assert.equal(await dialog.getByLabel('PAT for Azure DevOps · Time Writing').getAttribute('type'), 'password', 'the PAT can be entered here, hidden')
+  // CON-258: one step per connection, then Fetch and the region; CON-259: no field for the email.
+  assert.match(await text(dialog), /Git storage.*Azure DevOps · Time Writing.*Fetch data.*Region and role/)
+  assert.equal(await dialog.getByLabel(/email/i).count(), 0, 'the email cannot be typed')
   // NAV-40: short steps; why and how are in each step's Info; each token step links to where the token is created.
   assert.doesNotMatch(await text(dialog), /Personal access tokens → New token/, 'the how-to is behind Info, not on the page')
-  assert.equal(await dialog.getByRole('link', { name: /Create a GitHub token/ }).getAttribute('href'), 'https://github.com/settings/personal-access-tokens/new')
-  assert.match(await dialog.getByRole('link', { name: /Create an Azure DevOps PAT/ }).getAttribute('href') ?? '', /^https:\/\/dev\.azure\.com\/.+\/_usersSettings\/tokens$/)
-  assert.ok(await dialog.getByLabel('Your work email').isDisabled(), 'the email waits for the token')
-  if (await dialog.getByLabel('Azure DevOps project URL').count()) await dialog.getByLabel('Azure DevOps project URL').fill('https://dev.azure.com/example-org/Example')
-  await dialog.getByLabel('Azure DevOps PAT').fill('synthetic-token-for-the-test')
-  await dialog.getByRole('button', { name: 'Save PAT' }).click()
-  await dialog.getByRole('button', { name: 'Detect from my token' }).waitFor()
-  assert.equal(await dialog.getByLabel('Your work email').getAttribute('autocomplete'), 'email', 'the browser may suggest the saved email')
-  await dialog.getByLabel('Your work email').fill('ana.costa@example.com')
-  await dialog.getByRole('button', { name: 'Save email' }).click()
-  await dialog.getByLabel('Your work email').waitFor({ state: 'detached' })
+  assert.equal(await dialog.getByRole('link', { name: 'Create a token for Git storage' }).getAttribute('href'), 'https://github.com/settings/personal-access-tokens/new')
+  assert.match(await dialog.getByRole('link', { name: 'Create a token for Azure DevOps · Time Writing' }).getAttribute('href') ?? '', /^https:\/\/dev\.azure\.com\/.+\/_usersSettings\/tokens$/)
+  // CON-259: a refused token is not saved; an owner without a work item is asked to try again; then the email is saved.
+  let owner = 'refused'
+  await context.route(/dev\.azure\.com/, (route) => {
+    if (owner === 'refused') return route.fulfill({ status: 401, contentType: 'application/json', body: '{"message":"Unauthorized"}' })
+    if (/wiql/i.test(route.request().url())) return route.fulfill({ json: { workItems: owner === 'none' ? [] : [{ id: 7 }] } })
+    return route.fulfill({ json: { count: 1, value: [{ id: 7, fields: { 'System.AssignedTo': { displayName: 'Ana Costa', uniqueName: 'ana.costa@example.com' } } }] } })
+  })
+  const pat = dialog.getByLabel('PAT for Azure DevOps · Time Writing'), savePat = dialog.getByRole('button', { name: 'Save PAT' })
+  await pat.fill('synthetic-token-for-the-test'); await savePat.click()
+  await dialog.getByText(/Not saved\. Azure DevOps refused this token/).waitFor()
+  assert.equal(await page.evaluate(() => Object.values(localStorage).some((value) => value.includes('synthetic-token-for-the-test'))), false, 'a refused token is not saved')
+  owner = 'none'
+  await savePat.click()
+  await dialog.getByText(/Token saved\. No work item is assigned to/).waitFor()
+  owner = 'ana'
+  await dialog.getByRole('button', { name: 'Try again' }).click()
+  await dialog.getByText('You are ana.costa@example.com.').waitFor()
   assert.equal(await page.evaluate(() => Object.values(localStorage).some((value) => value.includes('ana.costa@example.com'))), true, 'saved in this browser')
   await dialog.getByRole('button', { name: /Don.t show again automatically/ }).click()
+  // Without the connection nothing is fetched at start, so no failed fetch opens the pop-up again (NAV-41).
+  await page.evaluate(() => { localStorage.setItem('demand-planning-azure-connection-profiles-v1', '[]'); localStorage.removeItem('demand-planning-server-pats-v1') })
   await page.reload()
   await page.locator('.sidebar nav').waitFor()
   assert.equal(await page.getByRole('dialog').filter({ hasText: 'Get started' }).count(), 0)
   await page.getByRole('button', { name: /^Setup ·/ }).click()
   await page.getByRole('dialog').filter({ hasText: 'Get started' }).waitFor()
-  assert.deepEqual(errors, [])
-  await context.close()
-})
-
-test('TC-NAV-39: a sample-project PAT from an older setup does not stand in for the real connection', async () => {
-  const { page, context, errors } = await openPage(app, { guide: true, init: () => {
-    localStorage.setItem('demand-planning-azure-pat:example-org:example', 'old-sample-token')
-  } })
-  const dialog = page.getByRole('dialog').filter({ hasText: 'Get started' })
-  await dialog.getByLabel('Azure DevOps project URL').waitFor()
-  assert.equal(await dialog.getByLabel('Azure DevOps PAT').inputValue(), '')
-  assert.ok(await dialog.getByRole('button', { name: 'Detect from my token' }).isDisabled())
-  assert.deepEqual(errors, [])
-  await context.close()
-})
-
-test('TC-NAV-39: Azure PAT before Git detects the email after the shared connection loads', async () => {
-  const project = 'https://dev.azure.com/early-org/Quality'
-  const view = { id: 'qms-early', url: `${project}/_backlogs/backlog/Team/Epics`, reason: 'QMS-0025', role: 'time-tracking' }
-  const repo = fakeGitHub({ owner: teamOrg, repo: teamRepo, files: { 'azure-views.json': JSON.stringify({ schema: 1, kind: 'azure-devops-views', views: [view] }) } })
-  let ownerQueries = 0
-  const { page, context, errors } = await openPage(app, { guide: true, routes: async (ctx) => {
-    await ctx.route('https://api.github.com/**', repo.route)
-    await ctx.route('https://dev.azure.com/**', async (route) => {
-      const request = route.request(), url = request.url(), body = request.postDataJSON() ?? {}
-      if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, GET, OPTIONS', 'access-control-allow-headers': '*' } })
-      if (url.includes('/_apis/wit/wiql') && /@Me/.test(body.query ?? '')) {
-        assert.equal(request.headers().authorization, `Basic ${Buffer.from(':early-test-token').toString('base64')}`)
-        ownerQueries += 1
-        return route.fulfill({ json: { workItems: [{ id: 123 }] }, headers: { 'access-control-allow-origin': '*' } })
-      }
-      if (url.includes('/_apis/wit/workitemsbatch')) return route.fulfill({ json: { value: [{ id: 123, fields: { 'System.AssignedTo': { displayName: 'Sample Person', mailAddress: 'sample@example.com' } } }] }, headers: { 'access-control-allow-origin': '*' } })
-      return route.fulfill({ json: { value: [], workItems: [] }, headers: { 'access-control-allow-origin': '*' } })
-    })
-  } })
-  const dialog = page.getByRole('dialog').filter({ hasText: 'Get started' })
-  await dialog.getByLabel('Azure DevOps project URL').fill(project)
-  await dialog.getByLabel('Azure DevOps PAT').fill('early-test-token')
-  await dialog.getByRole('button', { name: 'Save PAT' }).click()
-  await dialog.getByLabel('GitHub token').fill('git-test-token')
-  await dialog.getByRole('button', { name: 'Connect', exact: true }).click()
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem('demand-planning-azure-connection-profiles-v1') ?? '[]').some((profile) => profile.id === 'qms-early'))
-  await dialog.getByRole('button', { name: 'Detect from my token' }).click()
-  await dialog.getByLabel('Your work email').waitFor()
-  await dialog.getByText(/Found Sample Person, sample@example.com/).waitFor()
-  assert.equal(await dialog.getByLabel('Your work email').inputValue(), 'sample@example.com')
-  assert.ok(ownerQueries > 0)
-  await page.reload()
-  await dialog.getByRole('button', { name: 'Detect from my token' }).click()
-  await dialog.getByText(/Found Sample Person, sample@example.com/).waitFor()
-  assert.equal(await dialog.getByLabel('Your work email').inputValue(), 'sample@example.com', 'the Git connection uses the saved PAT after reload')
+  // NAV-103 (TC-NAV-69): no connection known yet — the token can still be saved and replaced, with its organization.
+  const early = dialog.getByLabel('PAT for Azure DevOps · Time Writing'), organization = dialog.getByLabel('Organization')
+  await early.fill('synthetic-early-token'); assert.equal(await savePat.isDisabled(), true, 'the organization is needed')
+  await organization.fill('not / a name'); await savePat.click()
+  await dialog.getByText(/Enter the organization/).waitFor()
+  await organization.fill('https://dev.azure.com/example-org/'); await savePat.click()
+  await dialog.getByText('Token saved for example-org. Connect Git storage to finish this step.').waitFor()
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT })
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('demand-planning-server-pats-v1') ?? '{}'))
+  assert.deepEqual(await saved(), { 'https://dev.azure.com/example-org': 'synthetic-early-token' })
+  await early.fill('synthetic-new-token'); await savePat.click()
+  await page.waitForFunction(() => localStorage.getItem('demand-planning-server-pats-v1')?.includes('synthetic-new-token'))
+  assert.deepEqual(await saved(), { 'https://dev.azure.com/example-org': 'synthetic-new-token' }, 'replaced, one per server')
   assert.deepEqual(errors, [])
   await context.close()
 })
@@ -355,20 +330,20 @@ test('TC-UPD-02: Force Update shows the running version, build number and build 
 })
 
 test('TC-NAV-41: a fetch that fails shows the reason in Get started and opens the token step again', async () => {
-  const { page, context, errors } = await openPage(app, { guide: true, init: () => localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify([{ id: 'qms', url: 'https://dev.azure.com/example-org/Example/_backlogs/backlog/Example%20Team/Epics', reason: 'QMS', role: 'time-tracking', token: '' }])) })
-  // Every Azure DevOps request fails as an expired token would.
-  await context.route(/dev\.azure\.com/, (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"message":"Unauthorized"}' }))
+  const { page, context, errors } = await openPage(app, { guide: true, init: timeWritingOnly })
+  // The token is accepted when it is saved and has expired at the fetch.
+  let expired = false
+  await context.route(/dev\.azure\.com/, (route) => expired ? route.fulfill({ status: 401, contentType: 'application/json', body: '{"message":"Unauthorized"}' }) : route.fulfill({ json: { workItems: [] } }))
   const dialog = page.getByRole('dialog').filter({ hasText: 'Get started' })
   await dialog.waitFor()
-  if (await dialog.getByLabel('Azure DevOps project URL').count()) await dialog.getByLabel('Azure DevOps project URL').fill('https://dev.azure.com/example-org/Example')
-  await dialog.getByLabel('Azure DevOps PAT').fill('synthetic-expired-token')
+  await dialog.getByLabel('PAT for Azure DevOps · Time Writing').fill('synthetic-expired-token')
   await dialog.getByRole('button', { name: 'Save PAT' }).click()
-  await dialog.getByLabel('Your work email').fill('ana.costa@example.com')
-  await dialog.getByRole('button', { name: 'Save email' }).click()
+  await dialog.getByText(/Token saved/).waitFor()
+  expired = true
   await dialog.getByRole('button', { name: 'Fetch now' }).click()
   await dialog.getByText('Could not fetch from Azure DevOps.').waitFor()
   assert.match(await text(dialog), /token is missing, wrong or expired/)
-  assert.equal(await dialog.getByLabel('Azure DevOps PAT').count(), 1, 'the token step is open again to replace it')
+  assert.equal(await dialog.getByLabel('PAT for Azure DevOps · Time Writing').count(), 1, 'the token step is open again to replace it')
   assert.deepEqual(errors.filter((error) => !/401|Unauthorized/.test(error)), [])
   await context.close()
 })
@@ -537,7 +512,7 @@ test('TC-CAP-09: Capacity & time shows who counts in the month\'s capacity; Not 
   await capacityPage()
   const before = await count()
   assert.ok(before > 0, 'the month counts people')
-  assert.match(await text(summary), /h available = .*h contractual − .*h absence/, 'CAP-38: only absence comes off the contractual hours')
+  assert.match(await text(summary), /h available = .*h Funded Hours − .*h absence/, 'CAP-38: only absence comes off the contractual hours')
   // CAP-59: Not part of the team, from the person's drawer, after a pop-up naming what changes.
   await navigate(page, 'People & access')
   const drawer = await openPerson(page, 'Chen Wei')
@@ -922,7 +897,7 @@ test('TC-SET-06: Admin lists the shared setup pages, My settings opens from your
   const { page, context, errors } = await openPage(app, { roles: true })
   await navigate(page, /Streams$/)
   assert.equal(await text(page.locator('header.topbar h1')), 'Streams', 'the header names the Admin page')
-  assert.deepEqual((await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab').allInnerTexts()).map((label) => label.trim()), ['Stream mapping', 'Release counts', 'Bulk creation'], 'SET-26: Stream options merged into Streams')
+  assert.deepEqual((await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab').allInnerTexts()).map((label) => label.trim()), ['Stream mapping', 'Bulk creation'], 'SET-26: Stream options merged into Streams')
   await page.getByRole('tab', { name: 'Stream mapping' }).click()
   assert.match(await text(page.locator('.scope-line')), /Everyone · Tool Owner only/)
   // KB-24: the connection editor opens from the Stream mapping section itself.
@@ -936,7 +911,7 @@ test('TC-SET-06: Admin lists the shared setup pages, My settings opens from your
   await navigate(page, 'Data & history')
   assert.equal(await text(page.locator('header.topbar h1')), 'Data & history')
   const sections = page.getByRole('tablist', { name: 'Sections' })
-  assert.deepEqual((await sections.getByRole('tab').allInnerTexts()).map((label) => label.trim()), ['Other views', 'Connections in Git', 'Historical hours', 'Changes', 'Demo data'])
+  assert.deepEqual((await sections.getByRole('tab').allInnerTexts()).map((label) => label.trim()), ['Other views', 'Connections in Git', 'Historical hours', 'Git history', 'Backup and restore', 'Demo data'])
   await sections.getByRole('tab', { name: 'Other views' }).click()
   assert.match(await text(page.locator('.scope-line')), /Yours or everyone’s/)
   // Another page and back: the section shown last is remembered.
@@ -946,15 +921,14 @@ test('TC-SET-06: Admin lists the shared setup pages, My settings opens from your
   // My settings: from the profile at the top right (NAV-48), everything that is only yours.
   await profileItem(page, 'My settings')
   assert.equal(await text(page.locator('header.topbar h1')), 'My settings')
-  assert.deepEqual((await sections.getByRole('tab').allInnerTexts()).map((label) => label.trim()), ['Your work email', 'Servers and PATs', 'Connection speed', 'My views', 'My bulk creation Epics', 'My naming patterns', 'My page usage'])
+  assert.deepEqual((await sections.getByRole('tab').allInnerTexts()).map((label) => label.trim()), ['Your work email', 'Connections', 'Connection speed', 'My naming patterns', 'My page usage'])
   assert.match(await text(page.locator('.scope-line')), /Only you · This computer/)
   // EPS-08: Epic setup and Feature setup are one page, starting from the list of all Epic setups; SET-26: with the Lists;
   // SET-42: the PI Review form is a tab of PI Review setup.
   await navigate(page, 'Feature setup')
   assert.deepEqual((await sections.getByRole('tab').allInnerTexts()).map((label) => label.trim()), ['Setup per Epic', 'Lists', 'User Story templates', 'Hours per User Story'])
-  await navigate(page, 'PI Review setup')
-  assert.equal(await text(page.locator('header.topbar h1')), 'PI Review setup')
-  assert.deepEqual((await sections.getByRole('tab').allInnerTexts()).map((label) => label.trim()), ['Dates and reminders', 'Review form', 'Meeting presentation', 'Teams', 'PowerPoint template'])
+  await openPiSetup(page)
+  assert.deepEqual((await page.getByRole('navigation', { name: 'Setup sections' }).getByRole('link').allInnerTexts()).map((label) => label.trim()), ['Dates and reminders', 'Review form', 'Meeting presentation', 'Teams', 'PowerPoint template'])
   assert.deepEqual(errors, [])
   await context.close()
 })
@@ -1574,7 +1548,7 @@ test('TC-GIT-08: while the app is open, newer planning data in Git loads by itse
   await context.close()
 })
 
-test('TC-KPT-01: the KPI tracker page is hidden from the menu (kept in the build)', async () => {
+test('TC-NAV-67: the KPI tracker page is gone; the menu and Customize menu do not name it', async () => {
   const { page, context, errors } = await openPage(app)
   await page.locator('.sidebar nav').waitFor()
   assert.equal(await page.locator('.sidebar nav button', { hasText: 'KPI tracker' }).count(), 0, 'not in the menu')
@@ -1727,51 +1701,27 @@ test('TC-QV-38: Stream mapping → Epics to match Features in — per stream, ch
   const panel = dialog.locator('.feature-epics')
   await panel.waitFor()
   assert.match(await text(panel), /Whole board \(no Epic chosen\)/)
-  await panel.locator('.feature-epics-list input[type=checkbox]').first().check()
+  await panel.getByRole('button', { name: /^Epics to match Features in:/ }).click()
+  await panel.locator('.multi-option input').first().check()
+  await panel.getByRole('button', { name: /^Epics to match Features in:/ }).click()
   assert.match(await text(panel), /1 Epic chosen/)
   await dialog.getByRole('button', { name: 'Done' }).click()
   await dialog.waitFor({ state: 'detached' })
   assert.match(await text(dpRow), /1 Epic\b/, 'the row shows the Epics chosen')
   await dpRow.getByRole('button', { name: 'Epics to match Digital Platform Features in' }).click()
-  await panel.getByRole('button', { name: 'Clear: whole board' }).click()
+  await panel.getByRole('button', { name: /^Epics to match Features in:/ }).click()
+  await panel.getByRole('button', { name: 'Whole board', exact: true }).click()
   assert.match(await text(panel), /Whole board \(no Epic chosen\)/)
   assert.deepEqual(errors, [])
   await context.close()
 })
 
-test('TC-QV-39: an Admin enters CP release counts for a month without data; Pulse Check shows them as entered, the others as placeholders', async () => {
-  const { page, context, errors } = await openPage(app, { roles: 'Admin', init: () => { localStorage.setItem('demand-planning-my-name-v1', 'Ana Costa') } })
-  await loadSample(page)
-  await navigate(page, /Streams$/)
-  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Release counts' }).click()
-  const admin = page.locator('.release-counts-admin')
-  await admin.waitFor()
-  const month = await admin.getByLabel('Month for entered counts').inputValue()
-  await admin.getByLabel('Stream for entered counts').selectOption('CP')
-  await admin.getByLabel('Entered Completed releases').fill('3')
-  await admin.getByLabel('Entered Supported releases').fill('5')
-  await admin.getByRole('button', { name: 'Save counts' }).click()
-  assert.match(await text(admin.getByRole('table', { name: 'Entered release counts' })), /Clinical Platform.*3.*5/s)
-  // MYD-31: no longer on My dashboard — Pulse Check's Current month releases (the header month) shows them.
-  await navigate(page, 'Pulse Check')
-  await page.getByRole('tab', { name: /^Current month releases ·/ }).click()
-  const quadrant = (stream) => page.locator('.release-quadrant').filter({ has: page.locator('h2', { hasText: new RegExp(`^${stream}$`) }) })
-  await quadrant('Digital Platform').waitFor()
-  if (month === new Date().toISOString().slice(0, 7)) {
-    assert.match(await text(quadrant('Clinical Platform').locator('.quadrant-counts')), /^3 completed 5 supported$/)
-    assert.match(await text(quadrant('Clinical Platform')), /Entered by an Admin: no data/)
-  }
-  assert.match(await text(quadrant('Digital Platform')), /No data \(.*\): an Admin can enter the counts/)
-  assert.deepEqual(errors, [])
-  await context.close()
-})
-
-test('TC-QV-40: Streams → Bulk creation and My settings → My bulk creation Epics — shared and my own Epic per stream, mine used', async () => {
+test('TC-QV-40: Streams → Bulk creation — shared and my own Epic per stream in one table, mine used', async () => {
   const { page, context, errors } = await openPage(app, { roles: true })
   await loadSample(page)
   await navigate(page, /Streams$/)
   await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Bulk creation' }).click()
-  let panel = page.locator('.bulk-epics')
+  const panel = page.locator('.bulk-epics')
   await panel.waitFor()
   const row = (stream) => panel.getByRole('row', { name: new RegExp(`^${stream}`) })
   // No Epic is built in: every stream is "not set" until it is mapped.
@@ -1780,12 +1730,8 @@ test('TC-QV-40: Streams → Bulk creation and My settings → My bulk creation E
   // The shared Epic is saved straight to Git: without a Git connection it cannot be set, and says why.
   assert.equal(await panel.getByLabel('Interoperability shared bulk Epic').isDisabled(), true, 'shared: disabled without a writable Git')
   assert.equal(await text(panel.getByRole('note')), 'Connect Git storage first: the shared Epic is saved straight to Git.')
-  // SET-29: my own Epic is in My settings → My bulk creation Epics.
-  await profileItem(page, 'My settings')
-  await page.getByRole('tab', { name: 'My bulk creation Epics' }).click()
-  panel = page.locator('.bulk-epics')
-  await panel.getByRole('table', { name: 'My bulk creation Epics' }).waitFor()
-  await panel.getByLabel('Interoperability my bulk Epic').fill('21001')
+  // SET-71: my own Epic is a column of the same table.
+  await chooseEpic(panel, 'Interoperability my bulk Epic', '21001')
   await row('Interoperability').getByRole('button', { name: 'Save' }).click()
   await row('Interoperability').filter({ hasText: /#21001.*mine/ }).waitFor()
   assert.equal(await page.evaluate(() => localStorage.getItem('demand-planning-bulk-epics-v1')), '{"IOCC":21001}', 'mine stays in this browser')
@@ -1816,7 +1762,7 @@ test('TC-QV-40: Admin → Overview flags a stream without a bulk creation Epic f
   const panel = page.locator('.bulk-epics')
   await panel.waitFor()
   const row = (stream) => panel.getByRole('row', { name: new RegExp(`^${stream}`) })
-  await panel.getByLabel('Digital Platform shared bulk Epic').fill('21000')
+  await chooseEpic(panel, 'Digital Platform shared bulk Epic', '21000')
   await row('Digital Platform').getByRole('button', { name: 'Save to Git' }).click()
   // GIT-43: the first save of the planning data writes its part files (setup/) in one commit.
   await panel.locator('.notice', { hasText: 'Saved to example/storage · 7 files in setup/' }).waitFor()
@@ -1872,37 +1818,6 @@ test('TC-CON-58: Role rights is a matrix of Allow, Deny and Not set per permissi
   if (process.env.CON_SHOTS) await page.locator('.access-check').screenshot({ path: `${process.env.CON_SHOTS}/check-access.png` })
   await page.getByLabel('Check permission').selectOption('work.hours')
   assert.match(await text(page.locator('.access-answer')), /Allowed\s*Allowed by Team Member/)
-  assert.deepEqual(errors, [])
-  await context.close()
-})
-
-test('TC-SET-07: My views — a view of your own on a server you have a PAT for, under Other views in the menu, never a stream and never in the shared setup', async () => {
-  const profile = { id: 'tw-mine', url: 'https://dev.azure.com/example/Project/_backlogs/backlog/Team%20A/Features', reason: 'Time Writing', token: 'x'.repeat(52), role: 'time-tracking', creatorEmail: 'person@example.com' }
-  const { page, context, errors } = await openPage(app, { init: (connection) => { localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify([connection])) }, initArg: profile })
-  // Nothing is read from Azure DevOps in the test.
-  await context.route('https://dev.azure.com/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }))
-  const guide = page.getByRole('dialog').filter({ hasText: 'Could not fetch from Azure DevOps' })
-  await guide.waitFor({ timeout: 3000 }).then(() => guide.getByRole('button', { name: 'Close', exact: true }).last().click()).catch(() => undefined)
-  await profileItem(page, 'My settings')
-  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'My views' }).click()
-  const form = page.getByRole('form', { name: 'Add my view' })
-  await form.getByLabel('Name').fill('DP')
-  await form.getByLabel('Server (with your PAT)').selectOption({ index: 1 })
-  await form.getByLabel('Project').fill('Project')
-  await form.getByLabel('Query (WIQL)').fill('SELECT [System.Id] FROM WorkItems WHERE [System.State] = \'Active\'')
-  await form.getByRole('button', { name: 'Add my view' }).click()
-  assert.match(await text(page.locator('.my-views')), /names the stream Digital Platform: My views never replace a stream/)
-  await form.getByLabel('Name').fill('My active items')
-  await form.getByRole('button', { name: 'Add my view' }).click()
-  await page.locator('.my-views table', { hasText: 'My active items' }).waitFor()
-  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('demand-planning-azure-connection-profiles-v1')).find((entry) => entry.reason === 'My active items'))
-  assert.equal(stored.mine, true)
-  assert.equal(stored.showInMenu, true)
-  await page.locator('.sidebar nav button', { hasText: 'My active items' }).first().waitFor()
-  // Not in the shared Other views list (Data & history), so it is never part of the setup saved to Git.
-  await navigate(page, 'Data & history')
-  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Other views' }).click()
-  assert.ok(!/My active items/.test(await text(page.locator('.content'))))
   assert.deepEqual(errors, [])
   await context.close()
 })
@@ -1983,7 +1898,7 @@ test('TC-CON-63: without a roles file the app is read-only — a notice says why
   await notice.waitFor()
   assert.equal(await text(notice), 'Read-only: the access roles (access.json) are not loaded, so no changes can be made. Connect Git storage →')
   const menu = await text(page.locator('.sidebar nav'))
-  for (const label of ['Team overview', 'Pulse Check', 'Time Writing', 'Sprint check', 'Backlog Health', 'Snapshots', 'Documentation']) assert.ok(menu.includes(label), `every menu area is shown: ${label}`)
+  for (const label of ['Team overview', 'Pulse Check', 'Time Writing', 'Sprint check', 'Backlog Health', 'Documentation']) assert.ok(menu.includes(label), `every menu area is shown: ${label}`)
   for (const label of ['Capacity & time']) assert.equal(await page.locator('.sidebar nav button', { hasText: new RegExp(`^.${label}$`) }).count(), 0, `no Admin page whose sections all need a permission: ${label} (SET-27)`)
   await navigate(page, 'Pulse Check')
   await notice.waitFor()
@@ -2067,7 +1982,7 @@ test('TC-CON-64: before the roles load, the buttons that write to Azure DevOps a
   await allowed.context.close()
 })
 
-test('TC-SMP-02: Reset synthetic MVP data (Data & history → Demo data) asks first and is recorded in History', async () => {
+test('TC-SMP-02: Reset synthetic MVP data (Data & history → Demo data) asks first and is recorded in Latest changes', async () => {
   const { page, context, errors } = await openPage(app, { roles: true })
   await openSection(page, 'Data & history', 'Demo data')
   const reset = page.getByRole('button', { name: 'Reset synthetic MVP data' })
@@ -2075,12 +1990,12 @@ test('TC-SMP-02: Reset synthetic MVP data (Data & history → Demo data) asks fi
   const ask = page.getByRole('dialog', { name: 'Reset to the synthetic MVP data?' })
   await ask.getByRole('button', { name: 'Cancel' }).click()
   await ask.waitFor({ state: 'detached' })
-  assert.equal(await page.locator('.audit-row', { hasText: 'Planning data reset' }).count(), 0, 'Cancel changes nothing')
   await reset.click()
   assert.match(await confirmInApp(page, 'Reset to the synthetic MVP data?', 'Reset synthetic MVP data'), /fetched Azure DevOps data is cleared.*connections and PATs are kept/s)
-  // SET-26: the reset is listed in Data & history → Changes.
-  await page.getByRole('tab', { name: 'Changes', exact: true }).click()
-  await page.locator('.audit-row', { hasText: 'Planning data reset to the synthetic MVP data' }).waitFor()
+  // The reset — once, Cancel recorded nothing — is in Overview → Latest changes on this computer.
+  await navigate(page, /^\W*Overview/)
+  await page.locator('.audit-mini li', { hasText: 'Planning data reset to the synthetic MVP data' }).waitFor()
+  assert.equal(await page.locator('.audit-mini li', { hasText: 'Planning data reset' }).count(), 1)
   assert.deepEqual(errors, [])
   await context.close()
 })
@@ -2105,37 +2020,34 @@ test('TC-QV-41: My settings → My naming patterns — your own patterns for IOC
   await context.close()
 })
 
-test('TC-ADM-02: Admin → Overview lists what to set up with links (and the bulk streams without an Epic, TC-ADM-03); Ctrl K finds a setting and opens it; History filters the changes', async () => {
+test('TC-ADM-02: Admin → Overview lists what to set up with links (and the bulk streams without an Epic, TC-ADM-03); Ctrl K finds a setting and opens it; Latest changes leads to the Git history', async () => {
   const { page, context, errors } = await openPage(app)
   await navigate(page, /Overview$/)
   assert.equal(await text(page.locator('header.topbar h1')), 'Overview')
   const health = page.locator('.admin-overview')
-  assert.match(await text(health), /Connect Git storage/, 'the open Get started steps are listed')
+  assert.match(await text(health), /Git storage/, 'the open Get started steps are listed')
   assert.match(await text(health), /No access roles yet.*read-only/, 'CON-101: without access.json the app is read-only')
   for (const stream of ['Digital Platform', 'Interoperability', 'Content']) assert.match(await text(health), new RegExp(`${stream === 'Content' ? 'Content \\/ Model Releases' : stream} bulk creation Epic is not set`), `ADM-05: no ${stream} bulk creation Epic is built in, so it is listed until mapped`)
   assert.doesNotMatch(await text(health), /#13946/, 'no built-in DP Epic')
   await health.locator('li', { hasText: 'Digital Platform bulk creation Epic is not set' }).getByRole('button').click()
-  // SET-29: without the right for the shared Epics, the fix opens your own (My settings → My bulk creation Epics).
-  assert.equal(await text(page.locator('header.topbar h1')), 'My settings')
-  assert.equal(await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'My bulk creation Epics' }).getAttribute('aria-selected'), 'true', 'the fix opens the section')
+  // SET-29: the fix opens the one table, also without the right for the shared Epics (SET-71).
+  assert.equal(await text(page.locator('header.topbar h1')), 'Streams')
+  assert.equal(await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Bulk creation' }).getAttribute('aria-selected'), 'true', 'the fix opens the section')
   await page.keyboard.press('Control+k')
-  const search = page.getByRole('dialog').filter({ hasText: 'Search settings' })
-  await search.getByLabel('Search settings').fill('pat')
-  assert.match(await text(search.getByRole('listbox')), /^Servers and PATs/)
-  await search.getByLabel('Search settings').press('Enter')
+  const search = page.getByRole('dialog').filter({ hasText: 'Search pages and settings' })
+  await search.getByLabel('Search pages and settings').fill('pat')
+  assert.match(await text(search.getByRole('listbox')), /^Connections/)
+  await search.getByLabel('Search pages and settings').press('Enter')
   assert.equal(await text(page.locator('header.topbar h1')), 'My settings')
-  assert.equal(await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Servers and PATs' }).getAttribute('aria-selected'), 'true')
+  assert.equal(await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Connections' }).getAttribute('aria-selected'), 'true')
   // History needs its permission (CON-101): the roles file read earlier, kept in this browser.
   await page.evaluate((roles) => localStorage.setItem('demand-planning-access-v1', roles), cachedRoles())
   await page.reload()
   await page.locator('.sidebar nav').waitFor()
   await loadSample(page)
-  await openSection(page, 'Data & history', 'Changes')
-  const before = await page.locator('.audit-row').count()
-  await page.getByLabel('Search changes').fill('no such change anywhere')
-  assert.equal(await page.locator('.audit-row').count(), 0)
-  await page.getByLabel('Search changes').fill('')
-  assert.equal(await page.locator('.audit-row').count(), before)
+  await navigate(page, /^\W*Overview/)
+  await page.getByRole('button', { name: 'Git history →' }).click()
+  await page.getByRole('tab', { name: 'Git history', selected: true }).waitFor()
   assert.deepEqual(errors, [])
   await context.close()
 })
@@ -2144,9 +2056,9 @@ test('TC-NAV-45: My page usage is off by default; turned on, it counts the pages
   const { page, context, errors } = await openPage(app)
   const openUsage = async () => {
     await page.keyboard.press('Control+k')
-    const search = page.getByRole('dialog').filter({ hasText: 'Search settings' })
-    await search.getByLabel('Search settings').fill('page usage')
-    await search.getByLabel('Search settings').press('Enter')
+    const search = page.getByRole('dialog').filter({ hasText: 'Search pages and settings' })
+    await search.getByLabel('Search pages and settings').fill('page usage')
+    await search.getByLabel('Search pages and settings').press('Enter')
     return page.locator('.usage-panel')
   }
   let panel = await openUsage()
@@ -2240,7 +2152,7 @@ test('TC-NAV-50: every page fills the width beside the menu inside a border, wit
   await profileItem(page, 'Look & feel')
   await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Page layout' }).waitFor()
   assert.equal(await text(page.locator('header.topbar h1')), 'Look & feel')
-  assert.deepEqual((await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab').allInnerTexts()).map((label) => label.trim()), ['Page layout', 'Theme and zoom', 'Start view and menu'], 'SET-30: one page, a tab each (the team\'s design defaults are the Admin page Design defaults, UI-52)')
+  assert.deepEqual((await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab').allInnerTexts()).map((label) => label.trim()), ['Page layout', 'Theme and zoom', 'Start view and menu', 'Tabs and filters'], 'SET-30: one page, a tab each (the team\'s design defaults are the Admin page Design defaults, UI-52)')
   // UI-58: nothing of their own yet — the team default applies and is named.
   await page.locator('.page-layout-source[data-source="team"]', { hasText: 'Team default' }).waitFor()
   assert.equal(await page.getByRole('button', { name: 'Use the team default' }).isDisabled(), true)
@@ -2277,6 +2189,29 @@ test('TC-SET-08: Look & feel switches the theme with the top-bar button in step,
   assert.equal(await page.getByRole('radio', { name: 'Follow the computer' }).getAttribute('aria-checked'), 'true', 'and the page follows the button')
   await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Start view and menu' }).click()
   assert.equal(await page.getByRole('button', { name: 'Customize menu…' }).count(), 1)
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+test('TC-UI-72: Look & feel → Tabs and filters — on, a page opens on the tab used last; off, a new visit starts on the first tab', async () => {
+  const { page, context, errors } = await openPage(app)
+  const pulseTab = async (name) => { await navigate(page, 'Pulse Check'); await page.getByRole('tab', { name, selected: true }).waitFor() }
+  const newVisit = async () => { await page.evaluate(() => sessionStorage.clear()); await page.reload(); await page.locator('.app-shell > main > .content').waitFor() }
+  await navigate(page, 'Pulse Check')
+  await page.getByRole('tab', { name: /^Last month/ }).click()
+  await newVisit()
+  await pulseTab(/^Last month/)
+  // Off: the tab lasts for the visit, also through a refresh, and is gone at the next one.
+  await profileItem(page, 'Look & feel')
+  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Tabs and filters' }).click()
+  await page.getByRole('checkbox', { name: 'Remember my tabs and filters' }).uncheck()
+  await pulseTab(/^Releases/)
+  await page.getByRole('tab', { name: /^Ongoing activities/ }).click()
+  await page.reload()
+  await page.locator('.app-shell > main > .content').waitFor()
+  await pulseTab(/^Ongoing activities/)
+  await newVisit()
+  await pulseTab(/^Releases/)
   assert.deepEqual(errors, [])
   await context.close()
 })

@@ -121,7 +121,7 @@ test('PUB-11: the published page file is read back strictly and its JSON cannot 
 })
 
 test('PUB-11, OND-73: a report page’s file target id is one the browser’s file picker and the desktop app accept, one per page and stream, never an On-Demand page’s (TC-PUB-07)', () => {
-  const keys = ['teamcapacity', 'overview', 'kpitracker', 'snapshots', 'health', 'brite', 'windchill', 'board:DP', 'board:CP', 'board:S&S IT', 'board:S S IT', 'board:Tool Validations', 'board:A very long custom stream name that goes on', 'board:Ünïcödé stream', 'board:']
+  const keys = ['teamcapacity', 'overview', 'health', 'brite', 'windchill', 'board:DP', 'board:CP', 'board:S&S IT', 'board:S S IT', 'board:Tool Validations', 'board:A very long custom stream name that goes on', 'board:Ünïcödé stream', 'board:']
   const ids = keys.map(reportTargetId)
   for (const [index, id] of ids.entries()) {
     assert.match(id, /^[a-z0-9][a-z0-9-]{0,39}$/, `${keys[index]}: the desktop app's page id`)

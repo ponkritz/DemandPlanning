@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { bulkPlan, dpReleaseType, emailFor, pickQe, possibleQes, qeFor } from '../src/dpBulk.ts'
+import { bulkPlan, dpReleaseType, emailFor, pickQe, possibleQesFor, qeFor } from '../src/dpBulk.ts'
 import { cleanSetup, parseFeatureSetup, serializeFeatureSetup } from '../src/featureSetup.ts'
 import { needsQePage, oldQeColumnsHint, qeColumnChoices, qeSourceOf, resolveQePage } from '../src/qePage.ts'
 
@@ -67,10 +67,19 @@ test('EPS-09: the QE page is stored by id in the Epic setup; the page named Reso
   assert.deepEqual(resolveQePage(undefined, [{ id: 'conq', name: 'CoNQ' }]), { defaulted: false })
 })
 
-test('DPF-03: possible QEs are the people on the earlier releases of the product, newest first, without the QE and the release\'s own assignee', () => {
-  const rows = [row(10, 'Dose Planning', '5.2.0.0', 'Cara Lim <cara@x.com>'), row(11, 'Dose Planning', '5.1.0.0', 'Asha Rao'), row(12, 'Dose Planning', '5.0.0.0', 'Dev Shah'), row(13, 'Dose Planning', '4.9.0.0', 'Cara Lim'), row(14, 'Dose Planning', '6.0.0.0', 'Eve Ng'), row(15, 'Other', '1.0', 'Finn Ola')]
-  assert.deepEqual(possibleQes(rows[0], rows, 'Asha Rao'), ['Dev Shah'], 'later releases, other products, the QE and the own assignee are left out')
-  assert.deepEqual(possibleQes(row(16, 'Dose Planning', '7.0.0.0', 'Zoe'), rows, 'Asha Rao'), ['Eve Ng', 'Cara Lim', 'Dev Shah'])
+test('DPF-03: the Possible QEs come from their column of the QE page, by the same product rule; not chosen or gone — empty; nothing from Azure DevOps (TC-DPF-03)', () => {
+  const page = { ...qePage, columns: [...qePage.columns, { id: 'p', name: 'Possible QE', type: 'multi', options: ['Cara Lim', 'Dev Shah'], required: false }], rows: [
+    { id: '1', cells: { a: 'Dose Planning', b: 'Asha Rao', p: ['Cara Lim', 'Dev Shah'] } }, { id: '2', cells: { a: 'Treatment Planning System', b: '', p: ['Dev Shah'] } }, { id: '3', cells: { a: 'Other', b: 'Ben Ito' } }] }
+  const chosen = { ...setting, possibleColumn: 'p' }, source = qeSourceOf(page, chosen)
+  assert.equal(possibleQesFor(row(1, 'Dose Planning', '5.0.0.0', 'Eve Ng'), source), 'Cara Lim, Dev Shah')
+  assert.equal(possibleQesFor(row(2, 'Planning System', '1.0'), source), 'Dev Shah', 'also for a product without a QE')
+  assert.equal(qeFor(row(2, 'Planning System', '1.0'), source), null)
+  assert.equal(possibleQesFor(row(3, 'Other', '1.0', 'Eve Ng'), source), '', 'an empty cell stays empty')
+  assert.equal(possibleQesFor(row(1, 'Dose Planning', '5.0.0.0'), qeSourceOf(page, setting)), '', 'the column not chosen')
+  assert.equal(possibleQesFor(row(1, 'Dose Planning', '5.0.0.0'), qeSourceOf(page, { ...setting, possibleColumn: 'gone' })), '', 'the column no longer on the page; the QE still works')
+  assert.equal(qeFor(row(1, 'Dose Planning', '5.0.0.0'), qeSourceOf(page, { ...setting, possibleColumn: 'gone' })).qe, 'Asha Rao')
+  const file = parseFeatureSetup(JSON.stringify({ schema: 1, kind: 'feature-setup', epics: [{ epicId: 13946, featureDoD: 'x', qePage: chosen }] }))
+  assert.deepEqual(parseFeatureSetup(serializeFeatureSetup(file)).epics[0].qePage, chosen, 'kept by id in the setup')
 })
 
 test('DPF-04 / BLK-01: the bulk plan — title, type, QE with email, or why a release is skipped; a 100% Feature match is never created', () => {

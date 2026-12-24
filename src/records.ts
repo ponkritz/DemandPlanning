@@ -75,7 +75,6 @@ export interface RecordSuggestion { title: string; count: number }
 export type RecordField = 'description' | 'features' | 'benefit'
 export type FieldMode = 'optional' | 'required' | 'hidden'
 export type RecordFields = Partial<Record<RecordField, FieldMode>>
-export const modeOf = (fields: RecordFields | undefined, field: RecordField): FieldMode => fields?.[field] ?? 'optional'
 // RCF-02: what a caller gives as the fields of a kind — the modes of records-setup.json (schema 1, REC-07) or a whole
 // field setup (RCF-01).
 export type Fields = RecordFields | FieldSetup
@@ -607,17 +606,17 @@ function build<E extends RecordItem, F extends object>(spec: RecordSpec) {
   function blocked(env: RecordEnv): string {
     if (env.viewingAs) return `Viewing as someone else: read only — no ${one} is recorded or changed. Exit View as to record your own.`
     if (env.isSample) return `Synthetic sample data is loaded: ${many} are not saved to Git.`
-    if (!env.connected) return `Connect Git storage (My settings → Servers and PATs) to record ${many}: they are kept in Git storage for everyone.`
+    if (!env.connected) return `Connect Git storage (My settings → Connections) to record ${many}: they are kept in Git storage for everyone.`
     if (env.readOnly) return `View only: your Git token can read but not save, so ${many} cannot be recorded with it.`
     if (env.fileError) return `The ${many} file in Git storage cannot be used (${env.fileError}): nothing is saved over it. Ask a Tool Owner to repair ${spec.file}.`
     if (!env.loaded) return `Reading the ${many} from Git storage…`
-    if (!isRecordName(line(env.name))) return `Your name is not known yet: set your work email (My settings) and fetch the Time Writing data, so the app knows the name Azure DevOps has for you. ${A} is always stored with who recorded it, and an e-mail address is never used in its place.`
+    if (!isRecordName(line(env.name))) return `Your name is not known yet: read your work email from your token (My settings) and fetch the Time Writing data, so the app knows the name Azure DevOps has for you. ${A} is always stored with who recorded it, and an e-mail address is never used in its place.`
     return ''
   }
   // Why the list cannot be shown ('' = it can).
   function listNote(env: Pick<RecordEnv, 'isSample' | 'connected' | 'loaded' | 'fileError'>): string {
     if (env.isSample) return `Synthetic sample data is loaded: the ${many} in Git storage are not read.`
-    if (!env.connected) return `The ${many} are kept in Git storage, which is not connected (My settings → Servers and PATs).`
+    if (!env.connected) return `The ${many} are kept in Git storage, which is not connected (My settings → Connections).`
     if (env.fileError) return `The ${many} file in Git storage cannot be used (${env.fileError}).`
     return env.loaded ? '' : `Reading the ${many} from Git storage…`
   }

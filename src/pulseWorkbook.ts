@@ -57,7 +57,7 @@ const streamsOf = (period: WithWindchill) => periodStreams(period.perMonth, peri
 // The chart colours of the light theme (App.css --viz-series-1, --viz-series-2): this period, the period compared with.
 export const vizSeries1 = '#2a78d6', vizSeries2 = '#eb6834'
 // Month: the latest month the release was counted in (a date, the 1st), which the Summary's per-month table counts by.
-export const releaseDataHeadings = ['Stream', 'Counted as', 'Release', 'Release type', 'Counted on', 'Month', 'Months', 'Source', 'Data from', 'State', 'ID', 'Link', 'Documents', 'Details', 'Counted']
+export const releaseDataHeadings = ['Stream', 'Counted as', 'Release', 'Release type', 'Counted on', 'Month', 'Months', 'Source', 'Source type', 'Data from', 'State', 'ID', 'Link', 'Documents', 'Details', 'Counted']
 export const workDataHeadings = ['Counted as', 'Month', 'ID', 'Title', 'Type', 'State', 'Stream (Epic)', 'Epic ID', 'Assigned to', 'Created', 'Closed Date', 'Closed date from', 'Changed', 'Counted on', 'Link']
 const closedFrom: Record<NonNullable<AzureWorkItem['closedDateFrom']>, string> = { 'state-change': 'State Change Date', resolved: 'Resolved Date', history: 'History' }
 
@@ -209,7 +209,7 @@ export function pulseWorkbookSheets(input: PulseWorkbookInput, data = pulseWorkb
     ],
     from: [12, 1], to: [21, 20],
   }
-  const releaseLine = (row: CountedReleaseRow): XlsxCell[] => [text(streamLabel(row.stream)), text(row.kind), text(row.release), text(row.type), dateCell(row.date), monthCell(monthOf(row)), text(row.months.map(monthName).join(', ')), text(row.source), dateCell(row.fetchedAt), text(row.state), row.id ?? '', text(row.url), row.documents ?? '', text(row.details), text(input.counted(row.stream) ? 'Counted' : 'Not counted')]
+  const releaseLine = (row: CountedReleaseRow): XlsxCell[] => [text(streamLabel(row.stream)), text(row.kind), text(row.release), text(row.type), dateCell(row.date), monthCell(monthOf(row)), text(row.months.map(monthName).join(', ')), text(row.source), text(row.sourceKind), dateCell(row.fetchedAt), text(row.state), row.id ?? '', text(row.url), row.documents ?? '', text(row.details), text(input.counted(row.stream) ? 'Counted' : 'Not counted')]
   const periodSheet = (rows: ReturnType<typeof periodRows>): XlsxCell[][] => [releaseDataHeadings.map(text), ...rows.counted.map(releaseLine), ...(rows.notCounted.length ? [[text(notCountedSection)], ...rows.notCounted.map(releaseLine)] : [])]
   const widths = [24, 12, 32, 16, 18, 12, 22, 22, 18, 12, 10, 30, 11, 40, 12]
   const epicOf = new Map(flow.streams.map((stream) => [stream.key, stream.epic?.id]))

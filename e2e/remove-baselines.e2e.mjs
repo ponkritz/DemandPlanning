@@ -30,8 +30,8 @@ const parts = splitPlanning(planningData({
   resourceProfiles: { 'Ana Costa': { region: 'Netherlands', role: 'Lead' } },
 }))
 const planningFiles = Object.fromEntries(planningParts.map(({ part, file }) => [`setup/${file}`, parts[part]]))
-// My personal views as an earlier version saved them: Baselines pinned beside Snapshots.
-const views = () => JSON.stringify({ schema: 1, kind: 'personal-views', sections: {}, menu: { pinned: ['baselines', 'snapshots'], hidden: [] }, filters: {} })
+// My personal views as an earlier version saved them: Baselines pinned beside Backlog Health.
+const views = () => JSON.stringify({ schema: 1, kind: 'personal-views', sections: {}, menu: { pinned: ['baselines', 'health'], hidden: [] }, filters: {} })
 // A broadcast saved by an earlier version, with a link to Baselines.
 const broadcasts = () => `${JSON.stringify({ schema: 1, kind: 'broadcasts', broadcasts: { 'b-baselines': { message: 'Check the release baselines before PI planning.', severity: 'info', start: new Date().toISOString().slice(0, 10), days: 30, audience: [], by: 'Tina Owner', at: '2026-01-01T08:00:00.000Z', links: [{ label: 'Baselines', page: 'baselines' }] } } }, null, 2)}\n`
 const repository = () => fakeGitHub({ files: { 'access.json': policy(), ...planningFiles, [`personal-views/${lead}.json`]: views(), 'broadcasts.json': broadcasts() } })
@@ -77,10 +77,10 @@ const labels = async (page, heading) => (await page.locator('.sidebar nav .nav-s
 test('TC-NAV-65: no Baselines in the menu, on Home, in the page search or Role rights — an old pin, page count and right of it are left out; the baseline data stays in Git', async () => {
   const gh = repository()
   const { page, context, errors } = await open(gh)
-  // Step 1: the pins come from the personal views in Git: Snapshots shows, the Baselines pin falls away.
-  await page.locator('.sidebar .nav-pinned button', { hasText: 'Snapshots' }).waitFor()
-  assert.deepEqual(await labels(page, 'PINNED'), ['Snapshots'], 'the Baselines pin falls away')
-  assert.deepEqual(await labels(page, 'DATA & GOVERNANCE'), ['Snapshots', 'Backlog Health', 'Documentation'])
+  // Step 1: the pins come from the personal views in Git: Backlog Health shows, the Baselines pin falls away.
+  await page.locator('.sidebar .nav-pinned button', { hasText: 'Backlog Health' }).waitFor()
+  assert.deepEqual(await labels(page, 'PINNED'), ['Backlog Health'], 'the Baselines pin falls away')
+  assert.deepEqual(await labels(page, 'DATA & GOVERNANCE'), ['Backlog Health', 'Documentation'])
   assert.equal(await page.locator('.sidebar nav button', { hasText: 'Baselines' }).count(), 0)
   await shoot(page, 'menu-without-baselines')
   // An old broadcast link to Baselines does not open anything: it says the page is no longer in the app.
@@ -91,7 +91,7 @@ test('TC-NAV-65: no Baselines in the menu, on Home, in the page search or Role r
   await page.locator('.sidebar nav button', { hasText: 'Home' }).first().click()
   await page.locator('.home-tile-title').first().waitFor()
   const titles = (await page.locator('.home-tile-title').allInnerTexts()).map((entry) => entry.trim())
-  assert.ok(titles.includes('Snapshots & Documents') && !titles.some((title) => /baseline/i.test(title)), `no Baselines tile: ${titles.join(', ')}`)
+  assert.ok(titles.includes('Data & Documents') && !titles.some((title) => /baseline/i.test(title)), `no Baselines tile: ${titles.join(', ')}`)
   await page.getByLabel('Search pages').fill('baselines')
   assert.match(await text(page.locator('.home')), /Nothing matches “baselines”/)
   await page.getByLabel('Search pages').fill('')

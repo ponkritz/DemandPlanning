@@ -96,7 +96,7 @@ export function withKindSetup(file: RecordsSetupFile | null, kind: RecordKindKey
   setup[kind] = { on: next.on, fields: Object.fromEntries(kindFields[kind].map((field) => [field, next.fields[field] ?? 'optional'])) as Record<SetupField, SetupMode> }
   return { schema: 1, kind: recordsSetupKind, ...setup, changedAt: at, changedBy: name }
 }
-// The Changes entry (ADM-04) of a save: the kind and its setup in words.
+// The recorded change of a save (Admin → Overview → Latest changes): the kind and its setup in words.
 export function setupChangeText(kind: RecordKindKey, entry: { on: boolean; fields: Record<SetupField, SetupMode> }): string {
   return `${kindSection[kind]}: ${entry.on ? 'On' : 'Off'}; ${kindFields[kind].map((field) => `${fieldLabel[field]} ${modeLabel[entry.fields[field]].toLowerCase()}`).join(', ')}`
 }

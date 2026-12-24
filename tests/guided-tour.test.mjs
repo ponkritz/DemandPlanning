@@ -66,7 +66,7 @@ test('TOUR-08: the flag `demand-planning-tour-v1` is read strictly — only “s
 
 test('TOUR-04, TOUR-10: fifteen steps in the Quick start’s order, each pointing at the exact button or field it names, with a title, a text and an element; only the menu step opens ☰ (TC-TOUR-03, TC-TOUR-06)', () => {
   assert.equal(tourSteps.length, 15)
-  assert.deepEqual(tourSteps.map((step) => step.title), ['Home', 'The menu', '↻ Refresh', 'Setup · n/4', 'Background jobs', 'Your initial: profile and My settings', 'A greyed-out button says why', 'The month', '＋ Add a new activity', 'Planned (h) and Actual (h)', 'Save', 'Filter by type', 'Edit', 'Close <type>', 'My dashboard'])
+  assert.deepEqual(tourSteps.map((step) => step.title), ['Home', 'The menu', '↻ Refresh', 'Setup · n/3', 'Background jobs', 'Your initial: profile and My settings', 'A greyed-out button says why', 'The month', '＋ Add a new activity', 'Planned (h) and Actual (h)', 'Save', 'Filter by type', 'Edit', 'Close <type>', 'My dashboard'])
   const ids = tourSteps.map((step) => step.id)
   assert.equal(new Set(ids).size, ids.length, 'step ids are unique (the pop-up’s title and text ids are built from them)')
   for (const step of tourSteps) {
@@ -88,7 +88,7 @@ test('TOUR-04, TOUR-10: fifteen steps in the Quick start’s order, each pointin
   // The texts name what the person looks for and clicks.
   const text = Object.fromEntries(tourSteps.map((step) => [step.id, step.text]))
   assert.match(text.refresh, /Click ↻ Refresh/)
-  assert.match(text.setup, /Connect Git storage, Save PAT, Your work email, then Fetch now/)
+  assert.match(text.setup, /connect the Git storage, Save PAT, then Fetch now/)
   assert.match(text.jobs, /⟳ n running/)
   assert.match(text.profile, /Take the tour/)
   assert.match(text.month, /month in the top bar/)

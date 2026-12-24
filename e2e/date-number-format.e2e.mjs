@@ -1,6 +1,6 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { openPage, startApp, text } from './helpers.mjs'
+import { openPage, startApp, text, openIndexItem } from './helpers.mjs'
 
 // UI-57, UI-80, UI-81 (TC-UI-64): one on-screen date and number format, chosen by the Tool Owner in Admin → Design
 // defaults → Dates & numbers. The number style 1.234,5 and the dates 18/12/2026 change the preview before Save and the
@@ -17,7 +17,7 @@ test('TC-UI-64: Dates & numbers — the Tool Owner chooses 1.234,5 and 18/12/202
   const { page, context, errors } = await openPage(app, { roles: true, width: 1440, height: 1000 })
   await adminGroup(page).locator('.nav-items button', { hasText: 'Design defaults' }).click()
   await page.locator('header.topbar h1', { hasText: 'Design defaults' }).waitFor()
-  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Dates & numbers', exact: true }).click()
+  await openIndexItem(page, 'Design defaults', 'Dates & numbers')
   await panel(page, 'Dates & numbers').locator('.settings-summary').waitFor()
   assert.equal((await summary(page, 'Dates & numbers'))['Number style'], '1,234.5', 'the built-in style')
   assert.equal(await sample(page, 'count'), '12,345')
@@ -37,7 +37,7 @@ test('TC-UI-64: Dates & numbers — the Tool Owner chooses 1.234,5 and 18/12/202
   assert.equal((await summary(page, 'Dates & numbers'))['Number style'], '1.234,5')
   assert.equal(await sample(page, 'count'), '12.345')
   // The app's tables follow the saved format: the sample table of the Tables tab (a shared DataTable).
-  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Tables', exact: true }).click()
+  await openIndexItem(page, 'Design defaults', 'Tables')
   const row = panel(page, 'How it looks').locator('tr', { hasText: 'Sample release 4.3' })
   await row.waitFor()
   assert.match(await text(row), /12\/02\/2027/, 'the due date in the team\'s date format')

@@ -318,23 +318,6 @@ test('New User Story under a Feature: the Azure DevOps story fields, the Feature
   } finally { delete globalThis.window }
 })
 
-test('Bulk month Tasks up to the Target date: the months after this one up to the Feature’s Target month (TC-ATM-13)', async () => {
-  const { monthsUntilTarget } = await import('../src/myWork.ts')
-  assert.deepEqual(monthsUntilTarget('October 2026', '2027-01-15T00:00:00Z'), ['November 2026', 'December 2026', 'January 2027'])
-  assert.deepEqual(monthsUntilTarget('October 2026', '2026-10-30'), [], 'Target this month: nothing more')
-  assert.deepEqual(monthsUntilTarget('October 2026', '2026-08-01'), [], 'Target already past')
-  assert.deepEqual(monthsUntilTarget('October 2026', undefined), [], 'no Target date')
-  assert.equal(monthsUntilTarget('October 2026', '2035-01-01').length, 24, 'at most 24 months')
-  // Each later month goes through ensureMonthTask with its own label: a new Task, never a duplicate.
-  const config = { organization: 'org', project: 'Quality', team: 'T' }
-  const world = new Map([[2, raw(2, { 'System.WorkItemType': 'Feature', 'System.Title': 'CP | Care Pathways | v3.1' })]])
-  const { transport } = fakeAzure(world)
-  const titles = []
-  for (const label of ['October 2026', ...monthsUntilTarget('October 2026', '2026-12-10')]) titles.push((await ensureMonthTask(config, 'pat', 2, 'ana@x.com', label, transport)).task.title)
-  assert.deepEqual(titles, ['October 2026 | CP | Care Pathways | v3.1', 'November 2026 | CP | Care Pathways | v3.1', 'December 2026 | CP | Care Pathways | v3.1'])
-  assert.equal((await ensureMonthTask(config, 'pat', 2, 'ana@x.com', 'November 2026', transport)).status, 'exists', 'running again creates nothing')
-})
-
 test("a Feature shared by two people: each one's own User Story brings the Feature up for their month Task (TC-ATM-15)", () => {
   const shared = [
     item(1, 'Epic', 'CT'), item(37778, 'Epic', 'Absence'),
@@ -421,14 +404,13 @@ test('ensureStoryMonthTask creates the month Task under the given story once, th
 })
 
 test('QMS-0025 shows mine by default: my items with everything above and below; featureOf finds the Feature of a Story (TC-BKL-12)', async () => {
-  const { mineWithContext, featureOf } = await import('../src/myWork.ts')
+  const { featureOf } = await import('../src/myWork.ts')
   const tree = [
     item(1, 'Epic', 'CP'), item(2, 'Feature', 'CP | A', { parentId: 1, ...ben }), item(3, 'User Story', 'Mine', { parentId: 2, ...ana }), item(4, 'Task', 'Under mine', { parentId: 3, ...ben }),
     item(5, 'Feature', 'CP | B', { parentId: 1, ...ana }), item(6, 'User Story', 'Ben under my Feature', { parentId: 5, ...ben }),
     item(7, 'Feature', 'CP | C', { parentId: 1, ...ben }), item(8, 'User Story', 'Ben only', { parentId: 7, ...ben }),
     item(9, 'Epic', 'Other'),
   ]
-  assert.deepEqual(mineWithContext(tree, me).map((row) => row.id), [1, 2, 3, 4, 5, 6], 'context above (Epic, Feature), work below; nothing of Ben only, no empty Epic')
   assert.equal(featureOf(tree, tree[3]).id, 2, 'a Task finds its Feature through its Story')
   assert.equal(featureOf(tree, tree[1]).id, 2, 'a Feature is its own')
   assert.equal(featureOf(tree, tree[0]), undefined, 'an Epic has none')

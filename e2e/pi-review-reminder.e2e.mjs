@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
-import { navigate, openPage, startApp, text } from './helpers.mjs'
+import { navigate, openPage, startApp, text, openPiFeatures, openPiSetup } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
@@ -110,7 +110,7 @@ test('TC-PIR-296: a person with Features to review, 5 days before the PI ends, g
   // Later: the pop-up closes, the notice stays — also on another page; changing pages does not ask again.
   await dialog.getByRole('button', { name: 'Later' }).click()
   await dialog.waitFor({ state: 'detached' })
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await banner(page).waitFor()
   await page.locator('.pir-table').waitFor()
   assert.equal(await reminderDialog(page).count(), 0)
@@ -168,8 +168,7 @@ test('TC-PIR-297: nobody else is reminded — a person with no Feature to review
 test('TC-PIR-298: the Scrum Master sets the reminder to 20 days in PI Review setup → Dates and reminders; 15 days before the end Rita is reminded', async () => {
   const { page, context, errors, gh, state } = await open({ when: beforeWindow })
   await until(async () => state.iterationReads >= 2, 'the iterations read')
-  await navigate(page, 'PI Review setup')
-  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Dates and reminders' }).click()
+  await openPiSetup(page)
   const panel = page.locator('article.pir-reminder-setup')
   await panel.waitFor()
   await until(async () => /From\s*10 days before the PI ends \(the default\)\s*Until\s*the day before the PI Review meeting/i.test(await text(panel)), 'the default shown')

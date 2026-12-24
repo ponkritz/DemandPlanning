@@ -5,7 +5,7 @@ import type { Merge } from './gitSaveQueue.ts'
 import { cleanElements, type ChartElements } from './chartElements.ts'
 import { pageSourceOut, parsePageSource, type PageSource } from './pageType.ts'
 import { mergePageTabs, pageTabsPart, parsePageTabs, parseTabOf, tabOfPart, type PageTab } from './pageTabs.ts'
-import { compileFormula, formulaCell, formulaContext, formulaCycle, formulaFromStored, formulaResultType, formulaText, formulaToStored, localToday, maxFormulaLength } from './onDemandFormula.ts'
+import { compileFormula, formulaCell, formulaContext, formulaCycle, formulaFromStored, formulaResultType, formulaText, formulaToStored, localToday, maxFormulaLength, type LookupPages } from './onDemandFormula.ts'
 
 // OND-01…OND-10 On-Demand pages: blank tables the team sets up itself — CoNQ (Cost of Non-Quality) first, more pages
 // added, renamed and removed by the roles allowed "Set up On-Demand pages". Each page is one JSON file in the Git data
@@ -73,7 +73,11 @@ export interface OnDemandRow { id: string; key?: string; link?: string; seq?: nu
 // PGB-23, PGB-27: source — where the table's rows come from: absent, the team's own rows (Build your own, every page
 // from before); a saved Azure DevOps query's reference (Table (Query): its rows are read live, never written here);
 // or a source this build cannot use (shown read only with the reason). src/pageType.ts.
-export interface OnDemandPage { schema: 1; kind: 'on-demand-page'; id: string; name: string; description: string; keyPrefix: string; columns: OnDemandColumn[]; rows: OnDemandRow[]; insights: Insight[]; colors?: ColorPins; storage?: 'rows'; lastSeq?: number; insightFilters?: InsightFilterSetup; sample?: true; source?: PageSource; tabs?: PageTab[]; tabOf?: string } // PGB-37: tabs — the page's own tabs; tabOf — the page whose tab this page is
+// OND-201: the pages the page's formulas look in (XLOOKUP, VLOOKUP), given with the page by the app. A symbol: kept when the
+// page is copied, never part of JSON, so it cannot reach Git, a backup or a published file.
+export const pageLookups: unique symbol = Symbol('lookups')
+const lookupsOf = (page: object) => (page as Partial<OnDemandPage>)[pageLookups]
+export interface OnDemandPage { schema: 1; kind: 'on-demand-page'; id: string; name: string; description: string; keyPrefix: string; columns: OnDemandColumn[]; rows: OnDemandRow[]; insights: Insight[]; colors?: ColorPins; storage?: 'rows'; lastSeq?: number; insightFilters?: InsightFilterSetup; sample?: true; source?: PageSource; tabs?: PageTab[]; tabOf?: string; [pageLookups]?: LookupPages } // PGB-37: tabs — the page's own tabs; tabOf — the page whose tab this page is
 
 // OND-11…OND-17 Insights: charts and summary tables built from the page's rows, kept in the same file (an `insights`
 // list, written only when the page has one) so they travel with the page and are merged with it. Columns are referred
@@ -319,8 +323,6 @@ export const maxColumns = 60, maxOptions = 200, maxRows = 5000, maxValue = 2000
 export const maxLongValue = 10_000, maxLog = 100, maxLogText = 500, maxComment = 500, maxDescription = 300
 const idPattern = /^[A-Za-z0-9][\w-]{0,39}$/
 export const pageIdPattern = /^[a-z0-9][a-z0-9-]{0,39}$/
-// Only files named like a page id are pages: nothing outside the folder, no other file in it.
-export const pageIdOfFile = (name: string) => { const match = /^([a-z0-9][a-z0-9-]{0,39})\.json$/.exec(name); return match ? match[1] : null }
 
 // OND-02: CoNQ is there from the start — shown (not yet in Git) while the folder has no page; the first save creates it.
 export const conqId = 'conq'
@@ -573,7 +575,7 @@ export interface ColumnDraft { id: string; name: string; type: OnDemandType; req
 export const columnDrafts = (columns: OnDemandColumn[]): ColumnDraft[] => columns.map((column) => ({ id: column.id, name: column.name, type: column.type, required: column.required, options: column.options.map((label) => ({ label, was: label })), description: column.description ?? '', ...(column.type === 'currency' ? { currency: column.currency ?? defaultCurrency } : {}), ...(column.list != null && hasOptions(column.type) ? { list: column.list } : {}), ...(column.type === 'formula' ? { formula: formulaFromStored(column.formula ?? '', columns) } : {}) }))
 const cleanDescription = (text: string | undefined) => (text ?? '').trim().replace(/\s+/g, ' ').slice(0, maxDescription)
 // PIR-22: noun — "column" (the On-Demand pages) or "field" (the PI Review form setup, which shares this check).
-export function columnsError(drafts: ColumnDraft[], noun: 'column' | 'field' = 'column'): string {
+export function columnsError(drafts: ColumnDraft[], noun: 'column' | 'field' = 'column', lookups?: LookupPages): string {
   if (drafts.length > maxColumns) return `At most ${maxColumns} ${noun}s.`
   const names = drafts.map((draft) => cleanName(draft.name).toLowerCase())
   if (names.some((name) => !name)) return `Every ${noun} needs a name.`
@@ -596,7 +598,7 @@ export function columnsError(drafts: ColumnDraft[], noun: 'column' | 'field' = '
   // OND-148: every formula is checked against the columns as they are being set up — refused with the reason.
   const seen = draftColumns(drafts)
   for (const draft of drafts.filter((entry) => entry.type === 'formula')) {
-    const compiled = compileFormula(draft.formula ?? '', seen, draft.id)
+    const compiled = compileFormula(draft.formula ?? '', seen, draft.id, lookups)
     if (!compiled.ok) return `The formula of “${draft.name.trim()}” is not valid: ${compiled.error}`
   }
   const cycle = formulaCycle(seen)
@@ -675,7 +677,7 @@ const refsPart = (refs: Record<string, string[]>) => Object.keys(refs).length ? 
 // The table as exported (OND-03, OND-19…23): ID, Key, the columns (a Currency as "1,200.00 EUR", a Long text in full),
 // Added by / on and Last updated by / on (UTC). The update log itself is not exported (it is in the page file).
 // OND-150: a Formula column as computed now (today: the viewer's date), '' for a row that gives no value.
-export const tableRows = (page: OnDemandPage, rows = page.rows, today = localToday()) => { const context = formulaContext(page.columns, today); return [['ID', 'Key', ...page.columns.map((column) => column.name), 'Added by', 'Added on', 'Last updated by', 'Last updated on'], ...rows.map((row) => { const last = lastUpdate(row); return [rowId(page, row), row.key ?? '', ...page.columns.map((column) => column.type === 'formula' ? formulaText(formulaCell(column, row, context)) : displayText(column, row.cells[column.id], machineNumbers)), row.addedBy ?? '', row.addedAt ?? '', last?.by ?? '', last?.at ?? ''] })] }
+export const tableRows = (page: OnDemandPage, rows = page.rows, today = localToday()) => { const context = formulaContext(page.columns, today, lookupsOf(page)); return [['ID', 'Key', ...page.columns.map((column) => column.name), 'Added by', 'Added on', 'Last updated by', 'Last updated on'], ...rows.map((row) => { const last = lastUpdate(row); return [rowId(page, row), row.key ?? '', ...page.columns.map((column) => column.type === 'formula' ? formulaText(formulaCell(column, row, context)) : displayText(column, row.cells[column.id], machineNumbers)), row.addedBy ?? '', row.addedAt ?? '', last?.by ?? '', last?.at ?? ''] })] }
 export const tableCsv = (page: OnDemandPage, rows = page.rows, today = localToday()) => tableRows(page, rows, today).map((row) => row.map(csvCell).join(',')).join('\r\n')
 // OND-150: the published interactive HTML page (OND-90) holds the computed values, not the formula: each Formula column
 // as a column of its result type (Number, Date or Text; Text when its formula is not valid) with the value of each row
@@ -683,7 +685,7 @@ export const tableCsv = (page: OnDemandPage, rows = page.rows, today = localToda
 // such a column.
 export function withFormulaValues<P extends Pick<OnDemandPage, 'columns' | 'rows'>>(page: P, today = localToday()): P {
   if (!page.columns.some(isFormula)) return page
-  const context = formulaContext(page.columns, today)
+  const context = formulaContext(page.columns, today, lookupsOf(page))
   const formulas = page.columns.filter(isFormula)
   const columns = page.columns.map((column): OnDemandColumn => column.type !== 'formula' ? column : { id: column.id, name: column.name, type: formulaResultType(column, context) ?? 'text', options: [], required: false, ...(column.description ? { description: column.description } : {}) })
   const rows = page.rows.map((row) => ({ ...row, cells: { ...row.cells, ...Object.fromEntries(formulas.flatMap((column) => { const value = formulaText(formulaCell(column, row, context)); return value ? [[column.id, value]] : [] })) } }))
@@ -777,7 +779,7 @@ const formulaOfFile = (value: unknown) => typeof value === 'string' ? Array.from
 // valid, a column it uses removed, a cycle); '' when it can.
 export function formulaProblem(page: Pick<OnDemandPage, 'columns'>, column: OnDemandColumn): string {
   if (column.type !== 'formula') return ''
-  const compiled = compileFormula(column.formula ?? '', page.columns, column.id)
+  const compiled = compileFormula(column.formula ?? '', page.columns, column.id, lookupsOf(page))
   return compiled.ok ? '' : compiled.error
 }
 // OND-20, OND-21: a time in the file — kept as a UTC ISO time when it is one, else dropped.

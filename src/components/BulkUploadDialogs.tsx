@@ -11,8 +11,8 @@ import { formatInteger as fmt } from '../format'
 // OND-103 Download Excel template… (UI-STANDARDS §4): a small pop-up with the two choices — the template with the rows
 // the table shows now (their Row IDs, to update them) or an empty one (to add rows) — then Cancel and Download template.
 // The rows shown are preselected when there are any (§12: one sensible value), the empty template otherwise.
-export function TemplateDialog({ eyebrow, page, shown, onCancel }: { eyebrow: string; page: OnDemandPage; shown: OnDemandRow[]; onCancel: () => void }) {
-  const [filled, setFilled] = useState(shown.length > 0)
+export function TemplateDialog({ eyebrow, page, shown, mayExport, onCancel }: { eyebrow: string; page: OnDemandPage; shown: OnDemandRow[]; mayExport: boolean; onCancel: () => void }) {
+  const [filled, setFilled] = useState(mayExport && shown.length > 0)
   const download = (event: React.FormEvent) => {
     event.preventDefault()
     downloadXlsx(writeXlsx(templateWorkbook(page, filled ? shown : [])), templateFileName(page))
@@ -21,7 +21,7 @@ export function TemplateDialog({ eyebrow, page, shown, onCancel }: { eyebrow: st
   return <Modal eyebrow={eyebrow} title="Download Excel template" guard={false} onClose={onCancel}>
     <form className="pgb-form bulk-template-form" onSubmit={download} aria-label="Download Excel template">
       <fieldset className="pgb-kinds"><legend>Template</legend>
-        <div className="pgb-kind"><label className="check"><input type="radio" name="bulk-template" disabled={!shown.length} checked={filled} onChange={() => setFilled(true)} aria-describedby="bulk-template-rows" />With the {fmt(shown.length)} row{shown.length === 1 ? '' : 's'} shown</label><small id="bulk-template-rows">{shown.length ? 'The rows the table shows now (its search and Show hidden rows apply), each with its Row ID: change values to update them, add rows below without a Row ID.' : 'The table shows no rows.'}</small></div>
+        <div className="pgb-kind"><label className="check"><input type="radio" name="bulk-template" disabled={!mayExport || !shown.length} checked={filled} onChange={() => setFilled(true)} aria-describedby="bulk-template-rows" />With the {fmt(shown.length)} row{shown.length === 1 ? '' : 's'} shown</label><small id="bulk-template-rows">{!mayExport ? 'Your role cannot export tables: only the empty template is available.' : shown.length ? 'The rows the table shows now (its search and Show hidden rows apply), each with its Row ID: change values to update them, add rows below without a Row ID.' : 'The table shows no rows.'}</small></div>
         <div className="pgb-kind"><label className="check"><input type="radio" name="bulk-template" checked={!filled} onChange={() => setFilled(false)} aria-describedby="bulk-template-empty" />Empty template</label><small id="bulk-template-empty">Only the header row: every row you fill is added as a new row.</small></div>
       </fieldset>
       <p className="muted">One sheet, {page.name}, with the page’s columns in order and drop-down lists, date and number checks from the column types; required columns are highlighted. Keep the first column, <strong>{rowIdHeader}</strong>, as it is: it finds the row to update. In a Multi-select cell separate several values with {multiSeparator}. Upload the filled file with ⋯ → Upload Excel….</p>

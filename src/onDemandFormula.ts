@@ -10,6 +10,8 @@ import { formatInteger } from './format.ts'
 //     IF(condition, then, else), = <> < <= > >=, AND(…), OR(…), NOT(x); text joined with & and "text in quotes".
 //   - Date functions (OND-152): EDATE, EOMONTH, YEAR, MONTH, DAY, DATE, DATEDIF — a fixed list in this parser, whole-month
 //     arithmetic in UTC (the day is kept or cut to the month's last), decimals cut towards zero, as Excel does.
+//   - XLOOKUP / VLOOKUP (QFC-19): a value from an On-Demand page, where the caller gives the pages (LookupPages): On-Demand
+//     tables (OND-201), the Source data and Releases tables; the page and its columns are named as text in quotes.
 //   - Column references: [Column name] while edited (any case), {column id} in the page file, so renaming a column keeps
 //     the formula working (formulaToStored / formulaFromStored).
 //   - Every formula is checked when it is saved (compileFormula: syntax, unknown column, wrong types, a cycle between
@@ -18,6 +20,10 @@ import { formatInteger } from './format.ts'
 export const maxFormulaLength = 500, maxFormulaDepth = 30
 export type FormulaType = 'number' | 'date' | 'text' | 'bool'
 export type ResultType = Exclude<FormulaType, 'bool'>
+// QFC-19: the On-Demand pages a formula can look in (src/formulaLookups.ts). A row gives a column's values as text, one per
+// value of a Multi-select. ready: the pages are read (before that a page not found is said to be not loaded yet).
+export interface LookupPage { name: string; columns: { id: string; name: string; type: OnDemandType }[]; rows: ((columnId: string) => string[])[] }
+export interface LookupPages { ready: boolean; pages: LookupPage[] }
 // The columns a formula sees: their id, name, type, and for a Formula column its formula as stored (ids).
 export interface FormulaColumn { id: string; name: string; type: OnDemandType; formula?: string; currency?: string }
 export interface FormulaRow { cells: Record<string, OnDemandValue | undefined> }
@@ -45,7 +51,16 @@ export type FormulaNode = { at: number; end: number } & (
   | { k: 'if'; c: FormulaNode; t: FormulaNode; e: FormulaNode }
   | { k: 'and' | 'or'; args: FormulaNode[] }
   | { k: 'not'; a: FormulaNode }
-  | { k: 'fn'; name: DateFunction; args: FormulaNode[] })
+  | { k: 'fn'; name: DateFunction; args: FormulaNode[] }
+  | { k: 'flag'; v: boolean }
+  | { k: 'look'; name: LookupFunction; args: FormulaNode[] })
+
+type LookupFunction = 'XLOOKUP' | 'VLOOKUP'
+const lookupSyntax: Record<LookupFunction, string> = {
+  XLOOKUP: 'XLOOKUP(value, "Page", "Column to search", "Column to give", "text when not found") — the last part is optional',
+  VLOOKUP: 'VLOOKUP(value, "Page", "Column to give" or its number, FALSE) — it searches the page’s first column; the last part is optional',
+}
+const isLookupFunction = (name: string): name is LookupFunction => Object.hasOwn(lookupSyntax, name)
 
 type DateFunction = 'EDATE' | 'EOMONTH' | 'YEAR' | 'MONTH' | 'DAY' | 'DATE' | 'DATEDIF'
 // The date functions: the parts each takes (the kinds, in order) and what it gives, for the syntax message.
@@ -61,7 +76,7 @@ const dateFunctions: Record<DateFunction, { parts: FormulaType[]; gives: Formula
 const isDateFunction = (name: string): name is DateFunction => Object.hasOwn(dateFunctions, name)
 export class FormulaError extends Error {}
 const fail = (message: string): never => { throw new FormulaError(message) }
-const functions = ['IF', 'AND', 'OR', 'NOT', 'TODAY', ...Object.keys(dateFunctions)]
+const functions = ['IF', 'AND', 'OR', 'NOT', 'TODAY', ...Object.keys(dateFunctions), ...Object.keys(lookupSyntax)]
 
 // ---- tokenizer ----
 // Positions are of the text as typed (a leading "=" kept), so a part of the formula can be quoted in a message.
@@ -186,6 +201,7 @@ export function parseFormula(text: string): FormulaNode {
       return { ...inner, at: token.at, end: close.end }
     }
     if (token.t === 'word') {
+      if ((token.v === 'TRUE' || token.v === 'FALSE') && peek().t !== '(') return { k: 'flag', v: token.v === 'TRUE', at: token.at, end: token.end }
       if (!functions.includes(token.v)) fail(`${token.v} is not a function a formula knows: use IF, AND, OR, NOT, TODAY, EDATE, EOMONTH, YEAR, MONTH, DAY, DATE or DATEDIF — and a column in [brackets].`)
       const open = next()
       if (open.t !== '(') fail(`${token.v} needs its parts in brackets, e.g. ${token.v === 'TODAY' ? 'TODAY()' : `${token.v}(…)`}.`)
@@ -204,6 +220,11 @@ export function parseFormula(text: string): FormulaNode {
       if (token.v === 'TODAY') { if (args.length) fail('TODAY() takes nothing between its brackets.'); return { k: 'today', at, end } }
       if (token.v === 'IF') { if (args.length !== 3) fail('IF needs 3 parts: IF(condition, value if true, value if false).'); return { k: 'if', c: args[0], t: args[1], e: args[2], at, end } }
       if (token.v === 'NOT') { if (args.length !== 1) fail('NOT needs 1 condition: NOT(condition).'); return { k: 'not', a: args[0], at, end } }
+      if (isLookupFunction(token.v)) {
+        const most = token.v === 'XLOOKUP' ? 5 : 4
+        if (args.length < most - 1 || args.length > most) fail(`${token.v} needs ${most - 1} or ${most} parts: ${lookupSyntax[token.v]}.`)
+        return { k: 'look', name: token.v, args, at, end }
+      }
       if (isDateFunction(token.v)) {
         const info = dateFunctions[token.v]
         if (args.length !== info.parts.length) fail(`${token.v} needs ${info.parts.length} ${info.parts.length === 1 ? 'part' : 'parts'}: ${info.syntax}.`)
@@ -260,22 +281,67 @@ const kindWord: Record<FormulaType, string> = { number: 'a number', date: 'a dat
 export const resultTypeLabel: Record<ResultType, string> = { number: 'Number', date: 'Date', text: 'Text' }
 export type Compiled = { ok: true; ast: FormulaNode; refs: string[]; type: ResultType } | { ok: false; error: string }
 
+// ---- lookups (QFC-19) ----
+// The page and columns a lookup names, found by name (any case and spaces); a name that fits none or two is refused with
+// what there is. A Formula column of the page is not looked up, so no page is computed for another one's table.
+type LookupColumn = LookupPage['columns'][number]
+const quoted = (names: string[]) => names.slice(0, 12).map((name) => `“${name}”`).join(', ') + (names.length > 12 ? ', …' : '')
+function lookupTarget(node: Extract<FormulaNode, { k: 'look' }>, lookups: LookupPages | undefined): { page: LookupPage; search: LookupColumn; give: LookupColumn } {
+  if (!lookups) return fail(`${node.name} cannot look in an On-Demand page here.`)
+  const literal = (arg: FormulaNode, what: string) => arg.k === 'str' && arg.v.trim() ? arg.v : fail(`${what} of ${node.name} is written in double quotes: ${lookupSyntax[node.name]}.`)
+  const pageName = literal(node.args[1], 'The page'), found = lookups.pages.filter((page) => sameName(page.name, pageName))
+  if (!found.length) return fail(lookups.ready ? `“${pageName}” is not an On-Demand page. ${lookups.pages.length ? `The pages are ${quoted(lookups.pages.map((page) => page.name))}.` : 'There is no On-Demand page.'}` : `The On-Demand page “${pageName}” is not loaded yet.`)
+  if (found.length > 1) return fail(`Two On-Demand pages are named “${pageName}”: rename one of them.`)
+  const page = found[0]
+  const checked = (column: LookupColumn | undefined) => !column ? fail(`“${page.name}” has no columns.`) : column.type === 'formula' ? fail(`“${column.name}” of “${page.name}” is a Formula column: a lookup reads typed columns only.`) : column
+  const named = (name: string) => {
+    const hits = page.columns.filter((column) => sameName(column.name, name))
+    if (!hits.length) return fail(`“${name}” is not a column of “${page.name}”. Its columns are ${quoted(page.columns.map((column) => column.name))}.`)
+    return hits.length > 1 ? fail(`“${page.name}” has two columns named “${name}”: rename one of them.`) : checked(hits[0])
+  }
+  if (node.name === 'XLOOKUP') return { page, search: named(literal(node.args[2], 'The column to search')), give: named(literal(node.args[3], 'The column to give')) }
+  const give = node.args[2], last = node.args[3]
+  if (last && !(last.k === 'flag' && !last.v) && !(last.k === 'num' && last.v === 0)) fail('VLOOKUP always looks for the exact value: end it with FALSE, or leave the last part out.')
+  if (give.k !== 'num') return { page, search: checked(page.columns[0]), give: named(literal(give, 'The column to give')) }
+  if (!Number.isInteger(give.v) || give.v < 1 || give.v > page.columns.length) fail(`“${page.name}” has ${page.columns.length} columns: column ${give.v} is not one of them.`)
+  return { page, search: checked(page.columns[0]), give: checked(page.columns[give.v - 1]) }
+}
+// Values are compared as text, ignoring case and extra spaces.
+const lookupKey = (text: string) => text.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase()
+// Each searched column is indexed once per page as read; the first row with a value wins, as in Excel.
+const lookupIndexes = new WeakMap<LookupPage, Map<string, Map<string, LookupPage['rows'][number]>>>()
+function lookupIndex(page: LookupPage, columnId: string) {
+  let indexes = lookupIndexes.get(page)
+  if (!indexes) { indexes = new Map(); lookupIndexes.set(page, indexes) }
+  let index = indexes.get(columnId)
+  if (!index) {
+    index = new Map()
+    for (const row of page.rows) { const values = row(columnId); for (const value of [...values, values.join(', ')]) { const key = lookupKey(value); if (key && !index.has(key)) index.set(key, row) } }
+    indexes.set(columnId, index)
+  }
+  return index
+}
+
 // Checks a formula against the columns of the table: its syntax, that every column exists, the types of every part and
 // that no formula column uses itself, directly or through other formula columns. self: the id of the formula's own
 // column (its formula, in `columns`, is ignored in favour of `text`).
-export function compileFormula(text: string, columns: FormulaColumn[], self?: string): Compiled {
+export function compileFormula(text: string, columns: FormulaColumn[], self?: string, lookups?: LookupPages): Compiled {
   try {
     const ast = parseFormula(text)
     const refs: string[] = []
+    // The type of each formula column already checked: without it the time multiplies with every level of columns (PT-22).
+    const known = new Map<string, FormulaType>()
     const nameOf = (id: string) => columns.find((entry) => entry.id === id)?.name ?? id
     // path: the formula columns being checked, the outermost first (this one's own column when known).
     const typeOfColumn = (column: FormulaColumn, path: string[]): FormulaType => {
       if (column.type !== 'formula') return kindOfColumn(column.type)
+      const checked = known.get(column.id)
+      if (checked) return checked
       if (path.includes(column.id)) {
         const loop = path.slice(path.indexOf(column.id))
         return fail(loop.length === 1 ? (path.length === 1 ? 'A formula cannot use its own column.' : `The formula of “${column.name}” uses its own column.`) : `The formula columns ${loop.map((id) => `“${nameOf(id)}”`).join(' and ')} use each other (a cycle): a formula cannot use itself, directly or through another formula column.`)
       }
-      try { return check(parseFormula(column.formula ?? ''), [...path, column.id], column.formula ?? '', false) } catch (failure) {
+      try { const type = check(parseFormula(column.formula ?? ''), [...path, column.id], column.formula ?? '', false); known.set(column.id, type); return type } catch (failure) {
         if (failure instanceof FormulaError && !/use each other|its own column|is not valid:/.test(failure.message)) fail(`The formula of “${column.name}” is not valid: ${failure.message}`)
         throw failure
       }
@@ -333,6 +399,15 @@ export function compileFormula(text: string, columns: FormulaColumn[], self?: st
         }
         case 'and': case 'or': for (const arg of node.args) want(arg, 'bool', `${node.k.toUpperCase()} takes conditions, such as [Cost] > 100`); return 'bool'
         case 'not': want(node.a, 'bool', 'NOT takes a condition, such as [Cost] > 100'); return 'bool'
+        case 'flag': return fail('TRUE and FALSE are used only as the last part of VLOOKUP(…).')
+        case 'look': {
+          const { give } = lookupTarget(node, lookups), type = kindOfColumn(give.type)
+          const value = check(node.args[0], path, source, top)
+          if (value === 'bool') fail(`${node.name} looks for a value, not a condition: ${part(node.args[0])}.`)
+          const other = node.name === 'XLOOKUP' ? node.args[4] : undefined
+          if (other) { const got = check(other, path, source, top); if (got !== type) fail(`XLOOKUP gives ${kindWord[type]} (“${give.name}”), so the part for “not found” must be ${kindWord[type]} too: ${part(other)} is ${kindWord[got]}.`) }
+          return type
+        }
         case 'fn': {
           const info = dateFunctions[node.name], ordinal = ['first', 'second', 'third']
           node.args.forEach((arg, i) => {
@@ -393,11 +468,11 @@ const rowFail = (message: string): never => { throw new RowError(message) }
 // formula columns already computed (a formula using another one computes it once).
 // maxText (QFC-14): set only by the tables of Source data and Releases — a text result longer than it is an error, instead of
 // the 2,000 characters On-Demand cuts at; On-Demand leaves it unset, so nothing changes there.
-export interface FormulaContext { columns: FormulaColumn[]; today: string; compiled: Map<string, Compiled>; memo: Map<string, Evaluated>; maxText?: number }
-export function formulaContext(columns: FormulaColumn[], today: string): FormulaContext {
+export interface FormulaContext { columns: FormulaColumn[]; today: string; compiled: Map<string, Compiled>; memo: Map<string, Evaluated>; maxText?: number; lookups?: LookupPages }
+export function formulaContext(columns: FormulaColumn[], today: string, lookups?: LookupPages): FormulaContext {
   const compiled = new Map<string, Compiled>()
-  for (const column of columns) if (column.type === 'formula') compiled.set(column.id, compileFormula(column.formula ?? '', columns, column.id))
-  return { columns, today, compiled, memo: new Map() }
+  for (const column of columns) if (column.type === 'formula') compiled.set(column.id, compileFormula(column.formula ?? '', columns, column.id, lookups))
+  return { columns, today, compiled, memo: new Map(), ...(lookups ? { lookups } : {}) }
 }
 
 // The value of a formula (its tree from compileFormula) for one row; { error } with the reason when an input is empty
@@ -412,7 +487,10 @@ export function evaluateFormula(ast: FormulaNode, row: FormulaRow, columns: Form
       if (done.error) return rowFail(`“${column.name}”: ${done.error}`)
       return done.value!.type === 'date' ? { day: dayOf(done.value!.value as string) } : done.value!.value
     }
-    const text = cellText(row.cells[column.id]).trim()
+    return typed(column, cellText(row.cells[column.id]).trim())
+  }
+  // A cell's text as the value of its column's type; an empty number or date gives no value.
+  const typed = (column: { name: string; type: OnDemandType }, text: string): Inner => {
     const type = kindOfColumn(column.type)
     if (type === 'text') return text
     if (!text) return rowFail(`“${column.name}” is empty`)
@@ -472,6 +550,14 @@ export function evaluateFormula(ast: FormulaNode, row: FormulaRow, columns: Form
       }
     }
   }
+  const lookUp = (node: Extract<FormulaNode, { k: 'look' }>): Inner => {
+    const { page, search, give } = lookupTarget(node, context.lookups)
+    const wanted = asText(run(node.args[0])).trim(), other = node.name === 'XLOOKUP' ? node.args[4] : undefined
+    const found = lookupIndex(page, search.id).get(lookupKey(wanted))
+    if (found) return typed(give, found(give.id).join(', ').trim())
+    if (other) return run(other)
+    return rowFail(wanted ? `“${wanted}” is not in “${search.name}” of “${page.name}”` : 'the value to look up is empty')
+  }
   const run = (node: FormulaNode): Inner => {
     switch (node.k) {
       case 'num': return node.v
@@ -503,6 +589,8 @@ export function evaluateFormula(ast: FormulaNode, row: FormulaRow, columns: Form
       case 'or': return node.args.some((arg) => bool(run(arg)))
       case 'not': return !bool(run(node.a))
       case 'fn': return dateFunction(node.name, node.args)
+      case 'look': return lookUp(node)
+      case 'flag': return node.v
     }
   }
   try {
@@ -513,7 +601,7 @@ export function evaluateFormula(ast: FormulaNode, row: FormulaRow, columns: Form
     if (context.maxText) return value.length > context.maxText ? { error: `the result is longer than ${formatInteger(context.maxText)} characters` } : { value: { type: 'text', value } }
     return { value: { type: 'text', value: value.slice(0, 2000) } }
   } catch (failure) {
-    if (failure instanceof RowError) return { error: failure.message }
+    if (failure instanceof RowError || failure instanceof FormulaError) return { error: failure.message }
     if (failure instanceof RangeError) return { error: 'the formula is too deep to compute' }
     throw failure
   }
@@ -524,7 +612,7 @@ export function formulaCell(column: FormulaColumn, row: FormulaRow, context: For
   const key = `${column.id}\u0000${rowKeyOf(row)}`
   const known = context.memo.get(key)
   if (known) return known
-  const compiled = context.compiled.get(column.id) ?? compileFormula(column.formula ?? '', context.columns, column.id)
+  const compiled = context.compiled.get(column.id) ?? compileFormula(column.formula ?? '', context.columns, column.id, context.lookups)
   // A guard while computing: a column met again in its own chain (only possible in a file edited by hand) is an error.
   context.memo.set(key, { error: 'the formula uses itself' })
   const done: Evaluated = compiled.ok ? evaluateFormula(compiled.ast, row, context.columns, context.today, context) : { error: `the formula is not valid — ${compiled.error}` }

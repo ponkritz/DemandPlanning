@@ -154,7 +154,7 @@ test('TC-CAP-32: bulk edit — tick two people, Set region… saves both in one 
   assert.match(await text(sample.page.getByRole('region', { name: 'Selected people' })), new RegExp(`^${(await rowNames(sample.page)).length} selected`))
   assert.deepEqual(sample.errors, [])
   await sample.context.close()
-  // On Git: one commit for both people, with one log entry per person and field, and one History entry (ADM-04).
+  // On Git: one commit for both people, with one log entry per person and field, and one entry in Latest changes (ADM-01).
   const { page, context, errors, gh } = await adminScenario()
   for (const name of ['Rita Gomez', 'Omar Haddad']) await page.getByRole('checkbox', { name: `Select ${name}` }).check()
   const bar = page.getByRole('region', { name: 'Selected people' })
@@ -174,8 +174,9 @@ test('TC-CAP-32: bulk edit — tick two people, Set region… saves both in one 
   const panel = await jobs(page)
   assert.match(await text(panel.locator('li.job', { hasText: 'Set region · 2 people' })), /2 people: region = US\. Saved to Git with its change log entries\./)
   await panel.getByRole('button', { name: 'Close', exact: true }).click()
-  await openSection(page, 'Data & history', 'Changes')
-  assert.equal(await page.locator('.audit-row', { hasText: /2 people \((?:Rita Gomez, Omar Haddad|Omar Haddad, Rita Gomez)\): region = US/ }).count(), 1)
+  await navigate(page, /^\W*Overview/)
+  await page.locator('.audit-mini').waitFor()
+  assert.equal(await page.locator('.audit-mini li', { hasText: /2 people \((?:Rita Gomez, Omar Haddad|Omar Haddad, Rita Gomez)\): region = US/ }).count(), 1)
   assert.deepEqual(errors.filter((entry) => !/401|Unauthorized|Failed to load resource/.test(entry)), [])
   await context.close()
 })
@@ -211,7 +212,7 @@ test('TC-CAP-33 / TC-CAP-34: fewer boxes — one warning line, Default Time trac
   // CAP-61: the capacity of the month and the regional holidays are on Capacity & time → Capacity.
   await navigate(page, 'Capacity & time')
   await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Capacity', exact: true }).click()
-  assert.match(await text(page.locator('.notice', { hasText: /^Capacity in / })), /^Capacity in .+: \d+ (?:people|person), .*h available = .*h contractual − .*h absence/)
+  assert.match(await text(page.locator('.notice', { hasText: /^Capacity in / })), /^Capacity in .+: \d+ (?:people|person), .*h available = .*h Funded Hours − .*h absence/)
   assert.match(await text(page.locator('.notice', { hasText: /Regional holidays in|No regional holidays in/ })), /egional holidays in /)
   assert.deepEqual(errors, [])
   await context.close()

@@ -23,8 +23,9 @@ const until = async (check, what) => { for (const end = Date.now() + 60000; Date
 const mappingPanel = (page) => page.locator('.connection-panel', { hasText: 'STEP 2' })
 const streamRow = (page, name) => mappingPanel(page).locator('tbody tr').filter({ has: page.locator('td:first-child', { hasText: new RegExp(`^${name}\\b`) }) }).first()
 
-async function open(files, { role = 'Tool Owner', gh = fakeGitHub({ files: { 'access.json': cachedRoles(role), ...files } }), profiles = [] } = {}) {
-  const { page, context, errors } = await openPage(app, { width: 1440, height: 1000, roles: role, initArg: profiles, init: (saved) => {
+async function open(files, { role = 'Tool Owner', gh = fakeGitHub({ files: { 'access.json': cachedRoles(role), ...files } }), profiles = [], early = null, azure = null } = {}) {
+  const { page, context, errors } = await openPage(app, { width: 1440, height: 1000, roles: role, initArg: { saved: profiles, early }, init: ({ saved, early }) => {
+    if (early) localStorage.setItem('demand-planning-server-pats-v1', JSON.stringify(early))
     localStorage.setItem('demand-planning-git-storage-v1', JSON.stringify({ owner: 'example', repo: 'storage', branch: 'main', path: 'planning-data.json' }))
     localStorage.setItem('demand-planning-git-token-v1', 'test-token')
     localStorage.setItem('demand-planning-work-email-v1', 'owner@example.com')
@@ -38,6 +39,7 @@ async function open(files, { role = 'Tool Owner', gh = fakeGitHub({ files: { 'ac
     if (read) presetReads.count += 1
   })
   for (const host of ['https://dev.azure.com/**', 'https://tfs.example.invalid/**']) await context.route(host, (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }))
+  if (azure) await context.route('https://dev.azure.com/**', azure)
   for (const title of ['Get started', 'Could not fetch from Azure DevOps']) {
     const dialog = page.getByRole('dialog').filter({ hasText: title })
     await page.addLocatorHandler(dialog, () => dialog.getByRole('button', { name: 'Close', exact: true }).last().click())
@@ -69,6 +71,13 @@ test('TC-CON-160: without the file the app has no presets and still works', asyn
   await streamRow(page, 'DP').waitFor()
   assert.equal(await mappingPanel(page).getByRole('button', { name: 'Set up', exact: true }).count(), 0, 'no preset to set up')
   assert.doesNotMatch(await text(mappingPanel(page)), new RegExp(exampleCollection))
+  assert.deepEqual(errors, [])
+})
+
+test('TC-NAV-69: a PAT saved before the Git storage is connected is taken over when the Time Writing connection arrives — nothing to type again', async () => {
+  const azure = (route) => /wiql/i.test(route.request().url()) ? route.fulfill({ json: { workItems: [{ id: 7 }] } }) : route.fulfill({ json: { count: 1, value: [{ id: 7, fields: { 'System.AssignedTo': { displayName: 'Ana Costa', uniqueName: 'ana.costa@example.com' } } }] } })
+  const { page, errors } = await open({ 'connection-presets.json': connectionPresetsFile() }, { early: { 'https://dev.azure.com/example-org': 'synthetic-early-token' }, azure })
+  await page.waitForFunction(() => (localStorage.getItem('demand-planning-azure-connection-profiles-v1') ?? '').includes('time-tracking') && localStorage.getItem('demand-planning-work-email-v1') === 'ana.costa@example.com')
   assert.deepEqual(errors, [])
 })
 

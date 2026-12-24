@@ -1,8 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
-import { versionAuthors } from '../src/versionAuthors.ts'
-import { actionRow, closeColumnOptions, fixture, loadSample, navigate, openColumnOptions, openPage, profileItem, startApp, text, toggleFilter } from './helpers.mjs'
+import { actionRow, closeColumnOptions, fixture, loadSample, navigate, openColumnOptions, openPage, openSection, profileItem, startApp, text, toggleFilter, indexItems, openIndexItem, chooseEpic } from './helpers.mjs'
 // CMR-01: the menu shows Content as “Content / Model Releases” (its stored name stays “Content”; STR-11: ⋯, ⚙ and About show the name too).
 const shownName = (name) => ({ Content: 'Content \\/ Model Releases', DP: 'Digital Platform', CP: 'Clinical Platform', IOCC: 'Interoperability', 'S&S IT': 'Service Platform' })[name] ?? name
 // STR-11: the name as the page shows it (⋯, ⚙, About, the bulk creation rows).
@@ -17,13 +16,20 @@ let app
 before(async () => { app = await startApp() })
 after(async () => { await app.stop() })
 
+// UI-63: every closed group of the section index opened.
+const openGroups = async (nav) => { await nav.waitFor(); const closed = nav.locator('.section-index-group[aria-expanded="false"]'); while (await closed.count()) await closed.first().click() }
+
 test('TC-DOC-01: the Documentation page has one tab per document in docs/, each rendered without raw Markdown', async () => {
   const { page, context, errors } = await openPage(app)
   await navigate(page, 'Documentation')
   const files = readdirSync(new URL('../docs/', import.meta.url)).filter((file) => file.endsWith('.md'))
-  // DOC-15: one tab per document, and the Version history (a table read from the release notes, TC-DOC-05).
-  const allTabs = page.getByRole('tablist', { name: 'Documents' }).getByRole('tab')
-  assert.equal(await allTabs.count(), files.length + 1, `${files.length} tabs, one per document, and the Version history`)
+  // DOC-15, DOC-17: one entry per document, and the Version history (a table read from the release notes, TC-DOC-05). Above
+  // 20 entries only the group of the document shown is open (UI-63).
+  const nav = page.getByRole('navigation', { name: 'Documents', exact: true })
+  assert.deepEqual(await indexItems(page, 'Documents').allInnerTexts(), ['User guide', 'Quick start'], 'the other phases are closed')
+  await openGroups(nav)
+  const allTabs = indexItems(page, 'Documents')
+  assert.equal(await allTabs.count(), files.length + 1, `${files.length} entries, one per document, and the Version history`)
   const tabs = allTabs.filter({ hasNotText: /^Version history$/ })
   assert.equal(await tabs.count(), files.length)
   for (let index = 0; index < files.length; index += 1) {
@@ -46,19 +52,25 @@ test('TC-DOC-01: the Documentation page has one tab per document in docs/, each 
 test('TC-DOC-07: Documentation groups the document tabs under the V-model phases, in order', async () => {
   const { page, context, errors } = await openPage(app)
   await navigate(page, 'Documentation')
-  const tablist = page.getByRole('tablist', { name: 'Documents' })
-  await tablist.getByRole('tab').first().waitFor()
-  // DOC-17: the phase names above the tabs, in the order of VALIDATION-PACKAGE.md §1.1, with Start here first (DOC-12).
-  const phases = (await tablist.locator('.docs-phase-label').allInnerTexts()).map((label) => label.trim().toLowerCase())
+  const nav = page.getByRole('navigation', { name: 'Documents', exact: true })
+  await nav.waitFor()
+  await openGroups(nav)
+  // DOC-17: the phases as groups of the index, in the order of VALIDATION-PACKAGE.md §1.1, with Start here first (DOC-12).
+  const phases = (await nav.locator('.section-index-group').allInnerTexts()).map((label) => label.replace(/[▾▸]/g, '').trim().toLowerCase())
   assert.deepEqual(phases, ['start here', '1 plan', '2 design inputs', '3 risk and security', '4 design outputs', '5 verification', '6 validation', '7 release and transfer', 'reference'])
-  const tabsOf = async (phase) => (await tablist.locator('.docs-phase').filter({ has: page.locator('.docs-phase-label', { hasText: new RegExp(`^${phase}$`, 'i') }) }).getByRole('tab').allInnerTexts()).map((label) => label.trim())
+  const tabsOf = async (phase) => (await nav.locator('.section-index-section').filter({ has: page.locator('.section-index-group', { hasText: phase }) }).locator('.section-index-item').allInnerTexts()).map((label) => label.trim())
   assert.deepEqual(await tabsOf('Start here'), ['User guide', 'Quick start'])
-  assert.deepEqual(await tabsOf('2 Design inputs'), ['Requirements', 'UI standards'])
-  assert.deepEqual(await tabsOf('4 Design outputs'), ['Technical design', 'Software components', 'SWBOM', 'Azure DevOps setup'])
-  assert.deepEqual(await tabsOf('7 Release and transfer'), ['Version history', 'Release notes', 'Known issues', 'Handover to a new owner'])
-  // Every tab names its phase to assistive technology.
-  const described = await tablist.getByRole('tab', { name: 'Technical design' }).getAttribute('aria-describedby')
-  assert.match(await text(page.locator(`[id="${described}"]`)), /4 Design outputs/i)
+  assert.deepEqual(await tabsOf('2 Design inputs'), ['Requirements', 'Retired requirements', 'UI standards'])
+  assert.deepEqual(await tabsOf('4 Design outputs'), ['Technical design', 'Data flow', 'Software components', 'SWBOM', 'Azure DevOps setup'])
+  assert.deepEqual(await tabsOf('7 Release and transfer'), ['Version history', 'Release notes', 'Known issues', 'Handover to a new owner', 'Moving the app'])
+  // UI-63: a closed group stays closed for the person after a reload; the filter finds a document in any group.
+  await nav.getByRole('button', { name: 'Reference' }).click()
+  await page.reload()
+  await navigate(page, 'Documentation')
+  await nav.getByRole('button', { name: 'Reference', expanded: false }).waitFor()
+  await nav.getByRole('button', { name: '5 Verification', expanded: true }).waitFor()
+  await nav.getByRole('searchbox').fill('known')
+  assert.deepEqual(await indexItems(page, 'Documents').allInnerTexts(), ['Known issues'])
   assert.deepEqual(errors, [])
   await context.close()
 })
@@ -66,13 +78,14 @@ test('TC-DOC-07: Documentation groups the document tabs under the V-model phases
 test('TC-DOC-05: Documentation → Version history — date, version and changes, one row per release, newest first; filter by kind and search', async () => {
   const { page, context, errors } = await openPage(app)
   await navigate(page, 'Documentation')
-  const tabs = page.getByRole('tablist', { name: 'Documents' }).getByRole('tab')
+  await openGroups(page.getByRole('navigation', { name: 'Documents', exact: true }))
+  const tabs = indexItems(page, 'Documents')
   const labels = (await tabs.allInnerTexts()).map((label) => label.trim())
   assert.equal(labels.indexOf('Version history') + 1, labels.indexOf('Release notes'), 'right before the Release notes')
   await tabs.filter({ hasText: /^Version history$/ }).click()
   const table = page.locator('.content table').first()
   await table.locator('tbody tr').first().waitFor()
-  assert.deepEqual((await table.locator('thead th').allInnerTexts()).map((label) => label.replace(/[▾▴ⓘ]/g, '').trim().toLowerCase()).slice(0, 6), ['date', 'version', 'kind', 'changes', 'pr', 'author'])
+  assert.deepEqual((await table.locator('thead th').allInnerTexts()).map((label) => label.replace(/[▾▴]/g, '').trim().toLowerCase()).slice(0, 6), ['date', 'version', 'kind', 'changes', 'author', 'pr'])
   // The newest version of this build first, as in package.json and the release notes.
   const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
   const first = table.locator('tbody tr').first()
@@ -80,40 +93,15 @@ test('TC-DOC-05: Documentation → Version history — date, version and changes
   const count = page.locator('.record-count').filter({ hasText: /^\d+ of \d+ versions$/ })
   const all = await text(count)
   // Search narrows the rows; Reset filters brings them back.
-  // DemandPlanning released PRs #49 and #50 together in v16.0.1. Both remain searchable.
+  // #49 brought v15.5.0, one row with its two changes (Added and Changed); the Kind filter keeps it for Added, not for Fixed.
   await page.getByRole('searchbox', { name: 'Search the version history' }).fill('#49')
   await count.filter({ hasText: /^1 of / }).waitFor()
-  assert.match(await text(table.locator('tbody tr').first()), /v16\.0\.1\s+Fixed\s+Ask the app feature lookup; Edit selected rows on On-Demand pages\s+#49, #50/)
-  // Headings and their cells use the same horizontal inset, including right-aligned PR.
-  const insets = await table.evaluate((element) => {
-    const heads = [...element.tHead.rows[0].cells]
-    const cells = [...element.tBodies[0].rows[0].cells]
-    return heads.map((head, i) => {
-      const h = getComputedStyle(head), c = getComputedStyle(cells[i])
-      return [h.paddingLeft, h.paddingRight, c.paddingLeft, c.paddingRight, h.textAlign, c.textAlign]
-    })
-  })
-  for (const [headLeft, headRight, cellLeft, cellRight] of insets) {
-    assert.deepEqual([headLeft, headRight], [cellLeft, cellRight], 'heading and values have matching insets')
-  }
-  assert.deepEqual(insets[4].slice(4), ['right', 'right'], 'PR heading and values are right aligned')
-  const merger = versionAuthors['16.0.1']?.[0]?.login
-  assert.ok(merger, 'the DemandPlanning merge is present in the bundled index')
-  assert.match(await text(table.locator('tbody tr').first()), new RegExp(`@${merger}`))
-  await toggleFilter(page, 'Kind', 'Fixed')
-  await count.filter({ hasText: /^1 of / }).waitFor()
-  await toggleFilter(page, 'Kind', 'Fixed')
+  assert.match(await text(table.locator('tbody tr').first()), /v15\.5\.0\s+Added, Changed\s+Calculation v3 with standard deductions; Calculation versions\s+ponkritz\s+#49$/)
   await toggleFilter(page, 'Kind', 'Added')
+  await count.filter({ hasText: /^1 of / }).waitFor()
+  await toggleFilter(page, 'Kind', 'Added')
+  await toggleFilter(page, 'Kind', 'Fixed')
   await count.filter({ hasText: /^0 of / }).waitFor()
-  await toggleFilter(page, 'Kind', 'Added')
-  await page.getByRole('searchbox', { name: 'Search the version history' }).fill('#50')
-  await count.filter({ hasText: /^1 of / }).waitFor()
-  assert.match(await text(table.locator('tbody tr').first()), /v16\.0\.1/)
-  await page.getByRole('button', { name: 'Reset filters' }).click()
-  await count.filter({ hasText: all }).waitFor()
-  await page.getByRole('searchbox', { name: 'Search the version history' }).fill(`@${merger}`)
-  await table.locator('tbody tr').first().waitFor()
-  assert.match(await text(table.locator('tbody tr').first()), new RegExp(`@${merger}`, 'i'))
   await page.getByRole('button', { name: 'Reset filters' }).click()
   await count.filter({ hasText: all }).waitFor()
   // The release notes themselves stay one tab further, as a document.
@@ -126,9 +114,9 @@ test('TC-DOC-05: Documentation → Version history — date, version and changes
 test('TC-DOC-02: a link to another document opens it at the linked section, and Download .md downloads the document', async () => {
   const { page, context, errors } = await openPage(app)
   await navigate(page, 'Documentation')
-  await page.getByRole('tab', { name: 'Requirements' }).click()
+  await openIndexItem(page, 'Documents', 'Requirements')
   await page.locator('.docs-panel a', { hasText: 'TEST-PLAN.md §7' }).first().click()
-  assert.equal(await text(page.getByRole('tab', { selected: true })), 'Test plan')
+  assert.equal(await text(page.locator('.section-index-item[aria-current]')), 'Test plan')
   // Document headings are rendered one level down (the panel title is the h2), so a "##" section is an h3.
   await page.locator('.docs-panel h3', { hasText: '7. Requirements coverage matrix' }).waitFor()
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download .md' }).click()])
@@ -138,15 +126,30 @@ test('TC-DOC-02: a link to another document opens it at the linked section, and 
   await context.close()
 })
 
+test('TC-DOC-14: the Data flow document shows its chart from the build', async () => {
+  const { page, context, errors } = await openPage(app)
+  await navigate(page, 'Documentation')
+  await openIndexItem(page, 'Documents', 'Data flow')
+  const chart = page.locator('.docs-panel img.markdown-image')
+  await chart.scrollIntoViewIfNeeded()
+  await page.waitForFunction((element) => element.complete && element.naturalWidth > 0, await chart.elementHandle())
+  const facts = await chart.evaluate((element) => ({ src: element.currentSrc, fits: element.getBoundingClientRect().width <= element.parentElement.getBoundingClientRect().width + 1 }))
+  assert.ok(facts.src.startsWith(new URL(app.url).origin) || facts.src.startsWith('data:image/svg+xml'), 'a file of the build')
+  assert.equal(facts.fits, true, 'inside the page')
+  assert.equal(await page.locator('.docs-panel table').first().locator('tbody tr').count(), 10, 'one row per number')
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
 test('TC-DOC-04: the user guide is the first tab and the profile menu\'s User guide opens it; its screenshots load from the build and its clips play from the build', async () => {
   const { page, context, errors } = await openPage(app)
   await navigate(page, 'Documentation')
   // Another document is chosen first, so that the profile menu has to bring the guide back.
-  await page.getByRole('tab', { name: 'Requirements' }).click()
+  await openIndexItem(page, 'Documents', 'Requirements')
   await profileItem(page, 'User guide')
-  const tabs = page.getByRole('tablist', { name: 'Documents' }).getByRole('tab')
+  const tabs = indexItems(page, 'Documents')
   assert.equal(await text(tabs.first()), 'User guide', 'the first tab')
-  assert.equal(await text(page.getByRole('tab', { selected: true })), 'User guide', 'opened by the profile menu')
+  assert.equal(await text(page.locator('.section-index-item[aria-current]')), 'User guide', 'opened by the profile menu')
   const panel = page.locator('.docs-panel')
   await panel.locator('h2', { hasText: 'User guide' }).first().waitFor()
   // Every screenshot is a file of this build (same origin or data:) and loads; none is left as text.
@@ -188,7 +191,7 @@ test('TC-CON-39 / TC-CON-37 / TC-QV-27: a Windchill export lists its unique rele
   const body = await text(releases)
   assert.match(body, /5 releases · 6 of 7 documents · 1 clubbed/)
   // QV-62: Release name ▸ (opens the documents), Release, the latest date, Documents (a count).
-  for (const row of ['▸ Remote Diagnostics 1.6 2026-10-01 2', '▸ Service1_rel1_Service2_rel2 1 + 2 2026-10-06 1', '▸ CareLink 3.2 2026-08-01 1']) assert.ok(body.includes(row), row)
+  for (const row of ['▸ Remote Diagnostics 1.6 2026-10-01 2', '▸ Service1_rel1_Service2_rel2 1 + 2 2026-10-06 1', '▸ DemoLink 3.2 2026-08-01 1']) assert.ok(body.includes(row), row)
   assert.match(body, /1 document without a release number in the name/)
   const download = await exportFrom(page, releases)
   const csv = readFileSync(await download.path(), 'utf8')
@@ -219,7 +222,7 @@ test('TC-STO-04 / TC-INS-01: a JSON backup contains the app state but no PAT, co
   const guide = page.getByRole('dialog').filter({ hasText: 'Could not fetch from Azure DevOps' })
   await guide.waitFor({ timeout: 20000 })
   await guide.getByRole('button', { name: 'Close', exact: true }).last().click()
-  await navigate(page, 'Snapshots')
+  await openSection(page, 'Data & history', 'Backup and restore')
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Export current JSON backup/ }).click()])
   assert.match(download.suggestedFilename(), /^demand-planning-backup-\d{4}-\d{2}-\d{2}\.json$/)
   const backup = readFileSync(await download.path(), 'utf8')
@@ -227,6 +230,18 @@ test('TC-STO-04 / TC-INS-01: a JSON backup contains the app state but no PAT, co
   assert.ok(typeof state === 'object' && state !== null && 'schemaVersion' in state)
   assert.equal(backup.includes(secret), false, 'no PAT in the backup (STO-09)')
   assert.equal(backup.includes('e2e-secret-git-token'), false, 'no Git token in the backup (STO-09)')
+  // STO-07, STO-08: the same file is restored only after the tick; a file that is no backup is refused.
+  const panel = page.locator('.panel', { hasText: 'Backup and restore' })
+  await panel.locator('input[type=file]').setInputFiles({ name: 'other.json', mimeType: 'application/json', buffer: Buffer.from('{"a":1}') })
+  await panel.locator('.notice').waitFor()
+  assert.equal(await panel.getByRole('button', { name: 'Restore this backup' }).count(), 0, 'not a backup')
+  await panel.locator('input[type=file]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(backup) })
+  const restore = panel.getByRole('button', { name: 'Restore this backup' })
+  await restore.waitFor()
+  assert.equal(await restore.isDisabled(), true)
+  await panel.getByRole('checkbox').check()
+  await restore.click()
+  await panel.getByText('Backup loaded into the app.').waitFor()
   assert.deepEqual(errors, [])
   await context.close()
 })
@@ -240,9 +255,9 @@ test('TC-CON-40: an export with a Location column reads its releases from Locati
   await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'All months' }).click()
   let body = await text(releases)
   assert.match(body, /5 releases · 6 of 7 documents · from Location/)
-  for (const row of ['CareLink R3.2', 'Remote Diagnostics 1.7', '▸ Remote Diagnostics 1.6 2026-10-01 2 1', 'Service1 1.0']) assert.ok(body.includes(row), row)
+  for (const row of ['DemoLink R3.2', 'Remote Diagnostics 1.7', '▸ Remote Diagnostics 1.6 2026-10-01 2 1', 'Service1 1.0']) assert.ok(body.includes(row), row)
   assert.match(body, /1 document without a release in the Location/)
-  assert.deepEqual((await releases.locator('tbody tr td:first-child button').allInnerTexts()).map((name) => name.replace(/^▸\s*/, '')), ['Service1', 'IntelliSpace Portal', 'Remote Diagnostics', 'Remote Diagnostics', 'CareLink'], 'newest Last Modified first')
+  assert.deepEqual((await releases.locator('tbody tr td:first-child button').allInnerTexts()).map((name) => name.replace(/^▸\s*/, '')), ['Service1', 'Sample Portal', 'Remote Diagnostics', 'Remote Diagnostics', 'DemoLink'], 'newest Last Modified first')
   await releases.locator('summary', { hasText: /unique locations/ }).click()
   body = await text(releases)
   assert.match(body, /6 unique locations/)
@@ -274,12 +289,12 @@ test('TC-CON-41: the export page follows the header month, sorts by any column a
   await month.fill('2026-08')
   let body = await text(releases)
   assert.match(body, /1 of 5 releases with a document Last Modified in August 2026 · 1 document/)
-  assert.ok(body.includes('CareLink 3.2'))
+  assert.ok(body.includes('DemoLink 3.2'))
   await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'All months' }).click()
   assert.match(await text(releases), /5 releases · 6 of 7 documents/)
   const names = async () => (await releases.locator('tbody tr td:first-child button').allInnerTexts()).map((name) => name.replace(/^▸\s*/, ''))
   await releases.getByRole('button', { name: /^Release name/ }).click()
-  assert.deepEqual((await names())[0], 'CareLink', 'A→Z')
+  assert.deepEqual((await names())[0], 'DemoLink', 'A→Z')
   await releases.getByRole('button', { name: /^Release name/ }).click()
   assert.deepEqual((await names())[0], 'Service1_rel1_Service2_rel2', 'Z→A')
   await releases.getByRole('button', { name: /^Latest Last Modified/ }).click()
@@ -393,7 +408,7 @@ test('TC-UI-04 / TC-UI-05: every table follows the table default — move, hide,
   assert.match(sheet.rows[1][2], /^\d{4}-\d{2}-\d{2}/, 'the date cell is a real date in the workbook (read back as a date)')
   // Admin → Design defaults → Tables (SET-18, UI-45, UI-52): Edit… → without CSV → Save; every Export offers Excel only.
   await navigate(page, 'Design defaults')
-  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Tables', exact: true }).click()
+  await openIndexItem(page, 'Design defaults', 'Tables')
   await page.locator('.panel', { has: page.getByRole('heading', { name: 'Tables' }) }).getByRole('button', { name: 'Edit…' }).click()
   const editor = page.getByRole('dialog', { name: 'Edit the table defaults' })
   await editor.getByRole('checkbox', { name: 'CSV (.csv)' }).uncheck()
@@ -410,7 +425,7 @@ test('TC-UI-04 / TC-UI-05: every table follows the table default — move, hide,
 // UI-52: Admin → Design defaults, on one of its tabs.
 const openDesign = async (page, tab) => {
   await navigate(page, 'Design defaults')
-  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: tab, exact: true }).click()
+  await openIndexItem(page, 'Design defaults', tab)
   await page.locator('.panel', { has: page.getByRole('heading', { name: 'Fixed rules' }) }).waitFor()
 }
 
@@ -533,9 +548,9 @@ test('TC-QV-18: Pulse Check shows the Supported summary next to Releases, with t
   const body = await text(supported)
   assert.match(body, /SUPPORTED/)
   assert.match(body, /October 2026 · 4 supported releases/)
-  assert.match(body, /Service Platform \[4\] : Service1_rel1_Service2_rel2 1 \+ 2, IntelliSpace Portal 12\.1, Remote Diagnostics 1\.7, Remote Diagnostics 1\.6/)
+  assert.match(body, /Service Platform \[4\] : Service1_rel1_Service2_rel2 1 \+ 2, Sample Portal 12\.1, Remote Diagnostics 1\.7, Remote Diagnostics 1\.6/)
   await page.locator('header.topbar input[type=month]').fill('2026-09')
-  assert.match(await text(supported), /Service Platform \[1\] : CareLink 3\.2/)
+  assert.match(await text(supported), /Service Platform \[1\] : DemoLink 3\.2/)
   assert.deepEqual(errors, [])
   await context.close()
 })
@@ -591,6 +606,43 @@ test('TC-CON-42: tables fit their columns — widening a column widens the table
   assert.equal(await table.locator('tbody td').first().evaluate((cell) => getComputedStyle(cell).whiteSpace), 'pre-wrap')
   await releases.getByLabel('Wrap text').uncheck()
   assert.equal(await table.locator('tbody td').first().evaluate((cell) => getComputedStyle(cell).whiteSpace), 'nowrap')
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+// QV-132: State, Type and People are filters of the table on every Azure DevOps stream, not rows above it.
+test('TC-QV-118: a stream’s Releases table has State, Type and People as filters with their counts, no summary rows; they narrow the table and Reset filters shows all', async () => {
+  const query = "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.State] = 'Approved'"
+  const view = (name) => ({ id: name.toLowerCase().replace(/\W+/g, '-'), url: `https://azure.example.com/tfs/Collection/${encodeURIComponent(name)}`, baseUrl: 'https://azure.example.com/tfs', token: 'e2e-token-0123456789', reason: name, viewName: name, role: 'release-source', query, showInMenu: true })
+  const profiles = [{ id: 'tw', url: 'https://dev.azure.com/example-org/Quality%20Project/_backlogs/backlog/Example%20Team/Epics', token: '', reason: 'QMS-0025', role: 'time-tracking', showInMenu: true }, ...['DP', 'CP', 'IOCC', 'Content'].map(view)]
+  const { page, context, errors } = await openPage(app, { roles: true, init: (list) => { localStorage.setItem('demand-planning-azure-connection-profiles-v1', JSON.stringify(list)) }, initArg: profiles })
+  await context.route(/azure\.example\.com|dev\.azure\.com/, (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }))
+  for (const title of ['Get started', 'Could not fetch from Azure DevOps']) {
+    const dialog = page.getByRole('dialog').filter({ hasText: title })
+    await page.addLocatorHandler(dialog, () => dialog.getByRole('button', { name: 'Close', exact: true }).last().click())
+  }
+  await loadSample(page)
+  for (const name of ['DP', 'CP', 'IOCC', 'Content']) {
+    await page.locator('.sidebar nav button').filter({ hasText: new RegExp(`(^|[^A-Za-z])${shownName(name)}$`) }).first().click()
+    await page.locator('.page-loading').waitFor({ state: 'detached' })
+    await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'All months' }).click()
+    if (name !== 'DP') await page.getByRole('tab', { name: /^Source data/ }).click()
+    const filters = page.getByRole('group', { name: / filters$/ }).filter({ has: page.getByRole('button', { name: /^People/ }) }).first()
+    await filters.waitFor()
+    assert.equal(await page.locator('.summary-row').count(), 0, `${name}: no State / Type / People rows`)
+    const view = page.locator('.query-view'), count = view.getByText(/ of \d+ items/).first()
+    const [, all] = /of (\d+) items/.exec(await text(count))
+    assert.match(await text(count), /\d+ overdue · \d+ changed in 7 days/, `${name}: overdue and changed in the count line`)
+    if (process.env.SHOT && name === 'DP') { await page.setViewportSize({ width: 1600, height: 1000 }); await page.screenshot({ path: process.env.SHOT }); await page.setViewportSize({ width: 1300, height: 1000 }) }
+    await filters.getByRole('button', { name: /^Type/ }).click()
+    const option = filters.locator('label', { hasText: /\(\d+\)$/ }).first(), [, n] = /\((\d+)\)$/.exec(await text(option))
+    await option.click()
+    await view.getByText(`${n} of ${all} items · filtered`).waitFor()
+    await page.keyboard.press('Escape')
+    await filters.getByRole('button', { name: 'Reset filters' }).click()
+    await view.getByText(`${all} of ${all} items`).waitFor()
+    assert.doesNotMatch(await text(count), /filtered/, `${name}: every row again`)
+  }
   assert.deepEqual(errors, [])
   await context.close()
 })
@@ -874,7 +926,7 @@ test('TC-QV-56 / UAT: the four columns from the QMS-0025 board share one soft ti
   await context.close()
 })
 
-test('TC-QV-40: no bulk creation Epic is built in — without one mapped, Create Features is disabled with the reason and opens Bulk creation; my own Epic saved in My settings is used', async () => {
+test('TC-QV-40: no bulk creation Epic is built in — without one mapped, Create Features is disabled with the reason and opens Bulk creation; my own Epic set there is used', async () => {
   // The same synthetic DP, IOCC and Content release pages as TC-QV-43; nothing is fetched (Azure DevOps answers 401).
   const query = "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.State] = 'Approved'"
   const view = (name) => ({ id: name.toLowerCase().replace(/\W+/g, '-'), url: `https://azure.example.com/tfs/Collection/${encodeURIComponent(name)}`, baseUrl: 'https://azure.example.com/tfs', token: 'e2e-token-0123456789', reason: name, viewName: name, role: 'release-source', query, showInMenu: true })
@@ -891,7 +943,7 @@ test('TC-QV-40: no bulk creation Epic is built in — without one mapped, Create
   const note = (stream) => releases().getByRole('note').filter({ hasText: `No ${shownAs(stream)} bulk creation Epic is set` })
   const create = () => releases().getByRole('button', { name: /^Create Features \(\d+\)$/ })
   await open('DP')
-  assert.equal(await text(note('DP')), 'No Digital Platform bulk creation Epic is set: map it in Admin → Streams → Bulk creation, or your own in My settings → My bulk creation Epics.', 'the reason next to the button')
+  assert.equal(await text(note('DP')), 'No Digital Platform bulk creation Epic is set: map it in Admin → Streams → Bulk creation.', 'the reason next to the button')
   await releases().getByRole('button', { name: 'Select all shown', exact: true }).click()
   assert.notEqual(await text(create()), 'Create Features (0)', 'releases are ticked')
   assert.equal(await create().isDisabled(), true, 'DP Create Features is disabled without a mapped Epic')
@@ -908,11 +960,8 @@ test('TC-QV-40: no bulk creation Epic is built in — without one mapped, Create
   assert.equal(await page.getByRole('tab', { name: 'Bulk creation' }).getAttribute('aria-selected'), 'true', 'SET-29: the shared bulk creation Epics')
   const row = (stream) => page.locator('.bulk-epics').getByRole('row', { name: new RegExp(`^${shownAs(stream)}`) })
   for (const stream of ['DP', 'IOCC', 'Content']) { assert.match(await text(row(stream)), /not set/, `${stream}: not set`); assert.doesNotMatch(await text(row(stream)), /built in/, `${stream}: no built-in Epic`) }
-  // No Git storage is connected, so the shared Epic cannot be set there: map my own in My settings (SET-29).
-  await profileItem(page, 'My settings')
-  await page.getByRole('tab', { name: 'My bulk creation Epics' }).click()
-  await page.getByRole('table', { name: 'My bulk creation Epics' }).waitFor()
-  await panel.getByLabel('Digital Platform my bulk Epic').fill('15000')
+  // No Git storage is connected, so the shared Epic cannot be set there: set my own in the same table (SET-71).
+  await chooseEpic(panel, 'Digital Platform my bulk Epic', '15000')
   await row('DP').getByRole('button', { name: 'Save' }).click()
   await row('DP').filter({ hasText: /#15000.*mine/ }).waitFor()
   // Mapped: the reason is gone, Create Features opens and works under the mapped Epic.

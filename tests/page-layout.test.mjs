@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyPageLayout, clampMargin, defaultPageLayout, loadPageLayout, normalizePageLayout, pageLayoutKey, savePageLayout } from '../src/pageLayout.ts'
+import { applyPageLayout, clampMargin, defaultPageLayout, effectivePageLayout, loadOwnPageLayout, normalizePageLayout, pageLayoutKey, savePageLayout } from '../src/pageLayout.ts'
 
 const memory = () => { const data = new Map(); return { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => data.set(key, String(value)), data } }
 
 test('NAV-50: the page margins default to 10 / 20 / 10 / 20 px with a border (TC-NAV-50)', () => {
   assert.deepEqual(defaultPageLayout, { top: 10, right: 20, bottom: 10, left: 20, border: true })
-  assert.deepEqual(loadPageLayout(memory()), defaultPageLayout, 'nothing saved: the defaults')
+  assert.deepEqual(effectivePageLayout(loadOwnPageLayout(memory()), undefined), defaultPageLayout, 'nothing saved: the defaults')
 })
 
 test('NAV-50: each side is kept between 0 and 64 px; anything else falls back to its default (TC-NAV-50)', () => {
@@ -22,9 +22,9 @@ test('NAV-50: each side is kept between 0 and 64 px; anything else falls back to
 test('NAV-50: a saved layout is read back; a broken saved value gives the defaults (TC-NAV-50)', () => {
   const storage = memory()
   assert.deepEqual(savePageLayout({ top: 4, right: 8, bottom: 12, left: 16, border: false }, storage), { top: 4, right: 8, bottom: 12, left: 16, border: false })
-  assert.deepEqual(loadPageLayout(storage), { top: 4, right: 8, bottom: 12, left: 16, border: false })
+  assert.deepEqual(loadOwnPageLayout(storage), { top: 4, right: 8, bottom: 12, left: 16, border: false })
   storage.data.set(pageLayoutKey, '{broken')
-  assert.deepEqual(loadPageLayout(storage), defaultPageLayout)
+  assert.deepEqual(effectivePageLayout(loadOwnPageLayout(storage), undefined), defaultPageLayout)
 })
 
 test('NAV-50: applying sets one CSS variable per side and turns the border off only when asked (TC-NAV-50)', () => {

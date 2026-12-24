@@ -24,6 +24,7 @@ import { narrativeInfo } from '../narratives'
 import { blankInsight, categoryColumns, filterColumns, filterText, insightError, insightProblems, insightRules, insightSubject, insightTypeLabel, insightTypes, measureColumns, measuresFor, noneKey, noneLabel, secondColumns, secondLabel, withPivotFields, withType } from '../onDemandInsights'
 import { PivotFields } from '../components/PivotFields'
 import { SimpleTableFields } from '../components/SimpleTable'
+import { pageMemory } from '../pageMemory'
 
 // CHT-36: a KPI (one number) is a card in the row above the charts unless its owners show it as a panel.
 const isCard = (insight: Insight) => insight.type === 'kpi' && insight.options?.view !== 'panel'
@@ -56,7 +57,7 @@ export function InsightsTab({ page, canSetup, setupReason, blockNote, saveBar, v
   // OND-53…OND-55: the viewer's choice, remembered per person (else in this browser).
   const currentYear = Number(utcToday().slice(0, 4))
   const [choice, setChoice] = useState<ViewerChoice>(() => readStoredChoice(page.id, views?.filter(insightsViewerKey(page.id), (value) => value)))
-  const update = (next: ViewerChoice) => { setChoice(next); try { localStorage.setItem(insightsLocalKey(page.id), JSON.stringify(next)) } catch { /* convenience only */ } views?.setFilter(insightsViewerKey(page.id), next) }
+  const update = (next: ViewerChoice) => { setChoice(next); try { pageMemory.setItem(insightsLocalKey(page.id), JSON.stringify(next)) } catch { /* convenience only */ } views?.setFilter(insightsViewerKey(page.id), next) }
   const setup = useMemo(() => resolveFilterSetup(page), [page])
   const narrowed = useMemo(() => narrowInsightRows(page, setup, choice, currentYear), [page, setup, choice, currentYear])
   const shown = narrowed.page
@@ -346,7 +347,7 @@ function insightTabErrors(page: OnDemandPage, insight: Insight, tabs: EditorTab[
 
 function readStoredChoice(pageId: string, stored: unknown): ViewerChoice {
   if (stored && typeof stored === 'object') return readChoice(stored)
-  try { return readChoice(JSON.parse(localStorage.getItem(insightsLocalKey(pageId)) ?? 'null')) } catch { return emptyChoice() }
+  try { return readChoice(JSON.parse(pageMemory.getItem(insightsLocalKey(pageId)) ?? 'null')) } catch { return emptyChoice() }
 }
 
 const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']

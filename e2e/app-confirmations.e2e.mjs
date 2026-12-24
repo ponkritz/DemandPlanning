@@ -16,46 +16,47 @@ const setup = () => {
   localStorage.setItem('demand-planning-server-pats-v1', JSON.stringify({ 'https://dev.azure.com/example': 'test-pat' }))
 }
 
-test('TC-UI-68: Remove PAT and Remove server ask in the app’s pop-up; Escape, Cancel, × and a click beside change nothing', async () => {
+test('TC-UI-68: Remove token and Remove server ask in the app’s pop-up; Escape, Cancel, × and a click beside change nothing', async () => {
   const { page, context, errors } = await openPage(app, { init: setup })
   const browserDialogs = []
   page.on('dialog', (dialog) => { browserDialogs.push(dialog.message()); void dialog.dismiss() })
   await profileItem(page, 'My settings')
-  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Servers and PATs' }).click()
+  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Connections' }).click()
   const row = page.locator('.connection-panel tbody tr', { hasText: 'example' }).first()
-  await row.getByText('PAT saved').waitFor()
-  const ask = page.getByRole('dialog', { name: 'Remove the PAT?' })
-  const open = async () => { await row.getByRole('button', { name: 'Remove', exact: true }).click(); await ask.waitFor() }
+  await row.getByText('Token saved').waitFor()
+  const ask = page.getByRole('dialog', { name: 'Remove the token?' })
+  const open = async () => { await row.getByRole('button', { name: /^More actions/ }).click(); await page.getByRole('menuitem', { name: 'Remove token…' }).click(); await ask.waitFor() }
 
   await open()
-  assert.equal(await text(ask.locator('.eyebrow').first()), 'SETTINGS · SERVERS AND PATS')
-  assert.match(await text(ask), /The PAT for .*example.* is removed from this browser\. Connections on it cannot fetch until a PAT is entered again\. It is not revoked in Azure DevOps\./)
-  assert.deepEqual(await ask.locator('.modal-actions button').allInnerTexts(), ['Cancel', 'Remove PAT'], 'Cancel first, the action last')
+  assert.equal(await text(ask.locator('.eyebrow').first()), 'MY SETTINGS · CONNECTIONS')
+  assert.match(await text(ask), /The token for .*example.* is removed from this browser\. Connections on it cannot fetch until a token is entered again\. It is not revoked in Azure DevOps\./)
+  assert.deepEqual(await ask.locator('.modal-actions button').allInnerTexts(), ['Cancel', 'Remove token'], 'Cancel first, the action last')
   assert.equal(await ask.locator('.modal-actions button').last().getAttribute('class'), 'danger-button')
   assert.equal(await ask.evaluate((box) => document.activeElement === box), true, 'the focus is on the pop-up itself')
   await page.keyboard.press('Escape')
   await ask.waitFor({ state: 'detached' })
-  await row.getByText('PAT saved').waitFor()
+  await row.getByText('Token saved').waitFor()
 
   await open()
   await ask.getByRole('button', { name: 'Cancel' }).click()
   await ask.waitFor({ state: 'detached' })
-  await row.getByText('PAT saved').waitFor()
+  await row.getByText('Token saved').waitFor()
 
   await open()
   await page.mouse.click(5, 5)
   assert.equal(await ask.isVisible(), true, 'a click beside a confirmation does not close it (UI-19)')
   await ask.getByRole('button', { name: 'Close', exact: true }).click()
   await ask.waitFor({ state: 'detached' })
-  await row.getByText('PAT saved').waitFor()
+  await row.getByText('Token saved').waitFor()
 
   await open()
   await page.keyboard.press('Enter')
   await ask.waitFor({ state: 'detached' })
-  await row.getByText('No PAT').waitFor()
+  await row.getByText('No token').waitFor()
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('demand-planning-server-pats-v1') ?? '{}')['https://dev.azure.com/example'] ?? ''), '', 'Enter on the pop-up removed the PAT')
 
-  await row.getByRole('button', { name: 'Remove server' }).click()
+  await row.getByRole('button', { name: /^More actions/ }).click()
+  await page.getByRole('menuitem', { name: 'Remove server…' }).click()
   const server = page.getByRole('dialog', { name: 'Remove this server?' })
   await server.waitFor()
   assert.deepEqual(await server.locator('.modal-actions button').allInnerTexts(), ['Cancel', 'Remove server'])

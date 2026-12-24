@@ -63,11 +63,10 @@ test('GIT-18: each shared file is shown on the pages that use it; the menu and t
   assert.equal(pagesOfFile('data/personal-views/ana@example.com.json', plan).quiet, 'views')
   assert.equal(pagesOfFile('data/personal-views-defaults.json', plan).quiet, 'views')
   assert.deepEqual(pagesOfFile('data/qe-mapping.json', plan), { pages: [], loader: 'none' }, 'GIT-28: the removed QE Mapping\'s file never raises a notice')
-  assert.deepEqual(pagesOfFile('data/access.json', plan), { pages: ['admin:resources'], quiet: 'access', loader: 'access' }, 'GIT-23: the roles quietly, the notice on People & roles only')
-  assert.deepEqual(pagesOfFile(plan, plan), { pages: ['admin:*'], quiet: 'planning', loader: 'planning' })
+  assert.deepEqual(pagesOfFile('data/access.json', plan), { pages: ['admin:resources', 'people'], quiet: 'access', loader: 'access' }, 'GIT-23: the roles quietly, the notice on People & roles only')
+  assert.deepEqual(pagesOfFile(plan, plan), { pages: ['admin:*', 'people'], quiet: 'planning', loader: 'planning' })
   assert.ok(pagesOfFile('data/custom-streams.json', plan).pages.includes('admin:connections'))
   assert.deepEqual(pagesOfFile('data/monthly-pack/2026-10.json', plan).pages, ['pulse', 'admin:pages'])
-  assert.equal(pagesOfFile('data/kpi-tracker.json', plan).loader, 'remount')
   assert.deepEqual(pagesOfFile('data/unknown.json', plan), { pages: ['*'], loader: 'reload' }, 'a file not mapped: every page, full reload')
   assert.ok(pageMatches(['admin:*'], 'admin:capacity') && pageMatches(['*'], 'home') && !pageMatches(['ondemand:conq'], 'home'))
   const changes = [{ path: 'data/on-demand/conq.json' }, { path: 'data/menu-layout.json' }, { path: 'data/on-demand/other.json' }]
@@ -108,10 +107,10 @@ test('GIT-22: every commit the app writes names the app user — display name an
 test('GIT-23: a newer access.json loaded quietly — what changed in the viewer\'s own rights, in words (TC-GIT-15)', () => {
   const policy = defaultPolicy(); policy.defaultRole = 'Team Member'
   const before = rightsFor(policy, 'ana@example.com')
-  const granted = structuredClone(policy); granted.roles['Team Member'].actions.push('ondemand.edit'); granted.roles['Team Member'].areas.push('snapshots')
+  const granted = structuredClone(policy); granted.roles['Team Member'].actions.push('ondemand.edit'); granted.roles['Team Member'].areas.push('health')
   const changes = rightsChanges(before, rightsFor(granted, 'ana@example.com'))
-  assert.deepEqual(changes, ['you now see Snapshots', 'you can now edit On-Demand data (rows)'])
-  assert.equal(accessChangedText('Rita Gomez', changes), 'Your access was changed by Rita Gomez: you now see Snapshots; you can now edit On-Demand data (rows).')
+  assert.deepEqual(changes, ['you now see Backlog Health', 'you can now edit On-Demand data (rows)'])
+  assert.equal(accessChangedText('Rita Gomez', changes), 'Your access was changed by Rita Gomez: you now see Backlog Health; you can now edit On-Demand data (rows).')
   const owner = structuredClone(policy); owner.members['ana@example.com'] = ['Tool Owner']
   const removed = structuredClone(owner); removed.roles['Tool Owner'].actions = removed.roles['Tool Owner'].actions.filter((action) => action !== 'ondemand.setup')
   assert.deepEqual(rightsChanges(rightsFor(owner, 'ana@example.com'), rightsFor(removed, 'ana@example.com')), ['“Set up On-Demand pages (pages, columns, options)” removed'])

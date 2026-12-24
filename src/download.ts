@@ -1,5 +1,4 @@
 import type { AppState } from './domain'
-import { csvSafe } from './csv'
 import { withoutMyViews } from './myViews'
 
 function saveBlob(contents: BlobPart, mime: string, filename: string) {
@@ -9,20 +8,6 @@ function saveBlob(contents: BlobPart, mime: string, filename: string) {
   anchor.download = filename
   anchor.click()
   URL.revokeObjectURL(url)
-}
-
-const quote = (value: unknown) => `"${csvSafe(value).replaceAll('"', '""')}"`
-
-export function exportEffortCsv(state: AppState, month?: string) {
-  const rows = state.efforts
-    .filter((effort) => !month || effort.month === month)
-    .map((effort) => {
-      const activity = state.activities.find((item) => item.id === effort.activityId)
-      const resource = state.people.find((person) => person.id === activity?.resourceId)
-      return [activity?.name, activity?.type, resource?.name, effort.month, effort.classification, effort.plannedHours, effort.actualHours, effort.baselineHours, effort.notes]
-    })
-  const header = ['Activity', 'Type', 'Resource', 'Month', 'Classification', 'Planned Hours', 'Actual Hours', 'Baseline Hours', 'Notes']
-  saveBlob([header, ...rows].map((row) => row.map(quote).join(',')).join('\r\n'), 'text/csv;charset=utf-8', `demand-planning-${month || 'all'}.csv`)
 }
 
 export function exportStateJson(state: AppState) {

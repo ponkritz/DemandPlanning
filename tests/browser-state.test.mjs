@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { IDBFactory } from 'fake-indexeddb'
 import { indexedStateRepository, loadBrowserState, createStateWriter, validateBackup, legacyStateKey } from '../src/browserState.ts'
 
-const emptyState = () => ({ schemaVersion: 1, people: [], activities: [], efforts: [], baselines: [], periods: [], releases: [], audits: [], snapshots: [], masters: [] })
+const emptyState = () => ({ schemaVersion: 1, periods: [], audits: [] })
 const legacy = (value) => { const entries = new Map(value === null ? [] : [[legacyStateKey, value]]); return { entries, getItem: (key) => entries.get(key) ?? null } }
 
 test('IndexedDB persists a backlog larger than typical localStorage budgets and reads it after reopening', async () => {
@@ -20,13 +20,13 @@ test('IndexedDB persists a backlog larger than typical localStorage budgets and 
 
 test('legacy snapshot migrates only into an empty database and remains untouched as rollback copy', async () => {
   const repository = indexedStateRepository(new IDBFactory())
-  const state = { ...emptyState(), people: [{ id: 'example', name: 'Synthetic resource' }] }
+  const state = { ...emptyState(), audits: [{ id: 'example', name: 'Synthetic resource' }] }
   const storage = legacy(JSON.stringify(state))
   const first = await loadBrowserState(repository, storage, emptyState())
   assert.equal(first.source, 'migrated')
   assert.deepEqual(first.state, state)
   assert.equal(storage.getItem(legacyStateKey), JSON.stringify(state))
-  const updated = { ...state, people: [{ id: 'new', name: 'Newer saved resource' }] }
+  const updated = { ...state, audits: [{ id: 'new', name: 'Newer saved resource' }] }
   await repository.write(updated)
   const second = await loadBrowserState(repository, storage, emptyState())
   assert.equal(second.source, 'indexeddb')
@@ -69,13 +69,13 @@ test('serialized saves cannot complete out of order and later retry recovers aft
   const write = createStateWriter({ read: async () => undefined, write: async (state) => {
     count++
     if (count === 1) { await gate; throw new Error('First save aborted') }
-    completed.push(state.people[0].name)
+    completed.push(state.audits[0].name)
   } })
-  const state = { ...emptyState(), people: [{ name: 'Second revision' }] }
+  const state = { ...emptyState(), audits: [{ name: 'Second revision' }] }
   const first = write(emptyState())
   const failed = assert.rejects(first, /aborted/)
   const second = write(state)
-  state.people[0].name = 'External mutation'
+  state.audits[0].name = 'External mutation'
   await new Promise((resolve) => setImmediate(resolve))
   assert.equal(count, 1)
   unblock()
@@ -95,16 +95,18 @@ test('aborted IndexedDB transaction is not reported as a committed save', async 
     })
     return request
   } }
-  await assert.rejects(indexedStateRepository(wrapped).write({ ...emptyState(), people: [{ name: 'Not committed' }] }), /abort|failed/i)
+  await assert.rejects(indexedStateRepository(wrapped).write({ ...emptyState(), audits: [{ name: 'Not committed' }] }), /abort|failed/i)
   assert.deepEqual(await repository.read(), emptyState())
 })
 
 test('backup validation rejects unsupported schemas, malformed arrays and invalid Azure records', () => {
   assert.deepEqual(validateBackup(emptyState()), emptyState())
   assert.throws(() => validateBackup({ ...emptyState(), schemaVersion: 99 }))
-  assert.throws(() => validateBackup({ ...emptyState(), activities: {} }))
-  assert.throws(() => validateBackup({ ...emptyState(), people: [null] }))
+  assert.throws(() => validateBackup({ ...emptyState(), audits: {} }))
+  assert.throws(() => validateBackup({ ...emptyState(), audits: [null] }))
   assert.throws(() => validateBackup({ ...emptyState(), azureWorkItems: [{ id: 1 }] }))
+  const old = { ...emptyState(), people: [{ id: 'u1' }], activities: [], efforts: [], baselines: [], releases: [], snapshots: [], masters: [], releasePlans: [] }
+  assert.deepEqual(validateBackup(old), emptyState(), 'data saved by an earlier version still loads; the fields of removed pages are dropped')
   const item = { key: 'o/p/1', id: 1, organization: 'o', project: 'p', title: 't', workItemType: 'Document', state: 'Approved', assignedTo: '', areaPath: 'p', iterationPath: 'p', tags: '', url: '', syncedAt: '2026-10-20T10:00:00Z' }
   const view = { connectionId: 'dp', name: 'DP', role: 'release-source', organization: 'o', project: 'p', query: '', fetchedAt: '2026-10-20T10:00:00Z', items: [item] }
   assert.doesNotThrow(() => validateBackup({ ...emptyState(), azureSources: [view] }))

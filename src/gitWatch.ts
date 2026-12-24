@@ -42,7 +42,6 @@ const fileNames: [RegExp, string][] = [
   [/(^|\/)personal-views\/[^/]+\.json$/, 'Your views'],
   [/(^|\/)history-hours\.json$/, 'Historical hours'],
   [/(^|\/)broadcasts\.json$/, 'Broadcasts'],
-  [/(^|\/)kpi-tracker\.json$/, 'KPI tracker'],
   [/(^|\/)tool-validations\.json$/, 'Tool Validations master list'],
   [/(^|\/)pi-review-form\.json$/, 'PI Review form'],
   [/(^|\/)shared-lists\.json$/, 'Built-in lists'],
@@ -114,7 +113,7 @@ export function pagesOfFile(path: string, planningPath: string, dashboardsReadin
   const folder = folderOf(planningPath)
   const name = folder && path.startsWith(`${folder}/`) ? path.slice(folder.length + 1) : path
   // GIT-41: the planning data's part files (setup/ next to the data file) and, while there are none, the single file.
-  if (isPlanningPath(path, planningPath)) return { pages: ['admin:*'], quiet: 'planning', loader: 'planning' }
+  if (isPlanningPath(path, planningPath)) return { pages: ['admin:*', 'people'], quiet: 'planning', loader: 'planning' }
   // OND-31: a row-file page's page.json and rows folder are the page's data; its locks (OND-35, on the branch `locks`, or
   // in the folder locks/ of the data branch) never raise a notice.
   if (/^locks\//.test(name)) return { pages: [], loader: 'none' }
@@ -130,7 +129,7 @@ export function pagesOfFile(path: string, planningPath: string, dashboardsReadin
   if (name === 'personal-views-defaults.json' || /^personal-views\/[^/]+\.json$/.test(name)) return { pages: ['admin:my', 'admin:look'], quiet: 'views', loader: 'views' }
   // GIT-23: the roles are loaded quietly on every page (rights update in place); only Admin → People & access, where
   // someone may be editing them, shows the notice.
-  if (name === 'access.json') return { pages: ['admin:resources'], quiet: 'access', loader: 'access' }
+  if (name === 'access.json') return { pages: ['admin:resources', 'people'], quiet: 'access', loader: 'access' }
   // GIT-28: qe-mapping.json is not read by the app (QE Mapping removed): a change to it never raises a notice.
   if (name === 'qe-mapping.json') return { pages: [], loader: 'none' }
   // DSC-08: the PI review store (one file per person, written after every post and by the check) is read again when a
@@ -144,13 +143,12 @@ export function pagesOfFile(path: string, planningPath: string, dashboardsReadin
   if (name === 'azure-views.json') return { pages: ['admin:connections', 'admin:storage'], loader: 'connections' }
   if (name === 'monthly-pack-setup.json' || /^monthly-pack\/\d{4}-\d{2}\.json$/.test(name)) return { pages: ['pulse', 'admin:pages'], loader: 'monthlyPack' }
   if (name === 'history-hours.json') return { pages: [...reportPages, 'admin:storage'], loader: 'history' }
-  if (name === 'kpi-tracker.json') return { pages: ['kpitracker'], loader: 'remount' }
   // TVL-02: the Tool Validations master list is shown on its Release page (a read-only view of the board page).
   if (name === 'tool-validations.json') return { pages: ['board'], loader: 'toolValidations' }
   // PIR-19: the PI Review form setup is loaded quietly on every page (the form, the comment and the split follow it);
-  // only Admin → PI Review setup (SET-42: the Dates and reminders, the form, the Meeting presentation and its Groups), where
+  // only PI Review, for who may set it up (SET-80: the Dates and reminders, the form, the Meeting presentation and its Groups), where
   // someone may be editing it, shows the notice.
-  if (name === 'pi-review-form.json') return { pages: ['admin:pireview'], quiet: 'piForm', loader: 'piForm' }
+  if (name === 'pi-review-form.json') return { pages: ['pireview'], quiet: 'piForm', loader: 'piForm' }
   // LST-02: the built-in lists are loaded quietly on every page (the columns follow them); only Admin → Feature
   // setup, where someone may be refreshing one, shows the notice.
   if (name === 'shared-lists.json') return { pages: ['admin:epics'], quiet: 'lists', loader: 'sharedLists' }

@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="760" viewBox="0 0 1280 760" font-family="Inter,Segoe UI,Arial,sans-serif">
+<title>Data flow: where the data comes from and where it goes</title>
+<defs><marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2563a8"/></marker><marker id="w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b4540a"/></marker><marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2f7d4f"/></marker></defs>
+<rect width="1280" height="760" fill="#f6f8fa"/>
+<text x="30" y="34" font-size="13" font-weight="700" letter-spacing="1.5" fill="#526070">COMES FROM</text>
+<text x="470" y="34" font-size="13" font-weight="700" letter-spacing="1.5" fill="#526070">THE APP</text>
+<text x="950" y="34" font-size="13" font-weight="700" letter-spacing="1.5" fill="#526070">GOES TO</text>
+<rect x="30" y="50" width="300" height="96" rx="10" fill="#fff" stroke="#2563a8" stroke-width="2"/>
+<text x="48" y="79" font-size="17" font-weight="700" fill="#1d2939">Azure DevOps cloud</text>
+<text x="48" y="101" font-size="14" fill="#526070">Features, stories, Tasks, hours,</text>
+<text x="48" y="120" font-size="14" fill="#526070">sprints, comments</text>
+<rect x="30" y="204" width="300" height="96" rx="10" fill="#fff" stroke="#2563a8" stroke-width="2"/>
+<text x="48" y="233" font-size="17" font-weight="700" fill="#1d2939">On-premises servers</text>
+<text x="48" y="255" font-size="14" fill="#526070">Releases and documents of</text>
+<text x="48" y="274" font-size="14" fill="#526070">the streams · read only</text>
+<rect x="30" y="360" width="300" height="96" rx="10" fill="#fff" stroke="#2563a8" stroke-width="2"/>
+<text x="48" y="389" font-size="17" font-weight="700" fill="#1d2939">Windchill</text>
+<text x="48" y="411" font-size="14" fill="#526070">Release documents, live or as</text>
+<text x="48" y="430" font-size="14" fill="#526070">an export file · read only</text>
+<rect x="30" y="514" width="300" height="96" rx="10" fill="#fff" stroke="#2563a8" stroke-width="2"/>
+<text x="48" y="543" font-size="17" font-weight="700" fill="#1d2939">Files you choose</text>
+<text x="48" y="565" font-size="14" fill="#526070">Excel, CSV, backup, PowerPoint</text>
+<text x="48" y="584" font-size="14" fill="#526070">template</text>
+<rect x="470" y="50" width="340" height="560" rx="16" fill="#e9f3ed" stroke="#2f7d4f" stroke-width="2"/><text x="640.0" y="84" font-size="18" font-weight="700" fill="#1d2939" text-anchor="middle">Browser or desktop app</text>
+<rect x="495" y="104" width="290" height="134" rx="10" fill="#fff" stroke="#2f7d4f" stroke-width="2"/>
+<text x="513" y="133" font-size="17" font-weight="700" fill="#1d2939">Pages and charts</text>
+<text x="513" y="155" font-size="14" fill="#526070">Releases, hours, capacity, PI</text>
+<text x="513" y="174" font-size="14" fill="#526070">Review, reports, dashboards and</text>
+<text x="513" y="193" font-size="14" fill="#526070">the pages you add</text>
+<rect x="495" y="290" width="290" height="134" rx="10" fill="#fff" stroke="#2f7d4f" stroke-width="2"/>
+<text x="513" y="319" font-size="17" font-weight="700" fill="#1d2939">Kept on this computer</text>
+<text x="513" y="341" font-size="14" fill="#526070">Last data fetched, connections,</text>
+<text x="513" y="360" font-size="14" fill="#526070">work email, drafts and your own</text>
+<text x="513" y="379" font-size="14" fill="#526070">settings</text>
+<rect x="495" y="476" width="290" height="114" rx="10" fill="#fff" stroke="#2f7d4f" stroke-width="2"/>
+<text x="513" y="505" font-size="17" font-weight="700" fill="#1d2939">Tokens</text>
+<text x="513" y="527" font-size="14" fill="#526070">One per server and one for Git.</text>
+<text x="513" y="546" font-size="14" fill="#526070">Sent only to the server they</text>
+<text x="513" y="565" font-size="14" fill="#526070">belong to</text>
+<path d="M610.0 242V286" stroke="#2f7d4f" stroke-width="2.5" marker-end="url(#g)"/><path d="M670.0 286V242" stroke="#2f7d4f" stroke-width="2.5" marker-end="url(#g)"/>
+<rect x="950" y="50" width="300" height="96" rx="10" fill="#fff" stroke="#b4540a" stroke-width="2"/>
+<text x="968" y="79" font-size="17" font-weight="700" fill="#1d2939">Azure DevOps cloud</text>
+<text x="968" y="101" font-size="14" fill="#526070">Work items, hours and comments</text>
+<text x="968" y="120" font-size="14" fill="#526070">you save</text>
+<rect x="950" y="190" width="300" height="172" rx="10" fill="#fff" stroke="#b4540a" stroke-width="2"/>
+<text x="968" y="219" font-size="17" font-weight="700" fill="#1d2939">Git storage</text>
+<text x="968" y="241" font-size="14" fill="#526070">The team’s GitHub repository:</text>
+<text x="968" y="260" font-size="14" fill="#526070">shared setup, roles, added pages,</text>
+<text x="968" y="279" font-size="14" fill="#526070">records, stream data, history.</text>
+<text x="968" y="298" font-size="14" fill="#526070">Everyone with access to the</text>
+<text x="968" y="317" font-size="14" fill="#526070">repository can read it</text>
+<rect x="950" y="398" width="300" height="96" rx="10" fill="#fff" stroke="#b4540a" stroke-width="2"/>
+<text x="968" y="427" font-size="17" font-weight="700" fill="#1d2939">Files you download</text>
+<text x="968" y="449" font-size="14" fill="#526070">Excel, CSV, PowerPoint, HTML,</text>
+<text x="968" y="468" font-size="14" fill="#526070">PDF, JSON backup</text>
+<rect x="950" y="514" width="300" height="96" rx="10" fill="#fff" stroke="#b4540a" stroke-width="2"/>
+<text x="968" y="543" font-size="17" font-weight="700" fill="#1d2939">Published page</text>
+<text x="968" y="565" font-size="14" fill="#526070">One HTML file with its data, saved</text>
+<text x="968" y="584" font-size="14" fill="#526070">where you choose</text>
+<path d="M330 98 L466 98" fill="none" stroke="#2563a8" stroke-width="2.5" marker-end="url(#r)"/>
+<circle cx="398" cy="98" r="13" fill="#2563a8"/><text class="flow" x="398" y="103" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">1</text>
+<path d="M330 252 L466 252" fill="none" stroke="#2563a8" stroke-width="2.5" marker-end="url(#r)"/>
+<circle cx="398" cy="252" r="13" fill="#2563a8"/><text class="flow" x="398" y="257" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">2</text>
+<path d="M330 408 L466 408" fill="none" stroke="#2563a8" stroke-width="2.5" marker-end="url(#r)"/>
+<circle cx="398" cy="408" r="13" fill="#2563a8"/><text class="flow" x="398" y="413" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">3</text>
+<path d="M330 562 L466 562" fill="none" stroke="#2563a8" stroke-width="2.5" marker-end="url(#r)"/>
+<circle cx="398" cy="562" r="13" fill="#2563a8"/><text class="flow" x="398" y="567" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">4</text>
+<path d="M810 98 L946 98" fill="none" stroke="#b4540a" stroke-width="2.5" marker-end="url(#w)"/>
+<circle cx="878" cy="98" r="13" fill="#b4540a"/><text class="flow" x="878" y="103" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">5</text>
+<path d="M810 246 L946 246" fill="none" stroke="#b4540a" stroke-width="2.5" marker-end="url(#w)"/>
+<circle cx="878" cy="246" r="13" fill="#b4540a"/><text class="flow" x="878" y="251" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">6</text>
+<path d="M950 310 L814 310" fill="none" stroke="#2563a8" stroke-width="2.5" marker-end="url(#r)"/>
+<circle cx="882" cy="310" r="13" fill="#2563a8"/><text class="flow" x="882" y="315" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">7</text>
+<path d="M810 446 L946 446" fill="none" stroke="#b4540a" stroke-width="2.5" marker-end="url(#w)"/>
+<circle cx="878" cy="446" r="13" fill="#b4540a"/><text class="flow" x="878" y="451" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">8</text>
+<path d="M810 562 L946 562" fill="none" stroke="#b4540a" stroke-width="2.5" marker-end="url(#w)"/>
+<circle cx="878" cy="562" r="13" fill="#b4540a"/><text class="flow" x="878" y="567" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">9</text>
+<rect x="470" y="680" width="340" height="68" rx="10" fill="#fff" stroke="#2563a8" stroke-width="2"/>
+<text x="488" y="709" font-size="17" font-weight="700" fill="#1d2939">App updates</text>
+<text x="488" y="731" font-size="14" fill="#526070">The app’s own address and GitHub Releases</text>
+<path d="M640.0 680 L640.0 614" fill="none" stroke="#2563a8" stroke-width="2.5" marker-end="url(#r)"/>
+<circle cx="640" cy="654.92" r="13" fill="#2563a8"/><text class="flow" x="640" y="659.92" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">10</text>
+<path d="M30 690h44" stroke="#2563a8" stroke-width="2.5" marker-end="url(#r)"/><text x="86" y="695" font-size="14" fill="#1d2939">Read into the app</text><path d="M30 722h44" stroke="#b4540a" stroke-width="2.5" marker-end="url(#w)"/><text x="86" y="727" font-size="14" fill="#1d2939">Written by the app</text><text x="950" y="695" font-size="14" fill="#526070">The numbers are explained in the</text><text x="950" y="714" font-size="14" fill="#526070">table below the chart.</text>
+</svg>

@@ -29,15 +29,15 @@ import { groupOf } from '../history'
 import { fetchTeamMembers } from '../azureDevOps'
 import { HistoryPanel } from '../components/HistoryPanel'
 import type { HistoryStore } from '../useHistory'
-import { PageLayoutPanel, StartViewPanel, ThemePanel } from '../components/LookAndFeel'
+import { PageLayoutPanel, RememberPanel, StartViewPanel, ThemePanel } from '../components/LookAndFeel'
 import type { StartView } from '../homeTiles'
 import { EmptyState, Info, Modal, Notice, Page, Panel, Pill, SettingsSummary } from '../components/ui'
-import { formatDate, formatDateTime, formatHours, monthName } from '../format'
+import { formatDate, formatHours, monthName } from '../format'
 import { utcToday } from '../businessTime'
 import { azureResources, capacityContext, capacityModel, profileKeyOf, profileOf, type CapacityRoles, normalizeCapacitySettings, normalizeProfiles, resourceRows, type CapacitySettings, type MonthLock, type ResourceProfile, type SharedTimeRule } from '../capacity'
 import type { AzureWorkspace } from '../useAzureWorkspace'
 import type { GitStorage } from '../useGitStorage'
-import { GitStoragePanel, GitSyncBar } from '../components/GitStorage'
+import { GitSyncBar } from '../components/GitStorage'
 import { chooseSetup } from '../featureSetup'
 import { needsQePage } from '../qePage'
 import { RetiredFilesPanel } from '../components/RetiredFiles'
@@ -66,7 +66,6 @@ import type { FeatureSetup } from '../useFeatureSetup'
 import type { Access } from '../useAccess'
 import type { PageProps } from './types'
 import { sectionsFor, shownSettingsTab, subSectionsFor, subSectionsKey, type AdminTab, type SettingsTab } from '../settingsTabs'
-import type { PiSetupPart } from './PiReviewSetupPage'
 import { SectionTabs, type Section } from '../components/SectionTabs'
 import { RecordsSetupPanel } from '../components/RecordsSetupPanel'
 // RCF-06: the field editor of a kind and the records' code, loaded when a kind's section or its ⚙ is opened (NFR-08).
@@ -76,6 +75,8 @@ const RecordFieldsPanel = lazy(() => import('../components/RecordFieldsPanel').t
 // UI-52: Admin → Design defaults, loaded when opened.
 const DesignDefaultsPage = lazy(() => import('../components/DesignDefaultsPage').then((module) => ({ default: module.DesignDefaultsPage })))
 const AppLocationPanel = lazy(() => import('../components/AppLocationPanel').then((module) => ({ default: module.AppLocationPanel })))
+const GitHistoryPanel = lazy(() => import('../components/GitHistoryPanel').then((module) => ({ default: module.GitHistoryPanel })))
+const BackupPanel = lazy(() => import('../components/BackupPanel').then((module) => ({ default: module.BackupPanel })))
 const BroadcastsPanel = lazy(() => import('../components/BroadcastsPanel').then((module) => ({ default: module.BroadcastsPanel })))
 const RecordFeatureEpicPanel = lazy(() => import('../components/RecordFeatureEpicPanel').then((module) => ({ default: module.RecordFeatureEpicPanel })))
 import { recordKinds, type RecordKindKey } from '../recordsSetup'
@@ -87,16 +88,15 @@ import { applyCapacityPart, capacityParts, settingValueText } from '../settingSa
 import { CapacitySettingEditor } from '../components/CapacitySettingEditors'
 
 // SET-46, SET-47, SET-52: ONE setting's editor for a ⚙ pop-up of a page (the person may change it) — the same editor and
-// save as on the Admin page. stream: the stream of a Release Details page or of a row; countsMonth: the month whose
-// Release counts are edited (fixed with the stream); blocked: why nothing is saved here (View as); onCancel: Cancel of
+// save as on the Admin page. stream: the stream of a Release Details page or of a row;  blocked: why nothing is saved here (View as); onCancel: Cancel of
 // an editor with its own Cancel / Save.
-export interface PageSettingsOnly { setting: SettingId; stream?: string; countsMonth?: string; blocked?: string; onCancel: () => void }
+export interface PageSettingsOnly { setting: SettingId; stream?: string; blocked?: string; onCancel: () => void }
 
 const shortMonthName = (month: string) => new Intl.DateTimeFormat('en', { month: 'short', year: 'numeric' }).format(new Date(`${month}-01T00:00:00`))
 
 // The Windchill host and views setup is hidden (Windchill exports are imported under Release Details instead).
 // Everyone sets up their own connections and tokens here; the shared sections need the role right to manage them.
-export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, git, access, featureSetup, epicSetup, sharedLists, setupSteps = [], onSearch = () => undefined, monthlyPack, history, loadEverything, onOpenBoard, tab: requested, onOpenTab, look, piReview, piGroups, pagesMenu, listsOwner = false, only, pageNameOf, linkPages }: PageProps & { adminDraft?: import('../settingsTabs').AdminDraft; clearAdminDraft?: () => void; linkPages?: LinkPage[]; only?: PageSettingsOnly; pageNameOf?: (key: string) => string | null; piReview?: (part: PiSetupPart) => ReactNode; piGroups?: ReactNode; pagesMenu?: ReactNode; listsOwner?: boolean; look?: { startView: StartView; onStartView: (view: StartView) => void; onCustomizeMenu: () => void }; tab: SettingsTab; onOpenTab: (tab: SettingsTab, section?: string) => void; azure: AzureWorkspace; git: GitStorage; access: Access; featureSetup: FeatureSetup; epicSetup: EpicSetupStore; sharedLists?: SharedListsEnv; setupSteps?: SetupStep[]; onSearch?: () => void; monthlyPack: MonthlyPackStore; history: HistoryStore; loadEverything: () => Promise<{ loaded: string[]; failed: string[] }> | null; onOpenBoard: () => void }) {
+export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, git, access, featureSetup, epicSetup, sharedLists, setupSteps = [], onSearch = () => undefined, monthlyPack, history, loadEverything, onOpenBoard, tab: requested, onOpenTab, look, pagesMenu, listsOwner = false, only, alone, pageNameOf, linkPages }: PageProps & { adminDraft?: import('../settingsTabs').AdminDraft; clearAdminDraft?: () => void; linkPages?: LinkPage[]; only?: PageSettingsOnly; alone?: 'people'; pageNameOf?: (key: string) => string | null; pagesMenu?: ReactNode; listsOwner?: boolean; look?: { startView: StartView; onStartView: (view: StartView) => void; onCustomizeMenu: () => void }; tab: SettingsTab; onOpenTab: (tab: SettingsTab, section?: string) => void; azure: AzureWorkspace; git: GitStorage; access: Access; featureSetup: FeatureSetup; epicSetup: EpicSetupStore; sharedLists?: SharedListsEnv; setupSteps?: SetupStep[]; onSearch?: () => void; monthlyPack: MonthlyPackStore; history: HistoryStore; loadEverything: () => Promise<{ loaded: string[]; failed: string[] }> | null; onOpenBoard: () => void }) {
   const [everything, setEverything] = useState<{ busy: boolean; loaded?: string[]; failed?: string[] }>({ busy: false })
   // GIT-33, GIT-34: Load everything runs as the background job of the forced load (Jobs done); one at a time.
   const loadJobRunning = useSyncExternalStore(subscribeJobs, anyLoadRunning)
@@ -359,10 +359,6 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
   const releaseEpic = (only?.setting !== 'releaseClass' ? 0 : only.stream === 'DP' ? dpBulk : only.stream === 'IOCC' ? ioccBulk : only.stream === 'Content' ? contentBulk : 0) || 0
   const facts = { policy: Boolean(access.policy), toolOwner: toolOwnerExists(access.policy), epicSetups: epicSetup.file?.epics.filter((entry) => entry.fields.length).length ?? 0, sharedFeatureSetups: featureSetup.shared?.epics.length ?? 0, bulkEpicsUnset: ([['DP', dpBulk], ['IOCC', ioccBulk], ['Content', contentBulk]] as const).filter(([, epicId]) => !epicId).map(([stream]) => stream), unsaved: git.dirty, gitConnected: git.connected, gitReadOnly: git.readOnly,
     ...setupGaps(featureSetup.shared, [{ stream: 'DP', epicId: dpBulk }, { stream: 'IOCC', epicId: ioccBulk }]) }
-  // ADM-04: the Changes, filtered by area and text.
-  const [auditFilter, setAuditFilter] = useState({ entity: '', text: '' })
-  const auditEntities = [...new Set(store.state.audits.map((item) => item.entity))].sort()
-  const auditShown = store.state.audits.filter((item) => (!auditFilter.entity || item.entity === auditFilter.entity) && (!auditFilter.text.trim() || `${item.entity} ${item.detail} ${item.action}`.toLowerCase().includes(auditFilter.text.trim().toLowerCase())))
   // SET-26, SET-27: the sections of an Admin page in the order of adminSections, only those the viewer may see.
   // LST-12: a co-owner of an On-Demand page creates and refreshes the built-in lists, so Lists is shown to them too.
   const sees = (action: Action) => can(action) || (action === 'lists.manage' && listsOwner)
@@ -374,7 +370,7 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
       ? <SectionTabs page={subSectionsKey(page, section.key)} label={`${section.label} sections`} sections={children.map((child) => ({ key: child.key, label: child.label, node: nodes[`${section.key}:${child.key}`] }))} />
       : nodes[section.key] }
   })
-  const connection = (part: 'mapping' | 'counts' | 'bulk' | 'views' | 'sample' | 'mybulk', extra: Partial<Parameters<typeof AzureConnections>[0]> = {}) => <AzureConnections section={part} azure={azure} store={store} git={git} onOpenBoard={onOpenBoard} canManage={can('streams.options')} canEnterCounts={can('release.counts')} canManageStreams={access.canManageStreams} {...extra} />
+  const connection = (part: 'mapping' | 'bulk' | 'views' | 'sample', extra: Partial<Parameters<typeof AzureConnections>[0]> = {}) => <AzureConnections section={part} azure={azure} store={store} git={git} onOpenBoard={onOpenBoard} canManage={can('streams.options')} canManageStreams={access.canManageStreams} {...extra} />
   const gitBar = <div className="shared-time-panel"><GitSyncBar git={git} /></div>
   // SET-47: the editors of the settings that share an Admin section with others, each on its own for a ⚙ pop-up.
   const bucketRulesPanel = <BucketRulesPanel settings={capacity} items={azure.items} month={month} canEdit={can('capacity.rules')} onSave={saveBucketRules} />
@@ -382,8 +378,8 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
   const capacityRolesPanel = <CapacityRolesPanel settings={capacity} canEdit={can('people.capacityRoles')} blocked={can('people.capacityRoles') ? capacityRolesReason : ''} onSave={saveCapacityRoles} />
   const releaseClass = only?.setting === 'releaseClass' ? only.stream : undefined
   // The panels of each Admin page by section — shown here; a page's ⚙ pop-up shows one setting's editor of them (`only`).
-  // SET-55: Git storage (with GIT-37's Load everything from Git) is shown in My settings → Servers and PATs.
-  const gitStorage = <><GitStoragePanel git={git} />{git.connected && <Panel className="connection-panel load-everything-panel" eyebrow="GIT" title="Load everything from Git" info="Loads everything shared through Git at once: planning data, the connection setup, on-prem view data, Windchill exports, access roles and the Feature setup. Data here is replaced only by newer data from Git; connections you changed here are kept."
+  // SET-55: Git storage (with GIT-37's Load everything from Git) is shown in My settings → Connections.
+  const gitStorage = <>{git.connected && <Panel className="connection-panel load-everything-panel" eyebrow="GIT" title="Load everything from Git" info="Loads everything shared through Git at once: planning data, the connection setup, on-prem view data, Windchill exports, access roles and the Feature setup. Data here is replaced only by newer data from Git; connections you changed here are kept."
         action={<button type="button" className="primary" disabled={loadJobRunning || git.isSample} onClick={() => { const done = loadEverything(); if (!done) return; setEverything({ busy: true }); void done.then((result) => setEverything({ busy: false, ...result })) }}>{loadJobRunning ? 'Loading in the background…' : 'Load everything from Git'}</button>}>
         {git.isSample && <Notice tone="warning">Synthetic sample data is loaded: loading from Git is disabled.</Notice>}
         {loadJobRunning && <Notice tone="info" className="load-job-running">A load from Git is running in the background — follow it in Background jobs (top bar); you can go on working.</Notice>}
@@ -392,10 +388,9 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
   const nodes = {
     connections: {
       // SET-29: Stream mapping, with the Epics to match Features in on each stream's row.
-      // SET-34: in a Release Details page's settings, the row of its stream only and its Release counts.
+      // SET-34: in a Release Details page's settings, the row of its stream only.
       // CON-155: a stream's connection is removed for everyone from its Stream mapping row (the right of CON-109, as under Other views).
       mapping: connection('mapping', { canRemoveForEveryone: access.canManageStreams, viewingAs: Boolean(access.viewingAs), ...(only?.stream ? { stream: only.stream } : {}) }),
-      counts: connection('counts', only?.stream ? { stream: only.stream, countsMonth: only.countsMonth } : {}),
       bulk: connection('bulk'),
     } as Record<string, ReactNode>,
     storage: {
@@ -405,12 +400,9 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
       shared: <><RetiredFilesPanel git={git} viewingAs={Boolean(access.viewingAs)} toolOwner={access.rights.roles.includes('Tool Owner')} staleQeEpics={([['DP', dpBulk], ['IOCC', ioccBulk]] as const).flatMap(([stream, id]) => id && needsQePage(chooseSetup(featureSetup.setups, id, true).setup) ? [`Epic #${id} (${streamLabel(stream)})`] : [])} /><AzureViewsGitPanel git={git} azure={azure} /></>,
       // HIS-01: Historical hours.
       history: <HistoryPanel history={history} git={git} items={azure.items} profileNames={Object.keys(capacityContext(store.state).profiles ?? {})} editable={git.connected && !git.readOnly && !git.isSample} importedBy={access.email} />,
-      // ADM-04: the Changes.
-      changes: <Panel eyebrow="CHANGES" title="Changes" info="The changes made to the shared planning data, newest first, with who and what. Filter by area or text.">
-        <div className="query-toolbar"><select aria-label="Area" value={auditFilter.entity} onChange={(event) => setAuditFilter({ ...auditFilter, entity: event.target.value })}><option value="">All areas</option>{auditEntities.map((entity) => <option key={entity}>{entity}</option>)}</select><input className="search" aria-label="Search changes" placeholder="Search changes" value={auditFilter.text} onChange={(event) => setAuditFilter({ ...auditFilter, text: event.target.value })} /><small className="muted">{auditShown.length} of {store.state.audits.length}</small></div>
-        {auditShown.slice(0, 200).map((item) => <div className="audit-row" key={item.id}><span>{item.action}</span><div><strong>{item.entity}</strong><small>{item.detail}</small></div><time>{formatDateTime(item.timestamp)}</time></div>)}
-        {!store.state.audits.length && <EmptyState title="No changes recorded yet." detail="Changes made in the app will appear here." />}
-      </Panel>,
+      // GIT-67, GIT-68: the Git history.
+      githistory: <Suspense fallback={<p className="muted" role="status">Loading the Git history…</p>}><GitHistoryPanel git={git} /></Suspense>,
+      backup: <Suspense fallback={<p className="muted" role="status">Loading the backup…</p>}><BackupPanel store={store} /></Suspense>,
       // Demo data: the synthetic sample, and Reset synthetic MVP data for the holders of storage.shared (as on History before).
       sample: connection('sample', can('storage.shared') ? { onResetDemo: () => store.reset() } : {}),
     } as Record<string, ReactNode>,
@@ -428,7 +420,7 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
     capacity: {
       capacity: <>{can('capacity.settings') && <Panel eyebrow="CAPACITY" title="Capacity and absence" info="Used by the Dashboard to compute available hours and utilization. Saved with the planning data in Git (with the holidays and common activities), so everyone who loads from Git gets the same settings.">
         {/* CAP-34 (moved here from People, CAP-61): who counts in the month's capacity, and the regional holidays. */}
-        {resources.length > 0 && <Notice tone="info"><strong>Capacity in {monthName(month)}: {counted.length} {counted.length === 1 ? 'person' : 'people'}, {formatHours(sumOf((person) => person.available))}h available</strong> = {formatHours(sumOf((person) => person.funded))}h contractual − {formatHours(sumOf((person) => person.absence))}h absence (PTO, sick, unplanned leave, public holidays, other absence). Actual utilization = Total actual (project work, training, other NPRA, common activities) ÷ Available hours. <Info label="Who counts">Counted: everyone with a {monthName(month)} Time Writing Task (absence included), employed that month (Time tracking started / Left on), not removed. Per person: working days employed × {capacity.hoursPerDay}h (contractual), less absence and the public holidays of their region; never below 0. The team total is the sum.<br />{counted.map((person) => `${person.name} ${formatHours(person.available)}h`).join(' · ') || 'Nobody yet.'}{monthModel.people.some((person) => person.name === 'Unassigned') ? ' · Tasks without an assignee (Unassigned) are not in this total.' : ''}</Info></Notice>}
+        {resources.length > 0 && <Notice tone="info"><strong>Capacity in {monthName(month)}: {counted.length} {counted.length === 1 ? 'person' : 'people'}, {formatHours(sumOf((person) => person.available))}h available</strong> = {formatHours(sumOf((person) => person.funded))}h Funded Hours − {formatHours(sumOf((person) => person.absence))}h absence (PTO, sick, unplanned leave, public holidays, other absence){sumOf((person) => person.standardDeductions ?? 0) > 0 ? ` − ${formatHours(sumOf((person) => person.standardDeductions ?? 0))}h standard deductions` : ''}. Actual utilization = Total actual (project work, training, other NPRA, common activities) ÷ Available hours. <Info label="Who counts">Counted: everyone with a {monthName(month)} Time Writing Task (absence included), employed that month (Time tracking started / Left on), not removed. Per person: working days employed × {capacity.hoursPerDay}h (Funded Hours), less absence, the public holidays of their region and the standard deductions when set; never below 0. The team total is the sum.<br />{counted.map((person) => `${person.name} ${formatHours(person.available)}h`).join(' · ') || 'Nobody yet.'}{monthModel.people.some((person) => person.name === 'Unassigned') ? ' · Tasks without an assignee (Unassigned) are not in this total.' : ''}</Info></Notice>}
         {resources.length > 0 && <Notice tone={unmapped.length ? 'warning' : 'info'}>
           {holidays.length ? `Regional holidays in ${monthName(month)}: ${holidays.map((item) => `${item.region} ${formatHours(item.hours)}h → ${item.people} ${item.people === 1 ? 'person' : 'people'}`).join(' · ')}.` : `No regional holidays in ${monthName(month)}. Add a Feature such as "Public Holidays - India" under absence Epic #${capacity.absenceEpicId} with a "… - Time Writing" story and "<Month YYYY> | <Holiday>" Tasks.`}
           {unmapped.length > 0 && ` No region yet for ${unmapped.join(', ')}; regional holidays are not applied to them.`}
@@ -506,16 +498,6 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
       // BKL-57: the Features that track hours per User Story.
       storyhours: storyHours ? <HoursPerStoryPanel store={storyHours} items={azure.items} me={azure.creatorEmail} /> : null,
     } as Record<string, ReactNode>,
-    // SET-42: PI Review setup — one tab each (PIR-33, PIR-251
-    // Dates and reminders, PIR-29 Review form, PIR-58…PIR-62 Meeting presentation, PIR-110 PowerPoint template), and the Groups
-    // of the meeting (SET-39).
-    pireview: {
-      start: piReview?.('start'),
-      form: piReview?.('form'),
-      meeting: piReview?.('meeting'),
-      groups: piGroups,
-      template: piReview?.('template'),
-    } as Record<string, ReactNode>,
   }
   // SET-46, SET-47, SET-52: a ⚙ pop-up of a page — ONE setting's editor: the same panel, save and Git bar as on the
   // Admin pages (a capacity setting: its own small form; Insight thresholds: the insights of the setting only).
@@ -539,18 +521,18 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
     if (setting.sub && recordsEnv) return readOnly(<RecordsSetupPanel kind={setting.sub as RecordKindKey} env={only.blocked ? { ...recordsEnv, blocked: only.blocked } : recordsEnv} />)
     return readOnly(setting.tab === 'home' ? null : nodes[setting.tab as 'capacity'][setting.section])
   }
-  // SET-42: PI Review setup says in one sentence what its tabs hold.
+  // CAP-120: the page People — the People section alone, with the same list, editor and saves.
+  if (alone === 'people') return <Page>{nodes.resources.people}</Page>
   // UI-42: every second panel tinted on the pages of the Admin menu group — not on My settings or Look & feel.
-  return <Page alternatePanels={tab !== 'my' && tab !== 'look'} intro={tab === 'pireview' ? 'When PI Review starts, the fields of the PI review form and the headings each writes in the Feature’s Discussion, the PI Review Meeting presentation, its groups and its PowerPoint template — shared with everyone through Git.' : undefined}>
-    {tab === 'home' && <AdminOverview steps={setupSteps} facts={facts} git={git} audits={store.state.audits} showChanges={can('storage.shared')} onOpenTab={(page, section) => page === 'connections' && section === 'bulk' && !can('streams.options') ? onOpenTab('my', 'bulk') : onOpenTab(page, section)} onSearch={onSearch} />}
+  return <Page alternatePanels={tab !== 'my' && tab !== 'look'}>
+    {tab === 'home' && <AdminOverview steps={setupSteps} facts={facts} git={git} audits={store.state.audits} showChanges={can('storage.shared')} onOpenTab={onOpenTab} onSearch={onSearch} />}
     {tab === 'my' && <SectionTabs page="my" sections={[
       { key: 'email', label: 'Your work email', scope: 'you', node: <AzureConnections section="email" azure={azure} store={store} git={git} onOpenBoard={onOpenBoard} canManage={can('streams.options')} canManageStreams={access.canManageStreams} /> },
-      { key: 'servers', label: 'Servers and PATs', scope: 'you', node: <><AzureConnections section="servers" azure={azure} store={store} git={git} onOpenBoard={onOpenBoard} canManage={can('streams.options')} canManageStreams={access.canManageStreams} />{gitStorage}</> },
-      // SPD-08: the measurements of this computer, after Servers and PATs.
+      { key: 'servers', label: 'Connections', scope: can('layout.defaults') ? 'both' : 'you', node: <><AzureConnections section="servers" azure={azure} store={store} git={git} viewingAs={Boolean(access.viewingAs)} onOpenBoard={onOpenBoard} canManage={can('streams.options')} canManageStreams={access.canManageStreams} />{gitStorage}</> },
+      // SPD-08: the measurements of this computer, after Connections.
       { key: 'speed', label: 'Connection speed', scope: 'you', node: <ConnectionSpeedPanel profiles={azure.connectionProfiles} thresholds={speedThresholdsOf(store.state.capacitySettings)} viewingAs={Boolean(access.viewingAs)} failures={azure.fetchFailures} pageNameOf={pageNameOf} /> },
-      { key: 'myviews', label: 'My views', scope: 'you', node: <MyViewsPanel azure={azure} startersBlocked={startersBlocked({ email: azure.creatorEmail, connected: git.connected, isSample: azure.isSample || git.isSample, viewingAs: Boolean(access.viewingAs) })} /> },
-      // SET-29, AR-114: each person's own bulk creation Epics.
-      { key: 'bulk', label: 'My bulk creation Epics', scope: 'you', node: connection('mybulk') },
+      // PGB-95: My views moved to My Playground — the section is shown only while views of your own wait to move.
+      ...(azure.connectionProfiles.some((profile) => profile.mine) ? [{ key: 'myviews', label: 'My views', scope: 'you' as const, node: <MyViewsPanel azure={azure} waitReason={!git.connected ? 'connect Git storage (Connections) — they are kept in your own file in Git' : git.readOnly ? 'your Git token can read but not save' : git.isSample || azure.isSample ? 'synthetic sample data is loaded' : access.viewingAs ? 'you are viewing the app as someone else' : !azure.creatorEmail.trim() ? 'read your work email from your token (My settings)' : 'they move at the next start'} startersBlocked={startersBlocked({ email: azure.creatorEmail, connected: git.connected, isSample: azure.isSample || git.isSample, viewingAs: Boolean(access.viewingAs) })} /> }] : []),
       { key: 'patterns', label: 'My naming patterns', scope: 'you', node: <NamingPatternsPanel store={store} canManage mode="mine" /> },
       { key: 'usage', label: 'My page usage', scope: 'you', node: <UsagePanel /> },
     ]} />}
@@ -560,6 +542,7 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
       { key: 'layout', label: 'Page layout', scope: 'you', node: <PageLayoutPanel /> },
       { key: 'theme', label: 'Theme and zoom', scope: 'you', node: <ThemePanel desktop={Boolean(window.desktopZoom)} /> },
       ...(look ? [{ key: 'start', label: 'Start view and menu', scope: 'you' as const, node: <StartViewPanel startView={look.startView} onStartView={look.onStartView} onCustomizeMenu={look.onCustomizeMenu} /> }] : []),
+      { key: 'remember', label: 'Tabs and filters', scope: 'you', node: <RememberPanel /> },
     ]} />}
     {tab === 'pages' && <SectionTabs page="pages" sections={sections('pages', nodes.pages)} />}
     {tab === 'design' && <Suspense fallback={<p className="muted" role="status">Loading the design defaults…</p>}><DesignDefaultsPage store={store} git={git} canEdit={can('layout.defaults')} by={nameOf(azure.items, azure.creatorEmail)} can={sees} /></Suspense>}
@@ -568,7 +551,6 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
     {tab === 'resources' && <SectionTabs page="resources" sections={sections('resources', nodes.resources)} />}
     {tab === 'epics' && <SectionTabs page="epics" sections={sections('epics', nodes.epics)} />}
     {tab === 'mappings' && <SectionTabs page="mappings" sections={sections('mappings', nodes.mappings)} />}
-    {tab === 'pireview' && <SectionTabs page="pireview" sections={sections('pireview', nodes.pireview)} />}
   </Page>
 }
 

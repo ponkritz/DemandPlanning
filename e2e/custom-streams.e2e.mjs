@@ -20,7 +20,7 @@ const shot = async (page, name) => { if (!shots) return; mkdirSync(shots, { recu
 const setup = () => {
   localStorage.setItem('demand-planning-git-storage-v1', JSON.stringify({ owner: 'example', repo: 'storage', branch: 'main', path: 'planning-data.json' }))
   localStorage.setItem('demand-planning-git-token-v1', 'test-token')
-  // A cloud server with its PAT (My settings → Servers and PATs), so a stream's query can be set up on it.
+  // A cloud server with its PAT (My settings → Connections), so a stream's query can be set up on it.
   localStorage.setItem('demand-planning-servers-v1', JSON.stringify([{ serverUrl: '', organization: 'example' }]))
   localStorage.setItem('demand-planning-server-pats-v1', JSON.stringify({ 'https://dev.azure.com/example': 'test-pat' }))
 }
@@ -89,7 +89,18 @@ test('TC-STR-06: as Tool Owner add a stream “Labeling” (Azure DevOps, Like C
   const rules = (await dialog.getByLabel('Release rule', { exact: true }).locator('option').allInnerTexts()).map((label) => label.trim())
   assert.deepEqual(rules, ['Like Digital Platform — release from Area/Iteration path', 'Like Interoperability — grouped by area, name from title', 'Like Content / Model Releases — each document is a release by its title', 'Like Tool Validations — one per tool'])
   await dialog.getByLabel('Release rule', { exact: true }).selectOption({ label: 'Like Content / Model Releases — each document is a release by its title' })
-  assert.match(await text(dialog), /Every document is a release named by its Title/)
+  // STR-47: the field shows its example only; the explanations are in the one ⓘ, the rarely used fields are folded.
+  assert.match(await text(dialog), /Example: Title “Label Set ABC_RELEASE v4”/)
+  assert.equal(await dialog.locator('form small:visible').count(), 1, 'no help line but the example')
+  assert.equal(await dialog.getByLabel('Earlier names').isVisible(), false)
+  await dialog.getByText('More options').click()
+  assert.equal(await dialog.getByLabel('Earlier names').isVisible(), true)
+  await dialog.getByText('More options').click()
+  await dialog.getByRole('button', { name: 'About these fields' }).hover()
+  const help = page.getByText('Every document is a release named by its Title').first()
+  await help.waitFor()
+  await page.mouse.move(1, 1)
+  await help.waitFor({ state: 'hidden' })
   await shot(page, 'add-stream-dialog')
   await dialog.getByRole('button', { name: 'Add stream' }).click()
   await dialog.waitFor({ state: 'detached' })
@@ -256,6 +267,7 @@ test('TC-STR-18: the Stream mapping lists every stream with its sources and role
   await list.getByText('#4101 Labeling releases').click()
   await shot(page, 'add-stream-epic-picker')
   await page.keyboard.press('Escape')
+  await dialog.getByText('More options').click()
   await dialog.getByLabel('Other Epic IDs').fill('#5555')
   await dialog.getByRole('button', { name: 'Add stream' }).click()
   await dialog.waitFor({ state: 'detached' })

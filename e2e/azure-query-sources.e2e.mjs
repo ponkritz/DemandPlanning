@@ -207,7 +207,7 @@ test('TC-DSH-17, TC-DSH-18, TC-DSH-22, TC-DSH-23: a block over a stream’s quer
   await openDashboard(viewer.page)
   const reason = panel(viewer.page, 'Story points by person').locator('.notice', { hasText: 'This block cannot be shown:' })
   await reason.waitFor()
-  assert.equal(await text(reason), 'This block cannot be shown: Add your PAT for dev.azure.com/example in My settings → Servers and PATs to see this: an Azure query is read with each viewer’s own PAT, and you have none for that server here.')
+  assert.equal(await text(reason), 'This block cannot be shown: Add your PAT for dev.azure.com/example in My settings → Connections to see this: an Azure query is read with each viewer’s own PAT, and you have none for that server here.')
   await panel(viewer.page, 'DP releases by state').locator('.notice', { hasText: 'Not fetched yet: fetch Digital Platform from Azure DevOps' }).waitFor()
   await shot(panel(viewer.page, 'Story points by person'), 'no-pat-reason')
   assert.deepEqual(viewer.calls.filter((call) => call.includes('/_apis/wit/wiql/')), [], 'no read of the saved query without a PAT')

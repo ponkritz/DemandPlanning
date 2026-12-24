@@ -1,16 +1,18 @@
 import type { SettingsTab } from './settingsTabs'
-import { streamLabel } from './streams.ts'
+import { isRequired, type SetupRow } from './setupConnections.ts'
 
 // The "Get started" guide: the few things a first-time user configures, in order, each with a live status read from
-// the app. The four required steps make the app work for one person; the optional ones add the release streams and
-// the region-dependent views. The pop-up opens by itself while a required step is open (until dismissed).
+// the app: the team's connections, one step per row of My settings → Connections in the same order (CON-258), then
+// Fetch data and the region. Required: the Git storage, the Time Writing server, the servers set as Mandatory (CON-261) and the fetch. The pop-up opens by itself while a required step is open (until dismissed).
 export interface SetupFacts {
   gitConnected: boolean; gitReadOnly: boolean
-  timeWriting: boolean; email: string; pat: boolean
+  // email: the work email read from the token (CON-259). tokens: the rows whose token is saved here, by key.
+  connections: SetupRow[]; tokens: string[]; email: string
   fetched: boolean; sample: boolean
   region?: string; canManage: boolean
-  streams: { name: string; connected: boolean }[]
   fetchProblem?: FetchProblemKind
+  // NAV-103: the dev.azure.com organizations whose token is already saved here.
+  organizations?: string[]
 }
 export type StepState = 'done' | 'todo' | 'blocked'
 // NAV-41: why the Time Writing data could not be fetched — 'auth' (no, wrong or expired token), 'network' (no
@@ -23,38 +25,49 @@ export function fetchProblemKind(message: string): FetchProblemKind {
   if (/\bPAT\b|token/i.test(message)) return 'auth'
   return 'other'
 }
-// input (NAV-38): the value the step needs, entered in the pop-up itself — the Git token, your work email, your PAT.
-export type SetupInput = 'git-token' | 'email' | 'pat'
-export interface SetupStep { id: string; title: string; why: string; how: string[]; state: StepState; required: boolean; tab?: SettingsTab; section?: string; action?: 'fetch' | 'detect-email'; input?: SetupInput; link?: 'github' | 'azure' | 'tfs' }
+// input (NAV-38): the token the step needs, entered in the pop-up itself. connection: its row of the shared list, whose
+// name is the title, whose instructions are shown as the help text and whose link opens the token page.
+export type SetupInput = 'git-token' | 'pat'
+export interface SetupStep { id: string; title: string; why: string; how: string[]; state: StepState; required: boolean; tab?: SettingsTab; section?: string; action?: 'fetch'; input?: SetupInput; connection?: SetupRow; needsEmail?: boolean; askOrganization?: { saved: string[] } }
 
 export function setupSteps(facts: SetupFacts): SetupStep[] {
-  const azureReady = facts.timeWriting && Boolean(facts.email) && facts.pat
-  const views = facts.streams
-  const connected = views.filter((stream) => stream.connected).length
-  const missing = views.filter((stream) => !stream.connected).map((stream) => streamLabel(stream.name))
-  return [
-    {
-      id: 'git', title: 'Connect Git storage', required: true, tab: 'my', section: 'servers', input: 'git-token', link: 'github',
+  const has = (row: SetupRow) => facts.tokens.includes(row.key)
+  const timeWriting = facts.connections.find((row) => row.timeWriting), tokenReady = Boolean(timeWriting && has(timeWriting))
+  const step = (row: SetupRow): SetupStep => {
+    if (row.type === 'git') return {
+      id: 'git', title: row.name, required: true, tab: 'my', section: 'servers', input: 'git-token', connection: row,
       state: facts.gitConnected ? 'done' : 'todo',
-      why: 'The team keeps its shared setup in one private GitHub repository: the Azure DevOps connections, Feature setup, holidays and common activities, regions and roles. Connecting it first fills most of the next steps for you.',
-      how: ['My settings → Servers and PATs → Git storage.', 'The team\'s data repository is already filled in (philips-internal/InD_DemandPlanningStorage, branch main); change it only if your team uses another.', 'Paste a GitHub fine-grained token limited to that repository (Contents: Read, or Read and write to save changes), tick “Remember token in this browser” and press Connect & load.', ...(facts.gitConnected && facts.gitReadOnly ? ['Your token can read but not save: that is enough to use the app.'] : [])],
-    },
-    {
-      // NAV-39: the connection and the token come before the email, so the email can be read from the token.
-      id: 'pat', title: 'Azure DevOps token (PAT) [QMS-0025]', required: true, tab: 'my', section: 'servers', link: 'azure', ...(facts.timeWriting ? { input: 'pat' as const } : {}),
-      state: facts.timeWriting && facts.pat && facts.fetchProblem !== 'auth' ? 'done' : 'todo',
-      why: 'The QMS-0025 Time Writing backlog is where your Features, User Stories and month Tasks live. The app reads and updates it as you, with your own Personal Access Token; it stays in this browser only and is never saved to Git.',
-      how: [facts.gitConnected ? 'The Time Writing connection comes from Git: it is already set up.' : 'My settings → Servers and PATs: add a connection with the role Time Writing (server https://dev.azure.com, your organization, project and team).', 'In Azure DevOps: User settings → Personal access tokens → New token, scope Work Items: Read & write.', 'Paste it below and press Save PAT. One token covers every connection on that server.'],
-    },
-    {
-      id: 'email', title: 'Your work email', required: true, tab: 'my', section: 'email', input: 'email', action: 'detect-email',
-      state: facts.email ? 'done' : facts.timeWriting && facts.pat ? 'todo' : 'blocked',
-      why: 'Your email tells the app which work is yours and who new work is assigned to. It is kept on this computer on its own, not in the connection.',
-      how: ['Press Detect from my token: the app reads it from a work item assigned to, created or changed by you in Azure DevOps.', 'Or type it — the email Azure DevOps shows for you — and press Save email.'],
-    },
+      why: 'The team keeps its shared setup in one private GitHub repository: the Azure DevOps connections, Feature setup, holidays and common activities, regions and roles. Connecting it first fills the next steps for you.',
+      how: ['My settings → Connections → Git storage holds the same connection.', 'Create a GitHub fine-grained token limited to this repository: Contents Read, or Read and write to save changes.', 'Paste it here and press Connect.', ...(facts.gitConnected && facts.gitReadOnly ? ['Your token can read but not save: that is enough to use the app.'] : [])],
+    }
+    // CON-259: the email comes with the Time Writing token; without one the step stays open and offers Try again.
+    if (row.timeWriting) return {
+      id: 'pat', title: row.name, required: true, tab: 'my', section: 'servers', connection: row, input: 'pat',
+      ...(has(row) && !facts.email ? { needsEmail: true } : {}),
+      state: has(row) && facts.email && facts.fetchProblem !== 'auth' ? 'done' : 'todo',
+      why: 'The Time Writing backlog is where your Features, User Stories and month Tasks live. The app reads and updates it as you, with your own token; it stays in this browser only and is never saved to Git. Your work email is read from the token: it tells the app which work is yours.',
+      how: ['In Azure DevOps: User settings → Personal access tokens → New token, scope Work Items: Read & write.', 'Paste it here and press Save PAT. One token covers every connection on that server.'],
+    }
+    return {
+      id: `ado:${row.key}`, title: row.name, required: isRequired(row), tab: 'my', section: 'servers', connection: row, input: 'pat',
+      state: has(row) ? 'done' : 'todo',
+      why: `${row.uses.length ? `Read by: ${row.uses.join(', ')}.` : 'No stream reads this server yet.'}${isRequired(row) ? '' : ' Only needed if you look at these pages.'}`,
+      how: ['Create a token on that server, scope Work Items: Read, paste it here and press Save PAT.'],
+    }
+  }
+  const steps = facts.connections.map(step)
+  // NAV-103: without a Time Writing connection (it comes with the Git storage) the step asks for the organization too, so
+  // the token can be saved or replaced at any time; the connection finds it under the same server.
+  if (!timeWriting) steps.push({
+    id: 'pat', title: 'Azure DevOps · Time Writing', required: true, tab: 'my', section: 'servers', state: 'todo', input: 'pat', askOrganization: { saved: facts.organizations ?? [] },
+    why: 'The project and team come with the shared setup in Git storage. You can save or replace your token before that; it stays in this browser only.',
+    how: ['Type the organization (the name after dev.azure.com/) and paste the token, scope Work Items: Read & write. Press Save PAT.', 'The step turns Done when the Git storage is connected.', 'Without Git storage: Admin → Streams → Stream mapping, set up Time Writing (server https://dev.azure.com, your organization, project and team).'],
+  })
+  return [
+    ...steps,
     {
       id: 'fetch', title: 'Fetch data', required: true, action: 'fetch',
-      state: facts.fetched && !facts.fetchProblem ? 'done' : azureReady ? 'todo' : 'blocked',
+      state: facts.fetched && !facts.fetchProblem ? 'done' : tokenReady ? 'todo' : 'blocked',
       why: facts.sample ? 'Sample data is loaded now. Fetching from Azure DevOps replaces it with your team’s real data.' : 'The first fetch loads the Time Writing backlog; after that the app refreshes by itself.',
       how: ['Press Fetch now (or the ↻ button in the top bar).'],
     },
@@ -63,12 +76,6 @@ export function setupSteps(facts: SetupFacts): SetupStep[] {
       state: facts.region ? 'done' : facts.fetched ? 'todo' : 'blocked',
       why: 'Your region decides which public holidays and regional activities lower your capacity; your role groups you on the Dashboard.',
       how: facts.canManage ? ['Admin → People & access → People: set your region and role, then Save to Git.'] : ['Ask your People Manager or Scrum Master to set your region and role in Admin → People & access → People.'],
-    },
-    {
-      id: 'streams', title: 'TFS APAC settings [Digital Platform / Clinical Platform / Interoperability / Content / Model Releases]', required: false, tab: 'connections', section: 'mapping', link: 'tfs',
-      state: views.length && connected === views.length ? 'done' : facts.pat ? 'todo' : 'blocked',
-      why: `Release Details, Pulse Check and the Dashboard’s delivery counts read the Digital Platform, Clinical Platform, Interoperability, Content / Model Releases and Tool Validations views from the on-premises Azure DevOps Server (${connected} of ${views.length} ready${missing.length ? `; missing: ${missing.join(', ')}` : ''}). Only needed if you look at releases.`,
-      how: ['My settings → Servers and PATs → the on-premises server → paste a PAT created on that server (Work Items: Read). The stream connections come from Git.', 'Admin → Streams → Stream mapping: set up any row still marked missing from its pre-filled default.'],
     },
   ]
 }

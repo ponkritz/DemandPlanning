@@ -6,8 +6,8 @@ import { windchillCell } from './windchillViews.ts'
 // names follow a few fixed shapes — the release name and number in one folder ("/Products/Remote Diagnostics 1.6/DHF")
 // or in two ("/Remote Diagnostics/1.6/") — so a release is read from the deepest folder that holds a version
 // (releaseFromLocation). Fallback: the document Name, which holds the release name(s), the release number(s) and then the
-// document name, with any delimiters ("Remote Diagnostics 1.6 Verification Report", "IntelliSpace Portal - v12.1 -
-// Test Plan", "CareLink_R3.2_SRS"). A name or folder can be "clubbed" over several releases, name + number pairs one
+// document name, with any delimiters ("Remote Diagnostics 1.6 Verification Report", "Sample Portal - v12.1 -
+// Test Plan", "DemoLink_R3.2_SRS"). A name or folder can be "clubbed" over several releases, name + number pairs one
 // after the other: "Ser1 Rel1_Ser2 Rel2_Test Plan" or "Viewer 1.6 & 1.7 SRS". A clubbed name is ONE release, kept as
 // written ("Ser1 Rel1_Ser2 Rel2", number "Rel1 + Rel2"), counted once; its parts are kept for information. Every
 // version in the text ends a part: its name is the text since the previous version (or the start); a version with
@@ -65,7 +65,7 @@ export function locationColumn(columns: string[]) {
 const pureVersion = /^(?:v|ver\.?|version|r|rel\.?|release)?[\s_.:-]*(\d+(?:\.\d+)*)$/i
 // The release a folder path names: from the deepest folder that holds a version — the name and version in one folder
 // ("Remote Diagnostics 1.6"), a clubbed folder ("Ser1 Rel1_Ser2 Rel2", "Viewer 1.6 & 1.7": one release as written), or
-// a folder that is only a version under the folder that is the name ("Remote Diagnostics/1.6", "CareLink/R3.2"). The
+// a folder that is only a version under the folder that is the name ("Remote Diagnostics/1.6", "DemoLink/R3.2"). The
 // folders after it (the document type, "DHF", "Test Reports") are ignored. The release number is kept exactly as the
 // folder writes it ("R3.2", "rel1", "1.6.0"): different texts are different releases. Empty when no folder holds a version.
 export function releasesFromLocation(location: string): LocationRelease[] {

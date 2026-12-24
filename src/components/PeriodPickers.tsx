@@ -1,3 +1,4 @@
+import { pageMemory } from '../pageMemory'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Notice, Segmented } from './ui'
 import { usePiIterations } from '../pages/usePiChoice'
@@ -63,8 +64,8 @@ export function RangeFields({ draft, why, whyId, onChange }: { draft: DayRange; 
 // adds hours up, so a period must have an end); a saved All months then opens Selected month.
 export function useReleasePeriod(page: string, month: string, azure?: PiAzure, { allMonths = true }: { allMonths?: boolean } = {}) {
   const key = releasePeriodKey(page)
-  const [choice, setChoiceState] = useState<ReleasePeriodChoice>(() => { try { const saved = readReleasePeriod(JSON.parse(localStorage.getItem(key) ?? 'null')); return saved.kind === 'all' && !allMonths ? selectedMonth : saved } catch { return selectedMonth } })
-  const setChoice = (next: ReleasePeriodChoice) => { setChoiceState(next); try { localStorage.setItem(key, JSON.stringify(next)) } catch { /* convenience only */ } }
+  const [choice, setChoiceState] = useState<ReleasePeriodChoice>(() => { try { const saved = readReleasePeriod(JSON.parse(pageMemory.getItem(key) ?? 'null')); return saved.kind === 'all' && !allMonths ? selectedMonth : saved } catch { return selectedMonth } })
+  const setChoice = (next: ReleasePeriodChoice) => { setChoiceState(next); try { pageMemory.setItem(key, JSON.stringify(next)) } catch { /* convenience only */ } }
   const range = useRangeDraft(() => choice.kind === 'range' && choice.from && choice.to ? { from: choice.from, to: choice.to } : monthRange(month), (next) => setChoice({ kind: 'range', key: '', ...next }))
   const pi = usePiSpans(azure, choice.kind === 'pi', choice.key)
   const piState = choice.kind !== 'pi' ? undefined : !pi.iterations.done ? 'loading' as const : pi.chosen ? { label: piLabel(pi.chosen.pi), span: pi.chosen.span, why: `${pi.chosen.why}${pi.iterations.problem ? ` (${pi.iterations.problem})` : ''}` } : pi.pis.length ? { label: piLabel(choice.key), why: 'It is not among the PIs read from Azure DevOps.' } : undefined

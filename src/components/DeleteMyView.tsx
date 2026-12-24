@@ -22,7 +22,7 @@ export function DeleteMyView({ view, azure, onClose, onDone }: { view: AzureConn
         <li>its definition — name, server, project and query — and the data fetched for it here;</li>
         <li>its entry under <strong>Other views</strong> in your menu.</li>
       </ul>
-      <p>Only you are affected: the shared setup in Git and other people's views are not touched. Your server's PAT stays (Servers and PATs), and nothing is changed in Azure DevOps. It cannot be undone here; add it again in My settings → My views.</p>
+      <p>Only you are affected: the shared setup in Git and other people's views are not touched. Your server's PAT stays (Connections), and nothing is changed in Azure DevOps. It cannot be undone here; add it again as a Table (Query) page in My Playground.</p>
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button className="danger-button">Delete view</button></div>
     </form>

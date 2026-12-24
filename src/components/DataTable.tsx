@@ -19,7 +19,7 @@ import { StickyScrollbar } from './StickyScrollbar'
 import { registerPublishTable } from '../publishCollect'
 import type { CollectedTable, ReportCell } from '../publishReport'
 import { activeFilters, canCollapseAll, canExpandAll, filterTableRows, groupMode, groupValueKey, offeredByDefault, uniqueOptions, groupedOrder, groupKeys, groupLines, groupRowLayout, groupTree, isGroupOpen, maxGroupLevels, toggleGroup, visibleRows, type GroupState, type ShownValue } from '../tableGroups'
-import { formatDateTime } from '../format'
+import { formatDateTime, formatInteger } from '../format'
 
 // The one table of the app (UI-07…12). Every table is built on it and follows the design default (Settings → Table
 // defaults): resizable columns, columns moved by dragging a heading or in Column options (UI-76), columns ticked on
@@ -90,7 +90,7 @@ export interface DataTableProps<T> {
   toolbar?: ReactNode // the table's own controls (search, filters), shown left of the table controls
   actions?: ReactNode // the table's own actions (e.g. ↻ read again), first among the table controls on the right (UI-40)
   status?: ReactNode | ((shown: number) => ReactNode) // e.g. "12 of 40 items"; a function gets the rows left after the column filters
-  limit?: number // rows drawn at most (all are exported)
+  limit?: number // rows drawn at most (all are exported); without it the shared Rows drawn at most (UI-86)
   // The order of the exported rows when it differs from the sort (e.g. sections the page draws, ACT-33).
   exportOrder?: (rows: T[]) => T[]
   defaultSort?: { id: string; desc?: boolean }
@@ -152,8 +152,9 @@ export interface DataTableProps<T> {
   publishPeople?: { kind: 'rows' | 'one'; column?: string }
 }
 
-export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName, toolbar, actions, status, limit, defaultSort, sort: controlledSort, onSort, rowClassName, empty, footer, className = '', caption, expand, group, totals, subRows, onRowOpen, rowLabel, selection, groupFilter, filterByColumn = true, defaultGroupBy, oneLine = false, columnsExtra, groupTotals, shownRef, onShown, exportOrder, publishPeople }: DataTableProps<T>) {
+export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName, toolbar, actions, status, limit: ownLimit, defaultSort, sort: controlledSort, onSort, rowClassName, empty, footer, className = '', caption, expand, group, totals, subRows, onRowOpen, rowLabel, selection, groupFilter, filterByColumn = true, defaultGroupBy, oneLine = false, columnsExtra, groupTotals, shownRef, onShown, exportOrder, publishPeople }: DataTableProps<T>) {
   const defaults = useTableDefaults()
+  const limit = ownLimit ?? defaults.rowLimit
   // UI-20…UI-23: the viewer's own view (this browser), else the view for everyone (shared views defaults in Git), else
   // the table's built-in one.
   const shared = useViewsForEveryone()
@@ -261,7 +262,7 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
   const shownColumns = [...fixed, ...ordered.filter((column) => !hidden.includes(column.id))]
   const density: TableDensity = defaults.densityToggle ? layout.density ?? defaults.defaultDensity : defaults.defaultDensity
 
-  const drawn = limit ? shownRows.slice(0, limit) : shownRows
+  const drawn = shownRows.slice(0, limit)
 
   const toggleSort = (column: DataColumn<T>) => {
     if (column.sortable === false || !column.value) return
@@ -358,7 +359,8 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
     if (Object.keys(change).length) setLayout(change)
   }
   const filterNames = Object.keys(filters).map((id) => byId.get(id)?.label ?? id)
-  const statusText = typeof status === 'function' ? status(shownRows.length) : status
+  // UI-86: a table without a count of its own says how many rows its column filters leave.
+  const statusText = typeof status === 'function' ? status(shownRows.length) : status ?? (shownRows.length < rows.length ? `${formatInteger(shownRows.length)} of ${formatInteger(rows.length)} rows` : undefined)
 
   // UI-61: no column to group by and no Filter by column — no Group by control at all.
   const groupShown = grouping && (columnFilters || groupable.length > 0)
@@ -415,7 +417,7 @@ export function DataTable<T>({ id, columns: ownColumns, rows, rowKey, exportName
       </thead>
       <tbody>{groups ? groupBody() : group ? group(drawn, (row) => rowLines(row, drawn.indexOf(row)), shownColumns.length) : drawn.flatMap((row, index) => rowLines(row, index))}{!shownRows.length && rows.length > 0 && <tr className="data-table-no-match"><td colSpan={shownColumns.length} className="muted">No row matches the column filters.</td></tr>}{totals && <tr className="matrix-total">{shownColumns.map((column, index) => <td key={column.id} className={column.align ? `align-${column.align}` : undefined}>{column.id in totals.values ? totals.values[column.id] : index === shownColumns.findIndex((entry) => !(entry.id in totals.values)) ? totals.label ?? 'Total' : ''}</td>)}</tr>}{footer}</tbody>
     </table></div><StickyScrollbar target={scrollBox} /></> : empty}
-    {limit && shownRows.length > limit && <p className="muted">Showing the first {limit} of {shownRows.length} rows; search or filter to narrow{exportName ? ', or Export for all' : ''}.</p>}
+    {shownRows.length > limit && <p className="muted">Showing the first {formatInteger(limit)} of {formatInteger(shownRows.length)} rows; search or filter to narrow{exportName ? ', or Export for all' : ''}.</p>}
     {savingView && <Modal title="Save view for everyone" eyebrow="VIEW FOR EVERYONE" onClose={() => setSavingView(null)}>
       <p>{what}: everyone who has not changed it starts with this view; people with their own view keep theirs (saved to the shared views defaults in Git).</p>
       <ul className="data-table-save-summary">

@@ -3,7 +3,6 @@ import { utcToday } from './businessTime.ts'
 import type { AzureWorkItem } from './domain'
 import { isTimeWritingItem, isTimeWritingStory, isTrainingWork, planMonthStory, timeWritingMonth, timeWritingStoryIds } from './azureInsights.ts'
 import { defaultCapacitySettings, sharedTimeOf, type CapacitySettings } from './capacity.ts'
-import { monthText } from './format.ts'
 
 // "Me" is matched by Azure email (Assigned To unique name) when known, otherwise by display name.
 export interface Me { email?: string; name?: string }
@@ -402,25 +401,6 @@ export function hasOptionalStories(items: AzureWorkItem[], feature: Pick<AzureWo
   return stories.some((story) => !timeWriting.has(story.id))
 }
 
-// The month labels after `monthLabel` up to the month of a Feature's Target date ("November 2026", …), at most `max`:
-// the month Tasks Bulk actions can create ahead, up to the Feature's closure. None when the Target date is not later.
-export function monthsUntilTarget(monthLabel: string, targetDate: string | undefined, max = 24): string[] {
-  const from = timeWritingMonth(monthLabel), to = /^\d{4}-\d{2}/.exec(targetDate ?? '')?.[0]
-  if (!from || !to || to <= from) return []
-  const labels: string[] = []
-  const date = new Date(`${from}-01T00:00:00Z`)
-  while (labels.length < max) {
-    date.setUTCMonth(date.getUTCMonth() + 1)
-    const key = date.toISOString().slice(0, 7)
-    if (key > to) break
-    labels.push(monthText(key, { month: 'long', year: 'numeric' }, 'en-US'))
-  }
-  return labels
-}
-
-// The QMS-0025 backlog shows the person browsing by default (BKL-21): the items assigned to them, every item above them
-// (for context: Epic, Feature, Story) and every item below them (the work under their Features and Stories).
-export function mineWithContext(items: AzureWorkItem[], me: Me): AzureWorkItem[] { return withContext(items, (item) => isMine(item, me)) }
 // BKL-46: the items a filter picks, every item above them for context and every item below them — below only for the
 // items for which `below` says so (Unassigned keeps only the context above, or every unassigned Epic would bring all).
 export function withContext(items: AzureWorkItem[], picked: (item: AzureWorkItem) => boolean, below: (item: AzureWorkItem) => boolean = () => true): AzureWorkItem[] {
@@ -463,7 +443,6 @@ export function myNames(items: Pick<AzureWorkItem, 'assignedTo' | 'assignedToEma
   if (email) for (const item of items) if (item.assignedTo && item.assignedToEmail?.trim().toLowerCase() === email) names.add(item.assignedTo)
   return [...names]
 }
-
 
 // ACT-21: Time Writing lists in order of Feature number (ID, lowest first): a row's Feature is its own item when that is
 // a Feature, else the Feature above it; a row with no Feature above it comes after, by its own ID.

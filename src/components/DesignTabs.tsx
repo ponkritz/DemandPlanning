@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { DesignTabKey } from '../designTabs'
-import { builtInDisplay, formatDate, formatNumber } from '../format'
-import { dateFormats, excelDateFormats, numberStyles, type NumberStyle, pageMarginRange, widthChoices, type DateFormat, type ExcelDateFormat, type ExportFormat, type TableDefaults, type WidthSize } from '../tableDefaults'
+import { builtInDisplay, formatDate, formatInteger, formatNumber } from '../format'
+import { dateFormats, excelDateFormats, numberStyles, rowLimits, type NumberStyle, pageMarginRange, widthChoices, type DateFormat, type ExcelDateFormat, type ExportFormat, type TableDefaults, type WidthSize } from '../tableDefaults'
 import { widthName, type PreviewPart } from './DesignPreview'
 
 // UI-52…UI-58: what each settable tab of Admin → Design defaults shows in its summary, the fields of its Edit… pop-up
@@ -47,7 +47,7 @@ export const tabEditors: Partial<Record<DesignTabKey, TabEditor>> = {
   },
   tables: {
     title: 'Edit the table defaults', preview: ['tables'],
-    summary: (value) => [['Every table offers', [value.resize && 'Resize', value.reorder && 'Move', value.chooseColumns && 'Choose columns', value.wrapToggle && 'Wrap text', value.densityToggle && 'Compact / Comfortable'].filter(Boolean).join(', ') || 'Nothing'], ['Export', value.exportFormats.map((entry) => entry === 'xlsx' ? 'Excel (.xlsx)' : 'CSV (.csv)').join(', ') || 'No Export'], ['Date format in Excel', value.excelDateFormat], ['Rows start', `${value.defaultDensity === 'compact' ? 'Compact' : 'Comfortable'}, ${value.defaultWrap ? 'wrapped' : 'one line'}`], ['Alternating row colours', yes(value.stripedRows)]],
+    summary: (value) => [['Every table offers', [value.resize && 'Resize', value.reorder && 'Move', value.chooseColumns && 'Choose columns', value.wrapToggle && 'Wrap text', value.densityToggle && 'Compact / Comfortable'].filter(Boolean).join(', ') || 'Nothing'], ['Export', value.exportFormats.map((entry) => entry === 'xlsx' ? 'Excel (.xlsx)' : 'CSV (.csv)').join(', ') || 'No Export'], ['Date format in Excel', value.excelDateFormat], ['Rows start', `${value.defaultDensity === 'compact' ? 'Compact' : 'Comfortable'}, ${value.defaultWrap ? 'wrapped' : 'one line'}`], ['Alternating row colours', yes(value.stripedRows)], ['Rows drawn at most', formatInteger(value.rowLimit)]],
     fields: (draft, set) => {
       const format = (entry: ExportFormat, label: string) => <label className="check" key={entry}><input type="checkbox" checked={draft.exportFormats.includes(entry)} onChange={(event) => set({ exportFormats: event.target.checked ? [...draft.exportFormats, entry] : draft.exportFormats.filter((item) => item !== entry) })} />{label}</label>
       return <>
@@ -66,6 +66,7 @@ export const tabEditors: Partial<Record<DesignTabKey, TabEditor>> = {
         <label>Row density<select value={draft.defaultDensity} onChange={(event) => set({ defaultDensity: event.target.value as TableDefaults['defaultDensity'] })}><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></label>
         {flag(draft, set, 'defaultWrap', 'Rows start wrapped', 'text wraps until someone switches it off for a table')}
         {flag(draft, set, 'stripedRows', 'Alternating row colours', 'every second row of every table is tinted, to follow a row across')}
+        <label>Rows drawn at most<select value={draft.rowLimit} onChange={(event) => set({ rowLimit: Number(event.target.value) as TableDefaults['rowLimit'] })}>{rowLimits.map((entry) => <option key={entry} value={entry}>{formatInteger(entry)}</option>)}</select><small className="muted">Search or filter to see the others; Export has every row.</small></label>
       </>
     },
   },

@@ -1,3 +1,5 @@
+import { useAskedTab } from '../askedTab'
+import type { DeckTemplateGit } from '../components/PiDeckTemplatePanel'
 import { OwnerPeopleContext } from '../usePageNames'
 import type { WindchillInput } from '../cumulativeReleases'
 import type { HistoryFile } from '../history'
@@ -40,6 +42,7 @@ import { ConvertButton, OldFormatFlag } from './OldFormatParts'
 import { DiscussionSearch } from './DiscussionSearch'
 import { oldsOf, piReviewReadWhere, reviewColumns, suggestedHint, type Latest, type Row, type Split } from './piReviewColumns'
 import { backfillText, combinedComments, cutNote, storeStatusLine, usePiReviewStore, type StoredComment } from '../piReviewStore'
+import { pageMemory } from '../pageMemory'
 
 // PI Review (PIR-01…PIR-16): choose a PI, see its Features, and read each Feature's Discussion (all pages, newest
 // first, as plain text) in a drawer, or every Discussion at once as a background job; the latest review of each read
@@ -49,12 +52,14 @@ import { backfillText, combinedComments, cutNote, storeStatusLine, usePiReviewSt
 // CON-113). The Discussions stay in memory for this page load. PIR-40…PIR-47: Conduct PI Meeting builds the PI Review
 // Meeting presentation (./PiMeeting) — downloaded, and a copy kept in the Git data repository (git).
 const piKey = 'demand-planning-pi-review-pi-v1'
-// PIR-223: the page's two tabs — Features (the page as it was, the first and default tab) and Summary (PiReviewSummary,
+// PIR-223, SET-80: the page's tabs — Features (the page as it was, the first and default tab) and Summary (PiReviewSummary,
 // loaded when first opened); the tab chosen last is remembered in this browser.
+// SET-80: the last tab, Setup.
+const PiReviewSetup = lazy(() => import('./PiReviewSetupPage').then((module) => ({ default: module.PiReviewSetup })))
 const PiReviewSummary = lazy(() => import('./PiReviewSummary').then((module) => ({ default: module.PiReviewSummary })))
 const tabKey = 'demand-planning-pi-review-tab-v1'
-const readTab = () => { try { return localStorage.getItem(tabKey) === 'summary' ? 'summary' : 'features' } catch { return 'features' } }
-const saveTab = (tab: string) => { try { localStorage.setItem(tabKey, tab) } catch { /* this visit only */ } }
+const readTab = () => { try { return pageMemory.getItem(tabKey) !== null && ['summary', 'setup'].includes(pageMemory.getItem(tabKey)!) ? pageMemory.getItem(tabKey)! : 'features' } catch { return 'features' } }
+const saveTab = (tab: string) => { try { pageMemory.setItem(tabKey, tab) } catch { /* this visit only */ } }
 const jobKey = 'pireview:read-all'
 const plural = (count: number, word: string, many = `${word}s`) => `${formatInteger(count)} ${count === 1 ? word : many}`
 // PIR-77: olds — the Old format filter (temporary, LIM-235).
@@ -96,7 +101,7 @@ const modeKey = (latest: Latest | undefined) => !latest ? 'unread' : latest.spli
 // PIR-208: windchill — the Windchill exports (App's useWindchill: the views and the imported exports), for the meeting's
 // Windchill streams.
 // PIR-237: piForm, piFormBlock (formSetupBlock: required, so the confirmation's editors fail closed) and by — the PI Review
-// form setup the confirmation's Edit groups… and Edit meeting presentation… save, as Admin → PI Review setup does.
+// form setup the confirmation's Edit groups… and Edit meeting presentation… save, as PI Review → Setup does.
 // PIR-255…PIR-262: actions — what the meeting's whole deck needs for the team's actions (the records setup, the record
 // pop-ups, Create Feature…), passed by AppPages.
 export function PiReviewPage({ sees, azure, store, self, git, history, windchill, piForm, piFormBlock, by, actions, site: siteEnv }: { site?: SummarySiteEnv; sees?: (area: Area) => boolean; azure: AzureWorkspace; store: PageProps['store']; self?: { me: Me; known: boolean }; git?: MeetingGit; history?: HistoryFile | null; windchill?: WindchillInput; piForm: PiFormStore; piFormBlock: string; by: string; actions?: MeetingActionsEnv }) {
@@ -126,11 +131,14 @@ export function PiReviewPage({ sees, azure, store, self, git, history, windchill
   // PIR-78: the Search Discussions… pop-up.
   const [searching, setSearching] = useState(false)
   // PIR-223: the tab shown (Features by default).
-  const [tab, setTab] = useState(readTab)
+  // NAV-105: the tab asked for — 'setup:<part>' opens that part of Setup (SET-80).
+  const [askedTab, askedPart] = (useAskedTab('pireview') ?? '').split(':')
+  const [tab, setTab] = useState(() => askedTab || readTab())
+  const maySetUp = poster.can('pireview.setup')
 
   // PIR-03: the PI's Features, with their Epic.
   const rows: Row[] = useMemo(() => { const byId = new Map(items.map((item) => [item.id, item])); return piFeatures(items, pi, { absenceEpicId, withStories }).map((item) => ({ item, epic: epicOf(items, item, byId) })) }, [items, pi, absenceEpicId, withStories])
-  const epicOptions: [string, string][] = [...new Map(rows.map((row) => [row.epic ? String(row.epic.id) : '', row.epic ? row.epic.title || `#${row.epic.id}` : 'No Epic'])).entries()].sort((a, b) => a[1].localeCompare(b[1]))
+  const epicOptions: [string, string][] = [...new Map(rows.map((row) => [row.epic ? String(row.epic.id) : '', row.epic ? `#${row.epic.id} ${row.epic.title}`.trim() : 'No Epic'])).entries()].sort((a, b) => a[1].localeCompare(b[1]))
   const stateOptions = stateOptionsOf(rows.map((row) => row.item))
   // PIR-16: the Assigned to filter, from the Features' Assigned To ('' for nobody).
   const personOptions: [string, string][] = [...new Set(rows.map((row) => row.item.assignedTo.trim()))].sort((a, b) => a.localeCompare(b)).map((name) => [name, name || 'Unassigned'])
@@ -198,7 +206,7 @@ export function PiReviewPage({ sees, azure, store, self, git, history, windchill
   </>
   const toolbar = <span className="people-filters pir-filters">
     {piPicker}
-    <MultiSelect label="Epic" options={epicOptions} value={filters.epics} onChange={(value) => setFilters({ ...filters, epics: value })} />
+    <MultiSelect label="Epic" search options={epicOptions} value={filters.epics} onChange={(value) => setFilters({ ...filters, epics: value })} />
     <ProductOwnerFilter filter={owners} />
     <MultiSelect label="State" options={stateOptions} value={filters.states} onChange={(value) => setFilters({ ...filters, states: value })} />
     <MultiSelect label="Assigned to" options={personOptions} value={filters.people} onChange={(value) => setFilters({ ...filters, people: value })} />
@@ -230,7 +238,7 @@ export function PiReviewPage({ sees, azure, store, self, git, history, windchill
   const people = useContext(OwnerPeopleContext)
   const capacity = capacityContext(store.state)
   // PIS-14, PIS-17: the other data sources of the Summary dashboard — for its blocks and for those marked as slides.
-  const summarySite = usePiSummarySite(siteEnv, { sees, me: self?.me, state: store.state, profiles: azure.connectionProfiles, windchill, gitConnected: Boolean(git?.connected), readKpiTracker: git?.readKpiTracker, fetchAzure: azure.fetchCloud })
+  const summarySite = usePiSummarySite(siteEnv, { sees, me: self?.me, state: store.state, profiles: azure.connectionProfiles, windchill, gitConnected: Boolean(git?.connected), fetchAzure: azure.fetchCloud })
   const context: MeetingContext = { items, iterations: iterations.list, capacity, absenceEpicId, withStories, history: history ?? null, releaseState: store.state, profiles: azure.connectionProfiles, epicFile, team: config?.project ?? '', people, ...(sees ? { sees } : {}), ...(windchill ? { windchill } : {}), ...(summarySite.site ? { site: summarySite.site } : {}) }
   // PIR-181: whose slides Review shows — the whole deck for the holders of pireview.conduct or pireview.post, else the
   // Features assigned to me and those of the Epics I am the Product Owner of.
@@ -240,13 +248,13 @@ export function PiReviewPage({ sees, azure, store, self, git, history, windchill
   const editors = { store: piForm, block: piFormBlock, by }
   const notice = !iterations.done ? null : fallback.why === 'overlap' || ((fallback.why === 'fallback' || fallback.why === 'none') && !remembered) ? fallback.note : ''
 
-  return <Page intro="The Features of a PI and their reviews — stored in Git storage, one file per person, and read from Azure DevOps with your PAT for the Discussions you open. Review… posts a Feature’s review to its Discussion as a new comment; Edit review… changes your own review in place."
+  return <Page alternatePanels={maySetUp && tab === 'setup'} intro="The Features of a PI and their reviews — stored in Git storage, one file per person, and read from Azure DevOps with your PAT for the Discussions you open. Review… posts a Feature’s review to its Discussion as a new comment; Edit review… changes your own review in place."
     actions={<><MeetingButton meeting={meeting} editors={editors} /><MeetingOpenButton meeting={meeting} editors={editors} actions={actions} /><button type="button" className="ghost" disabled={Boolean(readAllWhy)} title={readAllWhy || undefined} onClick={readAll}>↻ Read all Discussions</button>{readAllWhy && rows.length > 0 && !reading && <WriteBlocked reason={readAllWhy} />}{oldFormatSearch && <button type="button" className="ghost" disabled={!rows.length} title={rows.length ? 'Search the comments of the Discussions read (temporary: finds the reviews written in the old format)' : 'No Features in this PI.'} onClick={() => setSearching(true)}>Search Discussions…</button>}{/* PIR-30: ⚙ PI Review Setup, last (UI-STANDARDS §6), when the page is in the viewer's menu. */}<PiSetupGear /></>}>
-    {!items.length && <EmptyState title="No QMS-0025 data yet." detail="Fetch the Time Writing connection (↻ in the top bar) or load the synthetic sample; the PIs and Features come from that data." />}
+    {!items.length && !(maySetUp && tab === 'setup') && <EmptyState title="No QMS-0025 data yet." detail="Fetch the Time Writing connection (↻ in the top bar) or load the synthetic sample; the PIs and Features come from that data." />}
     {notice && <Notice tone="warning">{notice}</Notice>}
-    {/* PIR-223: Features (the page as it was) and Summary, as SectionTabs (UI-STANDARDS §7: sections of a page). */}
-    {items.length > 0 && <SectionTabs page="pages:pireview-tabs" remember={false} label="PI Review sections" chosen={tab} onChoose={(key) => { setTab(key); saveTab(key) }} sections={[
-      { key: 'features', label: 'Features', node: <>
+    {/* PIR-223: Features (the page as it was), Summary and — for who may set it up (SET-80), also without data — Setup, as SectionTabs (UI-STANDARDS §7: sections of a page). */}
+    {(items.length > 0 || maySetUp) && <SectionTabs page="pages:pireview-tabs" remember={false} label="PI Review sections" chosen={tab} onChoose={(key) => { setTab(key); saveTab(key) }} sections={[
+      { key: 'features', label: 'Features', node: items.length > 0 && <>
       <TablePanel title="Features" info={`The Features whose Iteration Path is in the chosen PI (with the toggle also those with a User Story in the PI), without Removed Features and those under the absence Epic. The PIs come from the Time Writing connection’s iterations and the fetched data; the current PI (by the Sprint dates, UTC) is chosen first, and your last choice is remembered in this browser. ${cutoffNote(cutoff)} Click a Feature to read its Discussion; Review… posts the Feature’s review as a new comment in its Discussion, headed “Feature Review for ${pi ? piLabel(pi) : 'PI …'}”. The review columns show each Feature’s latest review for the chosen PI — the newest comment headed “Feature Review for” that PI (one headed for PI 26.4 counts for PI 26.4 only); without one the Feature is Not reviewed. ${reviewHeadingNote} The Review filter uses the Summary’s rule: only the Assigned To’s own review for the PI counts as Reviewed (a review by someone else, or a Feature nobody is assigned to, is Not reviewed); Not read — the Discussion is not read yet.`}>
         {rows.length > 0 && <WriteBlocked reason={postNote} />}
         {/* DSC-03, DSC-07, DSC-08: a store file that is not used, named with its reason; DSC-12: the first check under way. */}
@@ -259,10 +267,11 @@ export function PiReviewPage({ sees, azure, store, self, git, history, windchill
       </TablePanel>
       {pi && <SavedMeetings meeting={meeting} git={git} />}
       </> },
-      { key: 'summary', label: 'Summary', node: <Suspense fallback={<p className="muted" role="status">Loading the summary…</p>}>
+      { key: 'summary', label: 'Summary', node: items.length > 0 && <Suspense fallback={<p className="muted" role="status">Loading the summary…</p>}>
         <PiReviewSummary pi={pi} iterations={iterations.list} sees={sees} insightSources={{ iterations: iterations.list, state: store.state, profiles: azure.connectionProfiles, items: azure.items, ...(windchill ? { windchill } : {}), ...summarySite }} features={rows.map((row) => row.item)} setup={setup} picker={piPicker} storedOf={stored} reading={reading} problems={reviewStore.problems}
           readingNote={[reviewStore.progress?.firstTime ? backfillText(reviewStore.progress) : '', ownReading > 0 ? (ownReading === 1 ? 'Reading your Feature’s Discussion…' : `Reading your ${formatInteger(ownReading)} Features’ Discussions…`) : ''].filter(Boolean).join(' · ')} />
       </Suspense> },
+      ...(maySetUp ? [{ key: 'setup', label: 'Setup', node: <Suspense fallback={<p className="muted" role="status">Loading the setup…</p>}><PiReviewSetup store={piForm} block={piFormBlock} by={by} items={items} template={git as DeckTemplateGit | undefined} at={askedPart} /></Suspense> }] : []),
     ]} />}
     {/* PIR-78 (temporary): Search Discussions… — the comments of the Discussions read. */}
     {searching && <DiscussionSearch items={rows.map((row) => row.item)} onClose={() => setSearching(false)} onOpen={(item) => { setSearching(false); setOpen({ key: item.key, order: shown.some((row) => row.item.key === item.key) ? shown.map((row) => row.item.key) : [item.key] }) }} />}

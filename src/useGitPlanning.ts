@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { useAppStore } from './store'
 import { applyPlanningData, forgetGitStorage, GitConflictError, gitRequestCount, historyUrl, loadGitConfig, loadGitToken, planningData, saveGitConfig, saveGitToken, serializePlanning, validateGitConfig, type GitConfig } from './gitStorage'
-import { blobSha, emptyBase, partLabels, readPlanning, setupFolderName, setupFolderOf, writePlanning, type PlanningBase } from './planningSplit'
+import { blobSha, emptyBase, partLabels, readPlanning, setupFolderName, setupFolderOf, unsavedParts, writePlanning, type PlanningBase } from './planningSplit'
 import { adoptCommitted, type PeopleResult } from './peopleSave'
+import { changesSince, withDetails } from './gitHistory'
 import { recordJob } from './backgroundJobs'
 import { startGitMeasurement } from './connectionSpeed'
 import { saveGitRead } from './pageSpeed'
@@ -33,6 +34,8 @@ export function useGitPlanning({ store, isSample, config, token, setConfig, setT
   // version and text of each part file: the base of the next Save to Git (only the parts that changed are written).
   const base = useRef<PlanningBase>(emptyBase())
   const [planningMode, setPlanningMode] = useState<PlanningBase['mode']>('none')
+  // GIT-68: from when the recorded changes are not yet in Git: the last load or the start of the last save.
+  const since = useRef(new Date().toISOString())
   const started = useRef(false)
   const current = serializePlanning(planningData(store.state))
   const dirty = connected && synced != null && current !== synced
@@ -50,6 +53,7 @@ export function useGitPlanning({ store, isSample, config, token, setConfig, setT
       if (file.mode === 'split') { delete watch.current.seen[target.path]; forget(target.path) } else remember(target.path, file.singleSha)
       if (!file.data) { setSynced(''); setStatus('empty'); setMessage(`${target.path} does not exist yet in ${target.owner}/${target.repo}. Save to create the planning data in ${setupFolderOf(target.path)}/ from the data in this app.`); return true }
       const data = file.data
+      since.current = new Date().toISOString()
       store.update((draft) => applyPlanningData(draft, data))
       const where = file.mode === 'split' ? `${setupFolderOf(target.path)}/` : target.path
       // GIT-42: a part file missing in Git loads as that part's default, and the notice names it.
@@ -97,13 +101,14 @@ export function useGitPlanning({ store, isSample, config, token, setConfig, setT
     setStatus('saving'); setMessage('Saving to Git…')
     try {
       const data = planningData(store.state)
-      const from = base.current
+      const from = base.current, startedAt = new Date().toISOString()
       // GIT-43, GIT-44: one commit of the part files — all of them the first time, then only those that changed; the
       // single file is never written (it stays as it is, the copy older apps read).
       const paths = Object.keys(from.versions)
       paths.forEach((path) => beginSave(watch.current, path))
       let result: Awaited<ReturnType<typeof writePlanning>>
-      try { result = await writePlanning(config, token, data, from, commitMessage) } finally { paths.forEach((path) => endSave(watch.current, path)) }
+      try { result = await writePlanning(config, token, data, from, (written) => withDetails(commitMessage.trim() || 'Update planning data', changesSince(store.state.audits, since.current, written))) } finally { paths.forEach((path) => endSave(watch.current, path)) }
+      since.current = startedAt
       const folder = setupFolderOf(config.path)
       if (result) {
         for (const [path, version] of Object.entries(result.base.versions)) if (version !== from.versions[path]) rememberSaved(path, version, from.versions[path] ?? null)
@@ -143,10 +148,13 @@ export function useGitPlanning({ store, isSample, config, token, setConfig, setT
     setSynced(next.synced)
   }
 
+  // GIT-68: the changes made here that the next Save to Git will write, for the top of the Git history.
+  const unsavedChanges = () => dirty && config ? changesSince(store.state.audits, since.current, unsavedParts(config.path, planningData(store.state), base.current)) : []
+
   function disconnect() {
     try { forgetGitStorage() } catch { /* nothing stored */ }
     setConfig(null); setToken(''); setSynced(null); setStatus('off'); setMessage('Git storage disconnected in this browser. The data stays in the app and in the repository.'); base.current = emptyBase(); setPlanningMode('none')
   }
 
-  return { status, message, setMessage, commitUrl, planningMode, dirty, load, startReadEnded, connect, save, disconnect, adoptPeopleCommit }
+  return { status, message, setMessage, commitUrl, planningMode, dirty, load, startReadEnded, connect, save, disconnect, adoptPeopleCommit, unsavedChanges }
 }

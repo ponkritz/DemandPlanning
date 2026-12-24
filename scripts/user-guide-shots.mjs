@@ -293,7 +293,7 @@ const shots = {
     const gh = fakeGitHub({ owner: 'example-team', repo: 'planning-data', files: files() })
     const { page, context } = await open(app, { kind: 'git', gh })
     await profileItem(page, 'My settings')
-    await page.getByRole('tab', { name: 'Servers and PATs' }).click()
+    await page.getByRole('tab', { name: 'Connections' }).click()
     await page.locator('.load-everything-panel').scrollIntoViewIfNeeded()
     await shot(page, 'git-storage')
     await context.close()
@@ -430,7 +430,7 @@ const shots = {
     await page.getByRole('button', { name: '＋ New Feature' }).first().click()
     const form = page.locator('form.nf-form')
     await form.waitFor()
-    await form.getByLabel('Parent Epic').selectOption({ index: 1 })
+    await form.getByRole('combobox', { name: 'Parent Epic' }).click(); await form.getByRole('option').first().click()
     await shot(page, 'new-feature', { target: page.getByRole('dialog').filter({ has: form }) })
     await context.close()
   },
@@ -746,11 +746,10 @@ const shots = {
   },
   async admin(app) {
     const { page, context } = await open(app)
-    const admin = async (label, file, tab) => { await navigate(page, label); if (tab) await page.getByRole('tab', { name: tab }).click(); await shot(page, file) }
+    const admin = async (label, file) => { await navigate(page, label); await shot(page, file) }
     await admin('Overview', 'admin-overview')
     await admin('Streams', 'streams')
     await admin('Capacity & time', 'capacity-time')
-    await admin('Data & history', 'history', 'Changes')
     await profileItem(page, 'Look & feel')
     await page.locator('header.topbar h1').waitFor()
     await shot(page, 'look-and-feel')
@@ -759,7 +758,7 @@ const shots = {
   async docs(app) {
     const { page, context } = await open(app)
     await navigate(page, 'Documentation')
-    await page.getByRole('tab', { name: 'User guide' }).click()
+    await page.locator('.section-index-item', { hasText: 'User guide' }).click()
     await page.locator('.docs-panel h2, .docs-panel h3').first().waitFor()
     // Scrolled to a section with a screenshot, as it shows in the app.
     const section = page.locator('.docs-panel h4', { hasText: 'The Get started pop-up' })

@@ -20,7 +20,7 @@ const mapping = () => JSON.stringify({ schema: 1, kind: 'qe-mapping', sheets: [{
   { id: 'r1', cells: { c1: 'Example Platform', c2: 'Alex Example' } },
 ] }] })
 // My personal views as an earlier version saved them: QE Mapping pinned, a block over the QE Mapping source.
-const views = () => JSON.stringify({ schema: 1, kind: 'personal-views', sections: {}, menu: { pinned: ['qemapping', 'snapshots'], hidden: [] }, filters: {
+const views = () => JSON.stringify({ schema: 1, kind: 'personal-views', sections: {}, menu: { pinned: ['qemapping', 'health'], hidden: [] }, filters: {
   'my-dashboard': { blocks: [{ id: 'qe1', type: 'table', title: 'QEs per platform', source: 'qe:s1', columns: [] }], sizes: {} },
 } })
 // The DP bulk Epic's Feature setup still names only the old QE Mapping columns (no QE page yet, EPS-09).
@@ -64,15 +64,15 @@ const labels = async (page, heading) => (await page.locator('.sidebar nav .nav-s
 test('TC-NAV-54: no QE Mapping in the menu, on Home or among the pins — a pin kept from an earlier version is left out', async () => {
   const gh = repository()
   const { page, context, errors } = await open(gh)
-  // The pins come from the personal views in Git: Snapshots shows, the QE Mapping pin does not.
-  await page.locator('.sidebar .nav-pinned button', { hasText: 'Snapshots' }).waitFor()
-  assert.deepEqual(await labels(page, 'PINNED'), ['Snapshots'], 'the QE Mapping pin falls away')
-  assert.deepEqual(await labels(page, 'DATA & GOVERNANCE'), ['Snapshots', 'Backlog Health', 'Documentation'])
+  // The pins come from the personal views in Git: Backlog Health shows, the QE Mapping pin does not.
+  await page.locator('.sidebar .nav-pinned button', { hasText: 'Backlog Health' }).waitFor()
+  assert.deepEqual(await labels(page, 'PINNED'), ['Backlog Health'], 'the QE Mapping pin falls away')
+  assert.deepEqual(await labels(page, 'DATA & GOVERNANCE'), ['Backlog Health', 'Documentation'])
   assert.equal(await page.locator('.sidebar nav button', { hasText: 'QE Mapping' }).count(), 0)
   await shoot(page, 'menu-without-qe-mapping')
   await page.locator('.sidebar nav button', { hasText: 'Home' }).first().click()
   const titles = (await page.locator('.home-tile-title').allInnerTexts()).map((entry) => entry.trim())
-  assert.ok(titles.includes('Snapshots & Documents') && !titles.includes('QE Mapping'), `no QE Mapping tile: ${titles.join(', ')}`)
+  assert.ok(titles.includes('Data & Documents') && !titles.includes('QE Mapping'), `no QE Mapping tile: ${titles.join(', ')}`)
   await page.getByLabel('Search pages').fill('qe mapping')
   assert.match(await text(page.locator('.home')), /Nothing matches “qe mapping”/)
   assert.deepEqual(quiet(errors), [])

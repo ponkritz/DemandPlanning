@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
-import { navigate, openPage, startApp, text } from './helpers.mjs'
+import { navigate, openPage, startApp, text, openPiSetup } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
@@ -110,8 +110,7 @@ async function myStatus(page, line) {
 test('TC-PIR-306: the Scrum Master sets the PI Review meeting date of PI 2026.4 in PI Review setup → Dates and reminders', async () => {
   const { page, context, errors, gh, state } = await open({ when: at('2026-12-05') })
   await until(async () => state.iterationReads >= 2, 'the iterations read')
-  await navigate(page, 'PI Review setup')
-  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Dates and reminders' }).click()
+  await openPiSetup(page)
   const panel = page.locator('article.pir-meeting-dates')
   await panel.waitFor()
   // The PIs of the PI picker, newest first, without a date yet.

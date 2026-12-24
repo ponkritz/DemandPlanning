@@ -1,7 +1,7 @@
 import { periodMonths, periodOf, type Period } from './dashboard.ts'
 import { hoursSource, hoursSourceName, isToolSource, narrowRows, pageDataset, pageSource, type Dashboard, type DashboardBlock, type Dataset, type ViewerFilter } from './dashboardPages.ts'
 import { fieldText, narrowInsightRows, periodText, readChoice, resolveFilterSetup, type ViewerChoice } from './insightFilters.ts'
-import { hiddenFigure, lastUpdate, withFormulaValues, withoutHidden, type ColorPins, type Insight, type InsightFilterSetup, type OnDemandColumn, type OnDemandPage, type OnDemandRow } from './onDemand.ts'
+import { hiddenFigure, lastUpdate, pageLookups, withFormulaValues, withoutHidden, type ColorPins, type Insight, type InsightFilterSetup, type OnDemandColumn, type OnDemandPage, type OnDemandRow } from './onDemand.ts'
 import { noneLabel } from './onDemandInsights.ts'
 import { localToday } from './onDemandFormula.ts'
 import { readReport, type PublishedReport } from './publishReport.ts'
@@ -91,7 +91,7 @@ export function publishedRow(row: OnDemandRow): PublishedRow {
 }
 function source(page: OnDemandPage, rows: OnDemandRow[], all: number, charts: boolean, today?: string): PublishedSource {
   // OND-150: a Formula column is published with its values as computed now, as a column of its result type.
-  const computed = withFormulaValues({ columns: page.columns, rows }, today)
+  const computed = withFormulaValues({ columns: page.columns, rows, [pageLookups]: page[pageLookups] }, today)
   const out: PublishedSource = { id: page.id, name: page.name, description: page.description, keyPrefix: page.keyPrefix, columns: computed.columns, insights: charts ? page.insights : [], rows: computed.rows.map(publishedRow), all }
   if (charts && page.insightFilters) out.insightFilters = page.insightFilters
   if (page.colors) out.colors = page.colors

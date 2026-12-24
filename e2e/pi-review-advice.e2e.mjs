@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { navigate, openPage, startApp, text, clickMeeting, classicMeeting } from './helpers.mjs'
+import { openPage, startApp, text, clickMeeting, classicMeeting, openPiFeatures, openPiSetup } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
@@ -81,9 +81,7 @@ test('TC-PIR-269: the Scrum Master edits the Review meeting advice values with w
   const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: classicMeeting({ hiddenSlides: ['group-flow', 'closure'] }) }) } })
   const { page, context, errors } = await open(gh)
   // Admin → Feature & PI setup → PI Review form: the four values, each with what it shows in the meeting.
-  await navigate(page, 'PI Review setup')
-  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Review form' })
-  if (await tab.count()) await tab.click()
+  await openPiSetup(page)
   const panel = page.locator('article.pir-setup')
   const advice = panel.locator('tbody tr', { hasText: 'Advise to discuss the Feature during the Review meeting?' })
   await advice.waitFor()
@@ -114,7 +112,7 @@ test('TC-PIR-269: the Scrum Master edits the Review meeting advice values with w
   await advice.filter({ hasText: 'Learnings in the meeting (Learnings only)' }).waitFor()
 
   // PI Review → Conduct PI Meeting: the file follows each Feature's advice.
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-table tr[data-row-key="example/project/203"]').waitFor()
   const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   const slides = slidesOf(readFileSync(await download.path(), 'utf8'))

@@ -1,6 +1,6 @@
 ---
 name: security
-description: Security reviewer and owner of docs/SECURITY-ASSESSMENT.md for the Demand Planning app. Use for every change that touches a write to Azure DevOps, the desktop proxy (electron/*.cjs), credentials / PATs, Git or SharePoint storage, an import or export format, rendering of external data, or a trust boundary.
+description: Security reviewer and owner of docs/SECURITY-ASSESSMENT.md for the Demand Planning app. Use for every change that touches a write to Azure DevOps, the desktop proxy (electron/*.cjs), credentials / PATs or Git storage, an import or export format, rendering of external data, or a trust boundary.
 tools: Read, Grep, Glob, Edit, Bash
 ---
 

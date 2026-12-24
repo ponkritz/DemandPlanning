@@ -1,3 +1,4 @@
+import { normalizeSetupConnections, type SetupConnection } from './setupConnections.ts'
 import { assertNotViewingAs } from './viewAs.ts'
 import { askConfirm } from './confirm.ts'
 import type { AppState } from './domain'
@@ -16,7 +17,8 @@ export interface GitConfig { owner: string; repo: string; branch: string; path: 
 export type StoredCapacity = Omit<CapacitySettings, 'profiles'>
 export interface PlanningData { schema: 1; baselineRules: BaselineRule[]; releaseScopes: ReleaseScope[]; resourceProfiles: Record<string, ResourceProfile>; capacitySettings?: StoredCapacity; setupLinks?: SetupLinks; tableDefaults?: TableDefaults; releaseSourceSettings?: ReleaseSourceSettings }
 // NAV-40: where each token is created (GitHub, Azure DevOps, TFS APAC), linked from Get started; https only.
-export type SetupLinks = { github?: string; azure?: string; tfs?: string }
+// CON-258: connections — the shared list of connections (names, order, instructions), in the same file.
+export type SetupLinks = { github?: string; azure?: string; tfs?: string; guideOff?: true; connections?: SetupConnection[] }
 export function normalizeSetupLinks(value: unknown): SetupLinks | undefined {
   if (!value || typeof value !== 'object') return undefined
   const links: SetupLinks = {}
@@ -25,6 +27,9 @@ export function normalizeSetupLinks(value: unknown): SetupLinks | undefined {
     if (typeof text !== 'string' || text.length > 2000) continue
     try { const url = new URL(text.trim()); if (url.protocol === 'https:') links[key] = url.toString() } catch { /* not a link: dropped */ }
   }
+  const connections = normalizeSetupConnections((value as Record<string, unknown>).connections)
+  if (connections) links.connections = connections
+  if ((value as Record<string, unknown>).guideOff === true) links.guideOff = true
   return Object.keys(links).length ? links : undefined
 }
 

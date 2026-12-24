@@ -14,8 +14,10 @@ export interface CleanupCandidate<P extends Profile = Profile> { profile: P; rea
 const nameOf = (profile: Pick<Profile, 'viewName' | 'reason'>) => profile.viewName?.trim() || profile.reason
 const normal = (text: string | undefined) => (text ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
 export const connectionKey = (profile: Pick<Profile, 'url' | 'query'>) => `${normal(profile.url).replace(/\/+$/, '')}|${normal(profile.query)}`
-export function cleanupCandidates<P extends Profile>(profiles: P[], roles: StreamRole<P>[], cpNamesKnown: boolean): CleanupCandidate<P>[] {
+// kept (STR-43): the connections a stream reads as a further source (releaseSourceSettings.streamSources) — never offered.
+export function cleanupCandidates<P extends Profile>(profiles: P[], roles: StreamRole<P>[], cpNamesKnown: boolean, kept: readonly string[] = []): CleanupCandidate<P>[] {
   const shared = profiles.filter((profile) => profile.role !== 'time-tracking' && !profile.mine)
+  const keptName = (profile: P) => kept.some((name) => normal(name) && [profile.viewName, profile.reason].some((entry) => normal(entry) === normal(name)))
   const roleOf = (profile: P) => roles.find((entry) => entry.profile.id === profile.id)
   const reads = (profile: P) => { const found = roleOf(profile); return Boolean(found) && found!.role !== 'other' && found!.role !== 'unused' }
   const out: CleanupCandidate<P>[] = []
@@ -31,6 +33,6 @@ export function cleanupCandidates<P extends Profile>(profiles: P[], roles: Strea
     if (entry.stream.rule === 'cp' && !cpNamesKnown) continue
     out.push({ profile: entry.profile, reason: 'unused', stream: entry.stream.name })
   }
-  return out
+  return out.filter((entry) => !keptName(entry.profile))
 }
 export const cleanupReasonText = (candidate: CleanupCandidate) => candidate.reason === 'copy' ? `A copy of “${candidate.of}” (same server, project and query)` : `Not read by ${candidate.stream ? streamLabel(candidate.stream) : 'its stream'}`

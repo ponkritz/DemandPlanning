@@ -12,7 +12,7 @@ const items = [
   board(12, 'User Story', 'Time Writing RSGMS Viewer'),
   board(13, 'Feature', 'Dose Planning Lite'),
   board(14, 'Feature', 'RSGMS Viewer old', 'Removed'),
-  board(20, 'Feature', 'IntelliSpace | Portal Core'),
+  board(20, 'Feature', 'Sample | Portal Core'),
 ]
 const candidates = dpBoardCandidates(items)
 
@@ -20,7 +20,7 @@ test('DP row → QMS-0025: SourceProgram + Title, or Title alone when the board 
   const match = dpBoardMatch(row(1, 'RSGMS Viewer 3.0.0.2', { 'Custom.SourceProgram': 'DHP' }), candidates)
   assert.equal(match.feature.item.id, 10); assert.ok(match.feature.score >= 80)
   assert.equal(match.story.item.id, 11, 'the Time Writing story and the removed Feature are not candidates')
-  assert.equal(dpBoardMatch(row(2, 'Portal Core', { SourceProgram: 'IntelliSpace' }), candidates).feature.item.id, 20, 'with the SourceProgram in the board title')
+  assert.equal(dpBoardMatch(row(2, 'Portal Core', { SourceProgram: 'Sample' }), candidates).feature.item.id, 20, 'with the SourceProgram in the board title')
   assert.match(boardMatchText(match), /^Feature 10 \(\d+%\); User Story 11 \(\d+%\)$/)
 })
 
@@ -73,9 +73,9 @@ test('Windchill release (S&S IT) → QMS-0025: the same search with the release 
   assert.deepEqual([match.feature.item.id, match.story.item.id], [50, 52], 'name and number match without the stream; v1.7 is another release')
   const made = dpBoardCandidates([board(53, 'Feature', windchillFeatureTitle('S&S IT', release))])
   assert.equal(windchillBoardMatch(release, 'S&S IT', made).feature.score, 100, 'the title Create Feature gives is found')
-  const clubbed = { name: 'CareLink R3.2_Remote Diagnostics 1.6', release: '3.2 + 1.6', parts: [{ name: 'CareLink', release: '3.2' }, { name: 'Remote Diagnostics', release: '1.6' }] }
+  const clubbed = { name: 'DemoLink R3.2_Remote Diagnostics 1.6', release: '3.2 + 1.6', parts: [{ name: 'DemoLink', release: '3.2' }, { name: 'Remote Diagnostics', release: '1.6' }] }
   assert.equal(windchillBoardMatch(clubbed, 'S&S IT', ss).feature.item.id, 50, 'a clubbed release matches a Feature of one of its parts')
-  assert.equal(windchillFeatureTitle('S&S IT', clubbed), 'S&S IT | CareLink R3.2_Remote Diagnostics 1.6', 'a clubbed release keeps its name, which holds the numbers')
+  assert.equal(windchillFeatureTitle('S&S IT', clubbed), 'S&S IT | DemoLink R3.2_Remote Diagnostics 1.6', 'a clubbed release keeps its name, which holds the numbers')
   const none = windchillBoardMatch({ name: 'Unknown Tool', release: '9.9' }, 'S&S IT', ss)
   assert.deepEqual([none.feature, none.story], [undefined, undefined])
   assert.match(boardMatchText(none), /^No match/)

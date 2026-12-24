@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyColumns, cellProblem, cellSortValue, columnDrafts, columnEffects, columnsError, conqPage, emptyPage, filterRows, mergeOnDemandText, newId, onDemandPath, pageIdFor, pageIdOfFile, parseOnDemandPage, removeRow, renamePage, rowError, serializeOnDemandPage, tableCsv, upsertRow } from '../src/onDemand.ts'
+import { applyColumns, cellProblem, cellSortValue, columnDrafts, columnEffects, columnsError, conqPage, emptyPage, filterRows, mergeOnDemandText, newId, onDemandPath, pageIdFor, parseOnDemandPage, removeRow, renamePage, rowError, serializeOnDemandPage, tableCsv, upsertRow } from '../src/onDemand.ts'
 import { defaultPolicy, parseAccess, rightsFor, serializeAccess, writeBlockedReason } from '../src/access.ts'
 import { fileLabel } from '../src/gitWatch.ts'
 
@@ -34,7 +34,6 @@ test('OND-08: an On-Demand page file is validated when read back from Git — un
   assert.throws(() => parseOnDemandPage('{'), /not valid JSON/)
   assert.throws(() => parseOnDemandPage('{"kind":"qe-mapping","columns":[],"rows":[]}', 'x'), /not an On-Demand page/)
   assert.throws(() => parseOnDemandPage('{"kind":"on-demand-page","id":"../../x","columns":[],"rows":[]}'), /no valid id/)
-  assert.equal(pageIdOfFile('conq.json'), 'conq'); assert.equal(pageIdOfFile('../conq.json'), null); assert.equal(pageIdOfFile('README.md'), null)
   assert.equal(onDemandPath('conq'), 'on-demand/conq.json')
   assert.equal(fileLabel('data/on-demand/conq.json', 'data/planning-data.json'), 'On-Demand page conq')
   const big = { ...emptyPage('big', 'Big'), columns: [columns[0]], rows: Array.from({ length: 4000 }, (_, i) => ({ id: `r${i}`, cells: { c1: 'x'.repeat(250) } })) }

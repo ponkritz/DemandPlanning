@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cellProblem, moneyOf, parseOnDemandPage, rowError, rowId, serializeOnDemandPage, tableCsv } from '../src/onDemand.ts'
-import { hashText, isSamplePage, numberRange, sampleFileName, samplePage, sampleRowCount, sampleRows, sampleSeedText, SampleWriteError } from '../src/sampleRows.ts'
+import { hashText, isSamplePage, numberRange, samplePage, sampleRowCount, sampleRows, sampleSeedText, SampleWriteError } from '../src/sampleRows.ts'
 import { dataModeKey, readDataMode } from '../src/useDataMode.ts'
 
 const columns = [
@@ -78,8 +78,6 @@ test('OND-63, OND-67: the choice per page is read back strictly; exports of samp
   assert.equal(readDataMode('live'), 'live')
   assert.equal(readDataMode('SAMPLE'), undefined)
   assert.equal(readDataMode({ mode: 'sample' }), undefined)
-  assert.equal(sampleFileName('CoNQ', true), 'Sample-CoNQ')
-  assert.equal(sampleFileName('CoNQ', false), 'CoNQ')
   const csv = tableCsv(samplePage(page, now))
   assert.match(csv.split('\r\n')[1], /^SAMPLE-0001,SAMPLE-000001-/)
 })

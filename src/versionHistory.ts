@@ -15,8 +15,8 @@ export interface VersionChange {
   text: string
   // The pull request that brought the version, when the entry names one.
   pr?: number
-  // All PRs named by the release, in their original order.
-  prs?: number[]
+  // Who made it (the author of the pull request's commit), when the entry says so.
+  author?: string
   // Its order in the file (0 = newest), to keep the file's order when sorted by version or date.
   order: number
 }
@@ -41,34 +41,39 @@ function headingOf(text: string): { version: string; date: string } | null {
   return null
 }
 
+// The line CI ends an entry with: "PR #335 by Ana Costa." (CI-11); older entries may have no author.
+const prLine = /(?:^|\s)PR #(\d+)(?: by (.{1,80}?))?\.?\s*$/
 export function versionHistory(markdown: string): VersionChange[] {
   const rows: VersionChange[] = []
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
-  let current: { version: string; date: string; kind: string; changes: { kind: string; line: string }[]; paragraphs: string[]; prs: number[] } | null = null
+  let current: { version: string; date: string; kind: string; changes: { kind: string; line: string }[]; paragraphs: string[]; pr?: number; author?: string } | null = null
   const flush = () => {
     if (!current) return
     const entry = current
     const changes = entry.changes.length ? entry.changes : entry.paragraphs.length ? [{ kind: '', line: entry.paragraphs.join(' ') }] : []
-    for (const change of changes) rows.push({ version: entry.version, date: entry.date, kind: change.kind, ...splitChange(change.line), ...(entry.prs.length ? { pr: entry.prs[0], prs: entry.prs } : {}), order: rows.length })
+    for (const change of changes) rows.push({ version: entry.version, date: entry.date, kind: change.kind, ...splitChange(change.line), ...(entry.pr ? { pr: entry.pr } : {}), ...(entry.author ? { author: entry.author } : {}), order: rows.length })
   }
   for (const raw of lines) {
     const line = raw.trimEnd()
     if (line.startsWith('## ')) {
       flush()
       const heading = headingOf(line.slice(3).trim())
-      current = heading ? { ...heading, kind: '', changes: [], paragraphs: [], prs: [] } : null
+      current = heading ? { ...heading, kind: '', changes: [], paragraphs: [] } : null
       continue
     }
     if (!current || line.startsWith('# ')) continue
     const kind = /^\*\*([A-Z][A-Za-z ]*)\*\*$/.exec(line.trim())
     if (kind) { current.kind = kindNames[kind[1]] ?? kind[1]; continue }
-    const pr = /(?:^|\s)PR #(\d+)\.?\s*$/.exec(line)
-    if (pr && !current.prs.includes(Number(pr[1]))) current.prs.push(Number(pr[1]))
+    const pr = prLine.exec(line)
+    if (pr) current.pr = Number(pr[1])
+    // Several notes in one version: every author once. "Author: Ana Costa." alone: pushed without a pull request.
+    const author = pr?.[2] ?? /^Author: (.+?)\.$/.exec(line)?.[1]
+    if (author && !current.author?.split(', ').includes(author)) current.author = current.author ? `${current.author}, ${author}` : author
     if (/^- /.test(line)) { current.changes.push({ kind: current.kind, line: line.slice(2) }); continue }
     // A wrapped line continues the change above it.
     if (/^\s{2,}\S/.test(line) && current.changes.length) { const last = current.changes[current.changes.length - 1]; last.line = `${last.line} ${line.trim()}`; continue }
     // Paragraphs: the IDs and PR line of the entry are not changes; another paragraph is kept for an entry without bullets.
-    const rest = line.replace(/(?:^|\s)PR #\d+\.?\s*$/, '').trim()
+    const rest = line.replace(prLine, '').replace(/^Author: .+\.$/, '').trim()
     if (rest && !/^(?:(?:[A-Z]{2,5}|TC-[A-Z]+)-[\dA-Z…]+[^a-z]*)$/.test(rest)) current.paragraphs.push(rest)
   }
   flush()
@@ -77,12 +82,12 @@ export function versionHistory(markdown: string): VersionChange[] {
 
 // DOC-15: the changes grouped by version — one row per release with
 // its date, the kinds of its changes, the changes themselves and its pull request — in the file's order (0 = newest).
-export interface VersionRelease { version: string; date: string; kinds: string[]; changes: VersionChange[]; pr?: number; prs?: number[]; order: number }
+export interface VersionRelease { version: string; date: string; kinds: string[]; changes: VersionChange[]; pr?: number; author?: string; order: number }
 export function versionReleases(changes: VersionChange[]): VersionRelease[] {
   const releases: VersionRelease[] = []
   for (const change of changes) {
     let last = releases[releases.length - 1]
-    if (!last || last.version !== change.version) { last = { version: change.version, date: change.date, kinds: [], changes: [], ...(change.pr ? { pr: change.pr, prs: change.prs ?? [change.pr] } : {}), order: releases.length }; releases.push(last) }
+    if (!last || last.version !== change.version) { last = { version: change.version, date: change.date, kinds: [], changes: [], ...(change.pr ? { pr: change.pr } : {}), ...(change.author ? { author: change.author } : {}), order: releases.length }; releases.push(last) }
     last.changes.push(change)
     if (change.kind && !last.kinds.includes(change.kind)) last.kinds.push(change.kind)
   }

@@ -234,7 +234,7 @@ test('DSH-23, MYD-26: rights and why not — Release Details for the streams and
   assert.match(missingConnection('azv:gone').problem, /no longer a connection of the app/)
   assert.equal(entryOf([], 'azm:theirs', () => true).dataset.problem, missingConnection('azm:theirs').problem)
   // Saved queries: read with the viewer's own PAT — without one, or while viewing as someone else, the reason.
-  assert.equal(queryReadReason(ref, ''), 'Add your PAT for dev.azure.com/example in My settings → Servers and PATs to see this: an Azure query is read with each viewer’s own PAT, and you have none for that server here.')
+  assert.equal(queryReadReason(ref, ''), 'Add your PAT for dev.azure.com/example in My settings → Connections to see this: an Azure query is read with each viewer’s own PAT, and you have none for that server here.')
   assert.match(queryReadReason(ref, 'pat', true), /^Not read while viewing as someone else/)
   assert.equal(queryReadReason(ref, 'pat'), '')
   const storage = (values) => ({ getItem: (key) => values[key] ?? null })

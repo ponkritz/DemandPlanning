@@ -307,7 +307,7 @@ export interface SaveState { connected: boolean; isSample: boolean; readOnly: bo
 export const splitFirstText = 'The planning data in Git is still one file: choose Move to one file per part (above the list) to save it as one file per part (GIT-43). After that every change here is saved to Git at once.'
 export function saveBlocked(state: SaveState, planning: boolean): string {
   if (state.isSample) return 'Synthetic sample data is loaded: nothing is saved to Git.'
-  if (!state.connected) return 'Saving needs Git storage with a token that can write: connect it in My settings → Servers and PATs.'
+  if (!state.connected) return 'Saving needs Git storage with a token that can write: connect it in My settings → Connections.'
   if (state.viewingAs) return 'View as is on: nothing is saved while you see the app as someone else.'
   if (state.readOnly) return 'Your Git token can read but not save, so nothing can be saved here.'
   if (!state.rolesLoaded) return 'The access roles are not loaded yet, so nothing can be saved here.'

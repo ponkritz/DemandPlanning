@@ -73,8 +73,11 @@ does not.
 - `FilterBar` — `src/components/FilterBar.tsx`
 - `SectionTabs` — `src/components/SectionTabs.tsx`
 - `ResultTabs` — `src/components/ResultTabs.tsx`
+- `SectionIndex` — `src/components/SectionIndex.tsx`
 - `MultiSelect` — `src/components/MultiSelect.tsx`
 - `PersonPicker` — `src/components/PersonPicker.tsx`
+- `EpicSelect` — `src/components/EpicPicker.tsx`
+- `EpicsSelect` — `src/components/EpicPicker.tsx`
 - `ChartFrame` — `src/components/WorkloadCharts.tsx`
 - `GuidedTour` — `src/components/GuidedTour.tsx`
 - `Util` — `src/components/Util.tsx`

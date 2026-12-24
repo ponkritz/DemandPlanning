@@ -69,7 +69,7 @@ export function queryFromUrl(text: string, knownServers: string[]): { server: st
   try { normalized = normalizeBaseUrl(server) } catch { normalized = '' }
   if (!normalized || (url.hostname === 'dev.azure.com' && at !== 2)) return 'The address does not name an organization (or collection) and a project.'
   const known = knownServers.find((entry) => serverKeyOf(entry) === serverKeyOf(normalized))
-  if (!known) return `The app has no connection on ${serverLabel(normalized)}: an Azure query is read only from a server the app already reads (Admin → Streams, or My settings → Servers and PATs).`
+  if (!known) return `The app has no connection on ${serverLabel(normalized)}: an Azure query is read only from a server the app already reads (Admin → Streams, or My settings → Connections).`
   return { server: known.replace(/\/+$/, ''), project, queryId }
 }
 

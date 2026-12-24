@@ -46,7 +46,7 @@ export function RemovedConnections({ git, azure, canShare }: { git: GitStorage; 
         markViewsSynced(list)
         text += ' and in the shared setup in Git for everyone'
       } else text += canShare ? ' only (connect Git storage with a token that can save to share it again)' : ' only (someone who may change the stream mapping can share it again)'
-      text += restored.noPat.length ? '. Its server has no PAT here yet: add it in Servers and PATs, then Fetch.' : '; fetching it now.'
+      text += restored.noPat.length ? '. Its server has no PAT here yet: add it in Connections, then Fetch.' : '; fetching it now.'
       if (!restored.noPat.length) void azure.fetchConnection(row.view.id)
       setRows((now) => (now ?? []).filter((entry) => entry.view.id !== row.view.id))
       setResult({ tone: restored.noPat.length ? 'warning' : 'success', text })
@@ -55,7 +55,7 @@ export function RemovedConnections({ git, azure, canShare }: { git: GitStorage; 
   }
 
   return <Panel className="connection-panel removed-connections" eyebrow="GIT HISTORY" title="Removed connections" info="Connections that were in an older version of the shared connection setup in Git but are no longer there nor here — for example one dropped when another computer saved its own list — and the views the Tool Owner removed or deleted for everyone (listed first, with who and when). Restore puts it back (with its query and settings, never a PAT); for a view removed for everyone it also takes the removal away, so it comes back for everyone at their next start. Nothing is changed until you press Restore.">
-    {!git.connected ? <p className="muted">Connect Git storage (My settings → Servers and PATs) to look in its history.</p> : <>
+    {!git.connected ? <p className="muted">Connect Git storage (My settings → Connections) to look in its history.</p> : <>
       <div className="button-row"><button type="button" className="ghost" disabled={busy} onClick={() => void look()}>{busy && !rows ? 'Looking…' : rows ? 'Look again' : 'Look in Git history'}</button></div>
       {rows && (rows.length ? <div className="azure-table"><table>
         <thead><tr><th scope="col">Connection</th><th scope="col">Query</th><th scope="col">Last in Git</th><th scope="col" /></tr></thead>

@@ -84,7 +84,7 @@ test('TC-PIR-335: Repeat carry-overs filtered by the Epics and the tag, both rea
   assert.deepEqual(exec.repeatLeftOut.epic.longInPi.map((entry) => entry.id), [302, 303, 305], 'not ticked or without an Epic; #305 (both rules) under the Epics')
   assert.deepEqual(exec.repeatLeftOut.tag.longInPi.map((entry) => entry.id), [304])
   const body = plainBody(repeatSlides(meetingOf(exec, settings)))
-  assert.match(body, /Left out: 3 Features of Epics not chosen for Repeat carry-overs \(or without an Epic\); 1 Feature tagged “Not a Carry-over”\. The Epics and the tag are set in Admin → PI Review setup → Meeting presentation\./)
+  assert.match(body, /Left out: 3 Features of Epics not chosen for Repeat carry-overs \(or without an Epic\); 1 Feature tagged “Not a Carry-over”\. The Epics and the tag are set in PI Review → Setup → Meeting presentation\./)
   assert.match(body, /long-running \(not Closed \/ Done and created more than N months ago, N per Epic, set in PI setup\), for the Epics chosen\./)
   // Only the tag: no ", for the Epics chosen"; the Epic part left out of the note.
   const tagOnly = execWith({ repeatSkipTag: 'not a carry-over' })

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { decodeBase64, encodeBase64, failure, GitServerError, isNetworkFailure } from '../src/gitStorage.ts'
-import { GitQueueError, isTransient, keptInQueue, maxSaveTries, plainSaveError, saveFailureText, mergeHistoryText, mergeKeyed, mergeKpiTrackerText, mergeViewsBackupText, mergeViewsDefaultsText, SaveQueue, saveStamp, stampMessage, stampOf, writeQueuedBinary, writeQueuedText } from '../src/gitSaveQueue.ts'
+import { GitQueueError, isTransient, keptInQueue, maxSaveTries, plainSaveError, saveFailureText, mergeHistoryText, mergeKeyed, mergeViewsBackupText, mergeViewsDefaultsText, SaveQueue, saveStamp, stampMessage, stampOf, writeQueuedBinary, writeQueuedText } from '../src/gitSaveQueue.ts'
 
 // GIT-17 (design defaults review, decision 8): saves to the shared files that used to be last-writer-wins are queued with
 // their time (to the second), written in that order as their own commits, and merged into the latest file in Git.
@@ -74,12 +74,9 @@ test('GIT-17 / HIS-04: two history imports both survive; the later one wins for 
   assert.deepEqual(later.rows.find((entry) => entry.person === 'Ann').actual, 7)
 })
 
-test('GIT-17: default views by page, the KPI tracker by sheet and backups by connection id', () => {
+test('GIT-17: default views by page and backups by connection id', () => {
   const merged = JSON.parse(mergeViewsDefaultsText(views({}), views({ dashboard: { order: ['a'], hidden: [] } }), views({ release: { order: ['b'], hidden: [] } }), true))
   assert.deepEqual(Object.keys(merged.sections).sort(), ['dashboard', 'release'])
-  const tracker = (readAt, sheets) => `${JSON.stringify({ schema: 1, fileUrl: 'https://x.sharepoint.com/a.xlsx', fileName: 'a.xlsx', readAt, readBy: 'Ann', sheets })}\n`
-  const kpi = JSON.parse(mergeKpiTrackerText(null, tracker('2026-11-23T10:00:05Z', [{ name: 'Q1', rows: [['1']] }]), tracker('2026-11-23T10:00:07Z', [{ name: 'Q1', rows: [['2']] }, { name: 'Q2', rows: [['3']] }]), false))
-  assert.deepEqual(kpi.sheets, [{ name: 'Q1', rows: [['2']] }, { name: 'Q2', rows: [['3']] }]); assert.equal(kpi.readAt, '2026-11-23T10:00:07Z')
   const backup = (ids) => `${JSON.stringify({ schema: 1, kind: 'azure-devops-views', views: ids.map((id) => ({ id, reason: id, url: 'https://dev.azure.com/o' })) }, null, 2)}\n`
   assert.deepEqual(JSON.parse(mergeViewsBackupText(null, backup(['b', 'c']), backup(['a', 'b']), true)).views.map((view) => view.id), ['a', 'b', 'c'])
 })
@@ -119,19 +116,19 @@ test('GIT-17: a conflict at write time reads the file again, merges and saves bo
 })
 
 test('GIT-17: after the retries the save fails with a clear error and stays in the queue until Retry', async () => {
-  const path = 'kpi-tracker.json'
-  const github = fakeGitHub({ [path]: '{"schema":1,"sheets":[]}\n' })
+  const path = 'personal-views-defaults.json'
+  const github = fakeGitHub({ [path]: views({}) })
   let n = 0
-  github.meddle = () => { n += 1; github.put(path, encodeBase64(`{"schema":1,"sheets":[{"name":"S${n}","rows":[]}]}\n`), `Someone else ${n}`) }
+  github.meddle = () => { n += 1; github.put(path, encodeBase64(views({ [`s${n}`]: { order: ['b'], hidden: [] } })), `Someone else ${n}`) }
   const queue = new SaveQueue()
-  const run = () => writeQueuedText(at(path), 't', { text: '{"schema":1,"sheets":[{"name":"Mine","rows":[]}]}\n', base: null, at: '2026-11-23T10:00:09Z', message: 'KPI tracker', merge: mergeKpiTrackerText }, github.fetch)
+  const run = () => writeQueuedText(at(path), 't', { text: views({ mine: { order: ['a'], hidden: [] } }), base: null, at: '2026-11-23T10:00:09Z', message: 'Default views', merge: mergeViewsDefaultsText }, github.fetch)
   await assert.rejects(queue.enqueue(path, '2026-11-23T10:00:09Z', run), (error) => error instanceof GitQueueError && /kept changing in Git while saving \(3 tries\)\. Your change is kept here and not lost/.test(error.message))
   assert.equal(n, maxSaveTries)
   assert.equal(queue.state(path).failed, 1)
   github.meddle = null
   await queue.retry(path)
   assert.deepEqual(queue.state(path), { waiting: 0, failed: 0, error: '' })
-  assert.deepEqual(JSON.parse(github.text(path)).sheets.map((sheet) => sheet.name).sort(), ['Mine', 'S3'], 'the kept change is saved at Retry, merged with the latest file (S3 replaced S1 and S2 there)')
+  assert.deepEqual(Object.keys(JSON.parse(github.text(path)).sections).sort(), ['mine', 's3'], 'the kept change is saved at Retry, merged with the latest file (s3 replaced s1 and s2 there)')
 })
 
 test('GIT-17: the Monthly pack template is not merged: an older save never replaces a newer one', async () => {
@@ -156,7 +153,7 @@ test('GIT-27: a network failure and a server error are said in plain words; any 
   assert.ok(server instanceof GitServerError)
   assert.equal(server.status, 500)
   assert.equal(saveFailureText(server, 'on-demand/resource-mapping.json', 412_345), 'GitHub had a problem saving on-demand/resource-mapping.json (HTTP 500). Your change is kept here — press Retry in a minute. If it keeps failing, the page file is 412 KB — a page with many rows saves faster as row files (the page’s ⋯ → Convert to row files…). (GitHub: Server Error)')
-  assert.match(saveFailureText(await failure(json(502, {}), config, 'save x'), 'kpi-tracker.json', 2_000), /^GitHub had a problem saving kpi-tracker\.json \(HTTP 502\)\. .* the file is 2 KB\.$/)
+  assert.match(saveFailureText(await failure(json(502, {}), config, 'save x'), 'personal-views-defaults.json', 2_000), /^GitHub had a problem saving personal-views-defaults\.json \(HTTP 502\)\. .* the file is 2 KB\.$/)
   for (const status of [503, 504]) assert.ok(isTransient(await failure(json(status, {}), config, 'save x')))
   for (const status of [401, 403, 404, 422, 418]) assert.equal(isTransient(await failure(json(status, {}), config, 'save x')), false, String(status))
   const other = new Error('GitHub rejected the token.')
@@ -164,8 +161,8 @@ test('GIT-27: a network failure and a server error are said in plain words; any 
 })
 
 test('GIT-27: a server error or no answer is tried once more by itself — written once; a write that did reach the repository is not written twice (TC-GIT-21)', async () => {
-  const path = 'kpi-tracker.json', text = '{"schema":1,"sheets":[{"name":"Mine","rows":[]}]}\n'
-  const change = { text, base: '{"schema":1,"sheets":[]}\n', at: '2026-11-23T10:00:09Z', message: 'KPI tracker', merge: mergeKpiTrackerText }
+  const path = 'personal-views-defaults.json', text = views({ mine: { order: ['a'], hidden: [] } })
+  const change = { text, base: views({}), at: '2026-11-23T10:00:09Z', message: 'Default views', merge: mergeViewsDefaultsText }
   // The first write answers 500 (nothing written), the second is written.
   let github = fakeGitHub({ [path]: change.base })
   let fails = 1, pauses = 0
@@ -184,7 +181,7 @@ test('GIT-27: a server error or no answer is tried once more by itself — writt
   assert.equal(github.text(path), text)
   // Twice a 500: the plain message; the file as it was; nothing half-written, and Retry writes it.
   github = fakeGitHub({ [path]: change.base }); fails = 2
-  await assert.rejects(writeQueuedText(at(path), 't', change, flaky(github, () => json(500, {})), maxSaveTries, () => 0), /^Error: GitHub had a problem saving kpi-tracker\.json \(HTTP 500\)\. Your change is kept here — press Retry in a minute\./)
+  await assert.rejects(writeQueuedText(at(path), 't', change, flaky(github, () => json(500, {})), maxSaveTries, () => 0), /^Error: GitHub had a problem saving personal-views-defaults\.json \(HTTP 500\)\. Your change is kept here — press Retry in a minute\./)
   assert.equal(github.text(path), change.base)
   await writeQueuedText(at(path), 't', change, github.fetch, maxSaveTries, () => 0)
   assert.equal(github.text(path), text, 'Retry reads the current version again and writes the change')
@@ -194,12 +191,12 @@ test('GIT-27: a server error or no answer is tried once more by itself — writt
 // token, a merge that throws — stays in its file's queue as failed, with Retry; it is never dropped while the message
 // says the change is kept.
 test('GIT-17 / GIT-27: a save that fails twice with HTTP 500 stays in its file\'s queue and Retry writes it (TC-GIT-47)', async () => {
-  const path = 'kpi-tracker.json', base = '{"schema":1,"sheets":[]}\n', text = '{"schema":1,"sheets":[{"name":"Mine","rows":[]}]}\n'
+  const path = 'personal-views-defaults.json', base = views({}), text = views({ mine: { order: ['a'], hidden: [] } })
   const github = fakeGitHub({ [path]: base })
   let down = true
   const fetch = async (url, init = {}) => init.method === 'PUT' && down ? json(500, { message: 'Server Error' }) : github.fetch(url, init)
   const queue = new SaveQueue()
-  const run = () => writeQueuedText(at(path), 't', { text, base, at: '2026-11-23T10:00:09Z', message: 'KPI tracker', merge: mergeKpiTrackerText }, fetch, maxSaveTries, () => 0)
+  const run = () => writeQueuedText(at(path), 't', { text, base, at: '2026-11-23T10:00:09Z', message: 'Default views', merge: mergeViewsDefaultsText }, fetch, maxSaveTries, () => 0)
   let rejected
   await assert.rejects(queue.enqueue(path, '2026-11-23T10:00:09Z', run), (error) => { rejected = error; return /HTTP 500\)\. Your change is kept here — press Retry/.test(error.message) })
   assert.equal(keptInQueue(rejected), true, 'the caller is told the queue keeps it')

@@ -111,7 +111,7 @@ export function storyHoursRows(items: readonly Work[], file: StoryHoursFile | nu
 // Why the setting cannot be changed here (empty: it can).
 export function storyHoursBlock(input: { connected: boolean; readOnly: boolean; isSample: boolean; canEdit: boolean }): string {
   if (input.isSample) return 'Synthetic sample data is loaded: the setting is not saved to Git.'
-  if (!input.connected) return 'Connect Git storage (My settings → Servers and PATs) to change it.'
+  if (!input.connected) return 'Connect Git storage (My settings → Connections) to change it.'
   if (input.readOnly) return 'Your Git storage token can only read: ask for one that can write to change it.'
   if (!input.canEdit) return 'Changed by the roles allowed “Edit the shared Feature setup” (by default Tool Owner, Admin and Scrum Master).'
   return ''

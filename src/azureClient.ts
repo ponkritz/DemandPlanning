@@ -95,9 +95,6 @@ export const validHours = (value: number) => Number.isFinite(value) && value >= 
 // Every work item the app creates is assigned to someone: the person chosen, else the person creating it. Never blank.
 export const isAssignee = (value: unknown): value is string => typeof value === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
 
-// BKL-20, PIR-14: what a comment is sent as — its text with & < > escaped and line breaks as <br>; no markup is ever
-// taken from the user (the desktop proxy does the same).
-export const commentHtml = htmlText
 // PIR-14 (SM-183): the only HTML the app sends as a comment — its own review list: the tags <ul>, <ol>, <li> and <p>
 // without attributes, every other character escaped (& only as &amp; &lt; &gt; &quot; &#39;; no raw < > " ').
 // Checked in the web transport and again in the desktop proxy (electron/azure-devops.cjs) before anything is sent.
@@ -304,7 +301,7 @@ export async function requestAzure(request: AzureRequest, counter?: { count: num
       const host = new URL(base).hostname
       throw new Error(updating ? `The update of #${request.workItemId} could not be confirmed. Check it in Azure DevOps before retrying.` : writing && !request.validateOnly ? 'The create request could not be confirmed. Check the Azure DevOps backlog before retrying; a Feature may have been created.'
         : host === 'dev.azure.com' ? 'Azure DevOps could not be reached. Check your network/VPN. If browser cross-origin access is blocked, use the desktop package with the same PAT.'
-          : `The browser could not reach ${host}. On-premises servers usually block requests from other websites (CORS) or use a company certificate the browser page cannot use. Use the Windows app for on-prem connections (on VPN); it sends requests itself.`)
+          : `The browser could not reach ${host}. Check that you are on VPN. If you are, the server may block requests from other websites (CORS) or use a certificate the browser does not trust: then use the desktop app, which sends requests itself.`)
     }
     // An older Azure DevOps Server rejects a newer api-version with HTTP 400; try the next lower version once.
     if (response.status === 400 && attempt < versions.length - 1) {

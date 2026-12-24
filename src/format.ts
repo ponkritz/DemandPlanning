@@ -13,7 +13,6 @@ export const builtInDisplay: DisplayFormat = { dateFormat: 'builtin', hoursDecim
 export const machineNumbers: DisplayFormat = builtInDisplay
 let display: DisplayFormat = builtInDisplay
 export function setDisplayFormat(next: DisplayFormat) { display = { dateFormat: next.dateFormat, hoursDecimals: next.hoursDecimals, thousands: next.thousands, numberStyle: next.numberStyle ?? 'comma' } }
-export const displayFormat = () => display
 // UI-80: the thousands separator and decimal mark of each number style.
 const numberMarks: Record<NumberStyle, { group: string; decimal: string }> = { comma: { group: ',', decimal: '.' }, dot: { group: '.', decimal: ',' }, space: { group: '\u00a0', decimal: ',' } }
 const numberFormatters = new Map<string, Intl.NumberFormat>()
@@ -85,10 +84,6 @@ export function monthName(month: string) { return formatter('month', () => new I
 // Today's date (YYYY-MM-DD) in the viewer's time zone, for display and file names only; the business "today" (months,
 // overdue, current Sprint, locks) is utcToday() of businessTime.ts (NAV-51).
 export function todayIso(now = new Date(), timeZone?: string) { return new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', ...(timeZone ? { timeZone } : {}) }).format(now) }
-export function localTimeZone() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Local time' } catch { return 'Local time' } }
-export function timeZoneLabel(date = new Date()) {
-  try { return new Intl.DateTimeFormat(undefined, { timeZoneName: 'short' }).formatToParts(date).find((part) => part.type === 'timeZoneName')?.value ?? localTimeZone() } catch { return localTimeZone() }
-}
 // "just now", "5 min ago", "3 h ago", "2 days ago"; falls back to the absolute local date beyond a week.
 export function relativeTime(value: string | undefined, now: Date = new Date(), fallback = '—') {
   if (!value || !Number.isFinite(Date.parse(value))) return fallback
@@ -109,7 +104,6 @@ export function formatTime(value: Date | number | string, seconds = false, timeZ
   if (!Number.isFinite(at.getTime())) return '—'
   return formatter(`time:${seconds}:${timeZone ?? ''}`, () => new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}), ...(timeZone ? { timeZone } : {}) })).format(at)
 }
-export function formatWeekday(value: Date, timeZone?: string) { return formatter(`weekday:${timeZone ?? ''}`, () => new Intl.DateTimeFormat(undefined, { weekday: 'short', day: '2-digit', month: 'short', ...(timeZone ? { timeZone } : {}) })).format(value) }
 // Small shared helpers. pad2: "07". plural: "1 row" / "3 rows" (a different plural form as the third argument).
 // formatInteger and pluralGrouped group thousands the en-US way ("1,234 rows") for import and upload messages.
 export const pad2 = (value: number) => String(value).padStart(2, '0')

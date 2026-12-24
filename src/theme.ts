@@ -11,10 +11,6 @@ export function nextThemePreference(current: ThemePreference): ThemePreference {
   return preferences[(preferences.indexOf(current) + 1) % preferences.length]
 }
 
-export function resolveTheme(preference: ThemePreference, systemDark: boolean): 'light' | 'dark' {
-  return preference === 'system' ? (systemDark ? 'dark' : 'light') : preference
-}
-
 export function readThemePreference(search = window.location.search, storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): ThemePreference {
   // ?theme=dark|light|system applies once and is remembered, so a link can open the app in a given theme.
   const fromUrl = new URLSearchParams(search).get('theme')

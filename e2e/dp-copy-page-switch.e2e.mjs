@@ -103,7 +103,8 @@ test('TC-PERF-04: a copy of Digital Platform with a large Release query and boar
     await page.locator('.page-loading').waitFor({ state: 'detached' })
     await page.locator('h1', { hasText: title }).first().waitFor()
     const fetch = page.getByRole('button', { name: /^Fetch from Azure$/ }).first()
-    if (await fetch.count()) await fetch.click()
+    // The page may load the data itself just before the click (the button is gone then): the rows below are what counts.
+    if (await fetch.count()) await fetch.click({ timeout: 10000 * slowdown }).catch(() => {})
     await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'All months' }).click()
     await releasesTable().locator('td', { hasText: /Feature \d+ \(?\d+%/ }).first().waitFor()
   }

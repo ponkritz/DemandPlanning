@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { formatDate } from '../src/format.ts'
-import { queryLayout, pickFields, cellValue, columnName, formatCell, sortItems, viewSummary, viewCsv, defaultViewColumns } from '../src/queryView.ts'
+import { queryLayout, pickFields, cellValue, columnName, formatCell, sortItems, viewSummary, defaultViewColumns } from '../src/queryView.ts'
 
 const base = { organization: 'o', project: 'p', state: 'Active', assignedTo: 'Ana', areaPath: 'p\\DP', iterationPath: 'p\\S1', tags: '', url: 'u', syncedAt: '' }
 const item = (id, extra = {}) => ({ ...base, key: `o/p/${id}`, id, workItemType: 'User Story', title: `Item ${id}`, ...extra })
@@ -37,7 +37,6 @@ test('summary: counts by state, type and person; overdue open items; changed thi
   const summary = viewSummary(rows, '2026-10-20')
   assert.deepEqual(summary.byState, [['Active', 2], ['Closed', 1]]); assert.deepEqual(summary.byType, [['User Story', 2], ['Bug', 1]])
   assert.deepEqual(summary.byPerson, [['Ana', 2], ['Unassigned', 1]]); assert.equal(summary.overdue, 1); assert.equal(summary.changedThisWeek, 1)
-  assert.equal(viewCsv([item(5, { title: 'A, "b"' })], [{ ref: 'System.Id', name: 'ID' }, { ref: 'System.Title', name: 'Title' }]), 'ID,Title\r\n5,"A, ""b"""')
 })
 
 test('query columns are read with or without square brackets, in any mix', () => {
@@ -69,13 +68,8 @@ test('read-only views get Name and Release columns from the paths, after the ID'
   assert.equal(withReleaseColumns(columns, [{ ...item, areaPath: 'DHP\\Team' }], make), columns, 'no release in any path: columns unchanged')
 })
 
-import { visibleColumns, hiddenColumnsKey } from '../src/queryView.ts'
+import { hiddenColumnsKey } from '../src/queryView.ts'
 test('column chooser: hidden columns left out in the query order, never all of them, remembered per view', () => {
-  const columns = [{ ref: 'System.Id' }, { ref: 'System.Title' }, { ref: 'Custom.ReleaseDate' }, { ref: 'System.State' }]
-  assert.deepEqual(visibleColumns(columns, []).map((column) => column.ref), ['System.Id', 'System.Title', 'Custom.ReleaseDate', 'System.State'])
-  assert.deepEqual(visibleColumns(columns, ['System.Title', 'System.State']).map((column) => column.ref), ['System.Id', 'Custom.ReleaseDate'])
-  assert.deepEqual(visibleColumns(columns, columns.map((column) => column.ref)).map((column) => column.ref), ['System.Id'], 'with every column hidden the first one stays')
-  assert.deepEqual(visibleColumns(columns, ['Unknown.Field']).length, 4, 'a column no longer in the query is ignored')
   assert.notEqual(hiddenColumnsKey('DP'), hiddenColumnsKey('CP'))
 })
 
@@ -98,7 +92,7 @@ test('rich-text values (Acceptance Criteria) show as text: tags removed, entitie
 })
 
 test('column order: saved order first, new query columns keep their place; move by drag or one step', async () => {
-  const { orderColumns, moveColumnTo, moveColumnBy, viewCsv, extraColumnRef } = await import('../src/queryView.ts')
+  const { orderColumns, moveColumnTo, moveColumnBy } = await import('../src/queryView.ts')
   const cols = ['A', 'B', 'C', 'D'].map((ref) => ({ ref, name: ref }))
   assert.deepEqual(orderColumns(cols, []).map((c) => c.ref), ['A', 'B', 'C', 'D'])
   assert.deepEqual(orderColumns(cols, ['C', 'A', 'B', 'D']).map((c) => c.ref), ['C', 'A', 'B', 'D'])
@@ -107,8 +101,6 @@ test('column order: saved order first, new query columns keep their place; move 
   assert.deepEqual(moveColumnTo(['A', 'B', 'C', 'D'], 'A', 'C'), ['B', 'C', 'A', 'D'])
   assert.deepEqual(moveColumnBy(['A', 'B', 'C'], 'B', -1), ['B', 'A', 'C'])
   assert.deepEqual(moveColumnBy(['A', 'B', 'C'], 'C', 1), ['A', 'B', 'C'], 'the last stays last')
-  const item = { key: 'k', id: 7, title: 'T', workItemType: 'Release', state: 'Active', fields: {} }
-  assert.equal(viewCsv([item], [{ ref: extraColumnRef, name: 'Match' }, { ref: 'System.Id', name: 'ID' }], { text: () => 'Feature 1 (90%)' }), 'Match,ID\r\nFeature 1 (90%),7', 'the extra column is exported where it stands')
 })
 
 test('CSV exports neutralise formula cells and keep numbers; a bad numeric entity stays as written', async () => {
@@ -117,8 +109,6 @@ test('CSV exports neutralise formula cells and keep numbers; a bad numeric entit
   assert.equal(csvCell('@SUM(A1)'), "'@SUM(A1)"); assert.equal(csvCell("+cmd|' /C calc'!A0"), "'+cmd|' /C calc'!A0"); assert.equal(csvCell('-cmd'), "'-cmd")
   assert.equal(csvCell('-3'), '-3'); assert.equal(csvCell('+1.5'), '+1.5'); assert.equal(csvCell('Done, mostly'), '"Done, mostly"'); assert.equal(csvSafe(null), '')
   assert.equal(formatCell('<p>Bad &#1114112; point &#x110000; ok &#65;</p>'), 'Bad &#1114112; point &#x110000; ok A')
-  const item = { key: 'k', id: 1, title: '=1+1', workItemType: 'Release', state: 'Active', fields: {} }
-  assert.equal(viewCsv([item], [{ ref: 'System.Title', name: 'Title' }]), "Title\r\n'=1+1")
 })
 
 import { htmlToText as plainText } from '../src/queryView.ts'

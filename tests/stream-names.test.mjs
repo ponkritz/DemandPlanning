@@ -32,7 +32,7 @@ test('STR-11: DP, CP and IOCC are shown as Digital Platform, Clinical Platform a
   assert.deepEqual([streamLabel('Tool Validations'), streamLabel('ECP'), streamLabel('My stream')], ['Tool Validations', 'IEN (Capabilities)', 'My stream'], 'the others by their name (S&S IT: Service Platform, STR-15)')
   // The Release Details menu: sorted A–Z by the shown name (NAV-52).
   assert.deepEqual(releaseMenuEntries([]).filter((entry) => entry.kind === 'azure').map((entry) => entry.label), ['Clinical Platform', 'Content / Model Releases', 'Digital Platform', 'Interoperability', 'Tool Validations'])
-  assert.equal(changeSettingLabel('counts', 'CP'), 'Change Release counts of Clinical Platform')
+  assert.equal(changeSettingLabel('mapping', 'CP'), 'Change Stream mapping of Clinical Platform')
   // Insights: the Stream column of the two release sources shows the name; one definition (the stream's label).
   for (const [fields, id] of [[releaseFields, 'rl-stream'], [completedFields, 'cr-stream']]) {
     const page = fieldsDataset('k', 'n', 'kind', 'note', fields, ['DP', 'CP', 'IOCC', 'Content', 'ECP'].map((stream) => ({ cells: { [id]: stream } }))).page

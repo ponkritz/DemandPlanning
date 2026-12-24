@@ -53,7 +53,7 @@ import { dashboardFolder, dashboardPath } from './fileNames.ts'
 export { dashboardFolder, dashboardPath }
 // PIS-13: the release sources' Month fields — a date that stands for its whole month (its first day), so a period of days
 // keeps a row when the row's month is one of the period's months (the rows were already counted on the period's days).
-// PIS-15: also the Month of the sources counted per whole month (Time Writing hours, capacity, KPI tracker, historical hours):
+// PIS-15: also the Month of the sources counted per whole month (Time Writing hours, capacity, historical hours):
 // at the PI's period their month counts when it is one of the PI's months (LIM-687).
 export const monthFields: ReadonlySet<string> = new Set(['rl-month', 'cr-month', 'cc-month', 'tw-month', 'cp-month', 'kp-month', 'hs-month'])
 // PIS-01: the six data sources (QV-77: with Pulse Check · Counted releases) of the PI Review Insights file (dashboards/builtin-pireviewsummary.json);

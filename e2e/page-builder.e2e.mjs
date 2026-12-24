@@ -187,10 +187,13 @@ test('TC-PGB-09: a group co-owner adds a Table + Insights page to Quality and se
   await page.getByRole('button', { name: '＋ Add page…' }).click()
   const add = page.getByRole('dialog', { name: 'Add a page' })
   await add.waitFor() // the dialog's code loads when first shown
-  assert.deepEqual(await add.getByLabel('Menu group').locator('option').allInnerTexts(), ['Quality'])
+  assert.deepEqual(await add.getByLabel('Menu group').locator('option').allInnerTexts(), ['Quality', 'My Playground'])
   await add.getByRole('checkbox', { name: 'Insights', exact: true }).check()
   await add.getByLabel('Page name', { exact: true }).fill('Audit findings')
-  await pickOwners(add, 'Page co-owners', ['auditor@example.com'])
+  // PGR-10: asked here — the Owner (the person adding the page, by default), the Co-owners and who contributes.
+  assert.match(await add.getByRole('combobox', { name: 'Owner' }).inputValue(), /group\.lead@example\.com/)
+  await add.getByRole('radio', { name: /^Everyone who sees the page/ }).and(page.locator(':checked')).waitFor()
+  await pickOwners(add, 'Co-owners', ['auditor@example.com'])
   await add.getByRole('button', { name: 'Add page' }).click()
   await add.waitFor({ state: 'detached' })
   await page.locator('header.topbar h1', { hasText: 'Audit findings' }).waitFor()
@@ -214,8 +217,14 @@ test('TC-PGB-10: a person with no ownership and no rights sees Pages & menu and 
   assert.equal(await quality.getByRole('button', { name: 'Add a page to Quality' }).count(), 0, 'no ⋯ on a group they may not add to')
   await navigate(page, 'Pages & reports')
   const add = page.getByRole('button', { name: '＋ Add page…' })
-  assert.equal(await add.isDisabled(), true)
-  assert.equal(await add.getAttribute('title'), 'You co-own no group that accepts added pages. A Tool Owner adds pages anywhere and names the co-owners of each group.')
+  // PGB-90: everyone adds pages of their own to My Playground — the only group offered to them.
+  assert.equal(await add.isDisabled(), false)
+  await add.click()
+  const addDialog = page.getByRole('dialog', { name: 'Add a page' })
+  await addDialog.waitFor()
+  assert.deepEqual(await addDialog.getByLabel('Menu group').locator('option').allInnerTexts(), ['My Playground'])
+  await addDialog.getByRole('button', { name: 'Cancel' }).click()
+  await addDialog.waitFor({ state: 'detached' })
   assert.equal(await page.getByRole('button', { name: '＋ New group…' }).isDisabled(), true)
   const pagesTable = page.locator('.pgb-pages')
   assert.equal(await text(pagesTable.locator('.write-blocked')), 'Only a Tool Owner or a co-owner of the group “On-Demand” (or a role allowed “Set up On-Demand pages”) can change this page in the menu.')
@@ -256,8 +265,8 @@ test('TC-PGB-12: a page name already in the menu — another case, extra spaces,
   assert.equal(await add.getByRole('button', { name: 'Add page' }).isDisabled(), true, 'Add page stays disabled while the name clashes')
   await name.fill('ＣｏＮＱ')
   assert.equal(await text(error), 'There is already a page named “CoNQ” (in On-Demand). Choose another name.', 'full-width letters are the same name')
-  await name.fill('snapshots')
-  assert.equal(await text(error), 'There is already a page named “Snapshots” (in Data & governance). Choose another name.', 'a built-in page')
+  await name.fill('backlog health')
+  assert.equal(await text(error), 'There is already a page named “Backlog Health” (in Data & governance). Choose another name.', 'a built-in page')
   await name.fill('Supplier audits')
   await error.waitFor({ state: 'detached' })
   assert.equal(await add.getByRole('button', { name: 'Add page' }).isDisabled(), false)
@@ -289,7 +298,7 @@ test('TC-PGB-12: a page name already in the menu — another case, extra spaces,
 test('TC-PGB-13: two pages with the same name in Git (saved at the same time) are both kept, shown with their group in the menu and listed on Pages & menu with the suggestion to rename one; TC-PGB-14: co-owners picked from a list', async () => {
   const files = qualityFiles()
   const layout = JSON.parse(files['menu-layout.json'])
-  layout.pages['conq-quality'] = { type: 'table', group: 'g-quality', order: 2, icon: '▦', owners: ['old.owner@example.com'] }
+  layout.pages['conq-quality'] = { type: 'table', group: 'g-quality', order: 2, icon: '▦', owners: ['first.owner@example.com', 'old.owner@example.com'] }
   files['menu-layout.json'] = JSON.stringify(layout)
   files['on-demand/conq-quality.json'] = JSON.stringify({ ...conq, id: 'conq-quality', name: 'conq ' })
   const { page, context, errors, writes } = await open('tool.owner@example.com', files, 'Tool Owner')
@@ -303,11 +312,13 @@ test('TC-PGB-13: two pages with the same name in Git (saved at the same time) ar
   // TC-PGB-14 (PGB-18): the co-owners are a list of the people the app knows; one not in it stays ticked, marked.
   await page.locator('.pgb-pages').getByRole('button', { name: 'Edit page conq', exact: true }).click()
   const edit = page.getByRole('dialog', { name: 'Edit the page' })
-  await edit.getByRole('button', { name: /^Page co-owners:/ }).click()
-  const list = edit.getByRole('listbox', { name: 'Page co-owners' })
+  // PGR-10: the first of the page's owners is its Owner, the others its Co-owners.
+  assert.equal(await edit.getByRole('combobox', { name: 'Owner' }).inputValue(), 'first.owner@example.com — not in Azure DevOps')
+  await edit.getByRole('button', { name: /^Co-owners:/ }).click()
+  const list = edit.getByRole('listbox', { name: 'Co-owners' })
   assert.equal(await list.getByRole('checkbox', { name: 'old.owner@example.com — not in Azure DevOps' }).isChecked(), true)
   assert.equal(await list.getByRole('checkbox', { name: lead }).isChecked(), false)
-  await list.getByLabel('Filter Page co-owners').fill('auditor')
+  await list.getByLabel('Filter Co-owners').fill('auditor')
   assert.deepEqual(await list.getByRole('checkbox').count(), 1, 'type to filter')
   await edit.getByRole('button', { name: 'Cancel' }).click()
   assert.deepEqual(errors.filter((entry) => !/401|Unauthorized/.test(entry)), [])
@@ -354,11 +365,11 @@ test('TC-PGB-16: the co-owner list offers the Azure DevOps team members read at 
   const pick = async () => {
     await page.locator('.pgb-pages').getByRole('button', { name: 'Edit page Supplier issues', exact: true }).click()
     const edit = page.getByRole('dialog', { name: 'Edit the page' })
-    await edit.getByRole('button', { name: /^Page co-owners:/ }).click()
+    await edit.getByRole('button', { name: /^Co-owners:/ }).click()
     return edit
   }
   const edit = await pick()
-  const list = edit.getByRole('listbox', { name: 'Page co-owners' })
+  const list = edit.getByRole('listbox', { name: 'Co-owners' })
   await list.getByRole('checkbox', { name: 'Rita Gomez (rita.gomez@example.com)' }).waitFor()
   assert.equal(await list.getByRole('checkbox', { name: 'Omar Haddad (omar.haddad@example.com)' }).count(), 1, 'a team member without fetched work is offered')
   assert.equal(await list.getByRole('checkbox', { name: /QA Group/ }).count(), 0, 'groups are not people')
@@ -370,7 +381,7 @@ test('TC-PGB-16: the co-owner list offers the Azure DevOps team members read at 
   await navigate(page, 'Home')
   await navigate(page, 'Pages & reports')
   const again = await pick()
-  await again.getByRole('listbox', { name: 'Page co-owners' }).getByRole('checkbox', { name: 'Rita Gomez (rita.gomez@example.com)' }).waitFor()
+  await again.getByRole('listbox', { name: 'Co-owners' }).getByRole('checkbox', { name: 'Rita Gomez (rita.gomez@example.com)' }).waitFor()
   assert.equal(teamReads, 1, 'read once for the session')
   await page.keyboard.press('Escape')
   await again.getByRole('listbox').waitFor({ state: 'hidden' })

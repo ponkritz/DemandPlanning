@@ -1,3 +1,4 @@
+import { pageMemory } from '../pageMemory'
 import { useEffect, useMemo, useState } from 'react'
 import { readAzureIterations, type AzureIteration } from '../azureDevOps'
 import { defaultPi, defaultReviewStart, piLabel, piOptions, samePi, type PiDefault } from '../piReview'
@@ -21,10 +22,10 @@ export function usePiChoice({ config, pat, items, isSample }: Pick<AzureWorkspac
     return found.pi && !shownFrom(found.pi, cutoff) ? { pi: '', why: 'none', note: `${piLabel(found.pi)} is before PI Review starts (${reviewStartLabel(start)}): choose a PI.` } : found
   }, [iterations.list, items, today, iterations.problem, cutoff, start])
   const current = fallback.why === 'current' ? fallback.pi : ''
-  const [chosen, setChosen] = useState(() => { try { return localStorage.getItem(storageKey) ?? '' } catch { return '' } })
+  const [chosen, setChosen] = useState(() => { try { return pageMemory.getItem(storageKey) ?? '' } catch { return '' } })
   const remembered = options.find((pi) => samePi(pi, chosen))
   const pi = remembered ?? (iterations.done ? fallback.pi : '')
-  const choose = (value: string) => { setChosen(value); try { if (value) localStorage.setItem(storageKey, value); else localStorage.removeItem(storageKey) } catch { /* the choice is a convenience only */ } }
+  const choose = (value: string) => { setChosen(value); try { pageMemory.setItem(storageKey, value) } catch { /* the choice is a convenience only */ } }
   return { iterations, options, hidden, cutoff, fallback, current, remembered, pi, choose }
 }
 

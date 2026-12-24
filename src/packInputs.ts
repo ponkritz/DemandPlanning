@@ -3,10 +3,8 @@ import type { AppState, AzureWorkItem } from './domain.ts'
 import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
 import type { StreamMonth, Utilization } from './monthlyPack.ts'
 import { completedCount, supportedCount } from './releaseOverview.ts'
-import { windchillOptionsForView } from './streams.ts'
-import { readExports } from './cumulativeReleases.ts'
+import { windchillLinesOf } from './cumulativeReleases.ts'
 import { ienCounting, ienStreamsOf } from './ienEpics.ts'
-import { windchillSupported } from './windchillReleases.ts'
 import { capacityModel, profileOf, type CapacitySettings } from './capacity.ts'
 import { yearMonths } from './monthlyPack.ts'
 
@@ -30,11 +28,8 @@ export function packStreamsOf(state: Pick<AppState, 'azureSources' | 'releaseSou
       return { name: stream.name, releases: entered ? (completed ? [`${completed} completed release${completed === 1 ? '' : 's'} (entered)`] : []) : stream.releases.map(label), supported: supportedCount(stream) ?? completed }
     }),
     // S&S IT, then each ECP export on its own (CON-87).
-    ...readExports(counting).map(({ name, view }) => {
-      const source = view ? counting.sources.find((entry) => entry.viewId === view.id) : undefined
-      const releases = source && view ? windchillSupported(source.rows, source.columns.length ? source.columns : view.columns, at, windchillOptionsForView(view)) : []
-      return { name, releases, supported: releases.length }
-    }),
+    // STR-43: the lines Pulse Check counts (windchillLinesOf), one function for both.
+    ...windchillLinesOf(counting, at).map(({ name, releases }) => ({ name, releases, supported: releases.length })),
   ]
 }
 

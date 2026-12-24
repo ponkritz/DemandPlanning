@@ -71,8 +71,8 @@ test('UI-41: a form with a required field shows the "* Required" legend (TC-UI-3
   const parts = new Map([
     ['src/components/ui.tsx', []],
     ['src/components/MultiSelect.tsx', []],
-    ['src/components/ColumnListEditor.tsx', ['src/pages/OnDemandPage.tsx', 'src/components/PiFormSetupPanel.tsx']],
-    ['src/components/FormulaField.tsx', ['src/pages/OnDemandPage.tsx', 'src/components/FormulaColumns.tsx']],
+    ['src/components/ColumnListEditor.tsx', ['src/pages/OnDemandColumnsDialog.tsx', 'src/components/PiFormSetupPanel.tsx']],
+    ['src/components/FormulaField.tsx', ['src/pages/OnDemandColumnsDialog.tsx', 'src/components/FormulaColumns.tsx']],
     ['src/components/NarrativeFields.tsx', ['src/components/DashboardBlocks.tsx', 'src/pages/OnDemandInsights.tsx']],
     ['src/components/SimpleTable.tsx', ['src/components/DashboardBlocks.tsx', 'src/pages/OnDemandInsights.tsx']],
     ['src/useAzureQueryPicker.tsx', ['src/components/AzureQueryDialogs.tsx', 'src/useTableQueryPicker.tsx']],

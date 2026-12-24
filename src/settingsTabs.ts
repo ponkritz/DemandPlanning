@@ -1,11 +1,12 @@
 import type { Action } from './access.ts'
 import type { Scope } from './components/ScopeChip'
 import { designTabs } from './designTabs.ts'
+import { pageMemory } from './pageMemory.ts'
 // Settings is a menu group of its own: one page per area, each split into
 // sections shown one at a time (SET-14). The last page and the last section of each page are remembered here.
 // SET-15: the group is headed Admin and holds the shared setup; My settings (what each person sets for themselves)
 // opens from the person's name in the sidebar.
-// SET-26, SET-37, SET-42, UI-52: Admin has ten pages — Overview, Streams, Feature setup, PO & Team mapping, PI Review setup,
+// SET-26, SET-37, SET-42, UI-52: Admin has nine pages — Overview, Streams, Feature setup, PO & Team mapping,
 // People & access, Capacity & time, Pages & reports, Design defaults, Data & history. Every older page key ('options', 'pack', 'audit',
 // 'access', 'masters', 'features', 'tables', 'history') and every moved section is still accepted (SET-28: `moved` below).
 export type AdminTab = 'home' | 'connections' | 'epics' | 'mappings' | 'pireview' | 'resources' | 'capacity' | 'pages' | 'design' | 'storage'
@@ -27,9 +28,8 @@ export const adminSections: Record<AdminTab, AdminSection[]> = {
   connections: [
     // AR-051: one row per stream, with its Epics to match Features in.
     { key: 'mapping', label: 'Stream mapping', scope: 'tool-owner', actions: 'catalogue' },
-    { key: 'counts', label: 'Release counts', scope: 'everyone', actions: 'catalogue' },
-    // AR-114: the shared Epics only; each person's own ("Mine") is in My settings → My bulk creation Epics.
-    { key: 'bulk', label: 'Bulk creation', scope: 'everyone', actions: [{ label: 'Edit bulk creation', needs: ['streams.options'] }], needs: ['streams.options'] },
+    // SET-71: the shared Epics and each person's own, in one table for everyone.
+    { key: 'bulk', label: 'Bulk creation', scope: 'both', actions: [{ label: 'Edit bulk creation', needs: ['streams.options'] }] },
   ],
   epics: [
     // Everyone who creates Features keeps their own version of the Feature setup here ("Use my own version").
@@ -42,7 +42,7 @@ export const adminSections: Record<AdminTab, AdminSection[]> = {
     { key: 'storyhours', label: 'Hours per User Story', scope: 'everyone', actions: [{ label: 'Edit hours per User Story', needs: ['setup.feature'] }] },
   ],
   // SET-37…SET-41: the mappings and their rights (SET-27). Product Owners: read only without "Edit the Epic setup";
-  // Team members: "Edit people". SET-42: Groups is in PI Review setup.
+  // Team members: "Edit people". SET-42: Groups is in PI Review → Setup (SET-80).
   mappings: [
     { key: 'owners', label: 'Product Owners', scope: 'everyone', actions: [{ label: 'Edit Product Owners', needs: ['setup.epic'] }], needs: ['setup.feature', 'setup.epic', 'azure.write'] },
     { key: 'members', label: 'Team members', scope: 'everyone', actions: 'view', needs: ['people.edit'] },
@@ -92,11 +92,14 @@ export const adminSections: Record<AdminTab, AdminSection[]> = {
   // with what an Admin may set (sizes, formats, counts) and the fixed rules; all with "Table, chart and page defaults".
   design: designTabs.map((tab) => ({ key: tab.key, label: tab.label, scope: 'everyone' as const, actions: tab.settable ? [{ label: 'Edit design defaults', needs: ['layout.defaults'] as Action[] }] : 'view' as const, needs: ['layout.defaults'] as Action[] })),
   storage: [
-    // SET-55: Git storage (repository and Git token, this computer) is in My settings → Servers and PATs.
+    // SET-55: Git storage (repository and Git token, this computer) is in My settings → Connections.
     { key: 'views', label: 'Other views', scope: 'both', actions: [{ label: 'Manage other views', needs: ['storage.shared'] }] },
     { key: 'shared', label: 'Connections in Git', scope: 'tool-owner', actions: [{ label: 'Manage connections in Git', needs: ['storage.shared'] }], needs: ['storage.shared'] },
     { key: 'history', label: 'Historical hours', scope: 'everyone', actions: [{ label: 'Manage historical hours', needs: ['capacity.history'] }], needs: ['capacity.history'] },
-    { key: 'changes', label: 'Changes', scope: 'everyone', actions: 'view', needs: ['storage.shared'] },
+    // GIT-67: who changed what in Git storage; it names people and their emails, so with Shared setup in Git.
+    { key: 'githistory', label: 'Git history', scope: 'everyone', actions: 'view', needs: ['storage.shared'] },
+    // STO-06: each person's own browser data, so for everyone.
+    { key: 'backup', label: 'Backup and restore', viewLabel: 'Export or restore a backup', scope: 'computer', actions: 'view' },
     // Synthetic sample, with Reset synthetic MVP data (for the holders of storage.shared).
     { key: 'sample', label: 'Demo data', scope: 'computer', actions: 'view' },
   ],
@@ -106,8 +109,14 @@ const labels: Record<AdminTab, string> = { home: 'Overview', connections: 'Strea
 const unionOf = (sections: AdminSection[]): Action[] | undefined => !sections.length || sections.some((section) => !section.needs) ? undefined : [...new Set(sections.flatMap((section) => section.needs ?? []))]
 
 // The Admin pages in menu order; needs: shown only to people allowed at least one of these permissions (CON-94, SET-27).
-export const settingsPages: { key: AdminTab; label: string; needs?: Action[] }[] = (['home', 'connections', 'epics', 'mappings', 'pireview', 'resources', 'capacity', 'pages', 'design', 'storage'] as const)
-  .map((key) => { const needs = unionOf(adminSections[key]); return { key, label: labels[key], ...(needs ? { needs } : {}) } })
+// place: the page's name in answers and search — for PI Review setup its page and tab.
+interface SettingsPage { key: AdminTab; label: string; place: string; needs?: Action[] }
+function pageOf(key: AdminTab): SettingsPage { const needs = unionOf(adminSections[key]); return { key, label: labels[key], place: key === 'pireview' ? 'PI Review → Setup' : labels[key], ...(needs ? { needs } : {}) } }
+export const settingsPages: SettingsPage[] = (['home', 'connections', 'epics', 'mappings', 'resources', 'capacity', 'pages', 'design', 'storage'] as const).map(pageOf)
+// SET-80: PI Review setup is the last tab of the page PI Review, not a page of the Admin menu; its sections, search words
+// and links stay with the settings. settingsAreas: every page of settings by name, wherever it is shown.
+export const piSetupTab = 'pireview' satisfies AdminTab
+export const settingsAreas = [...settingsPages, pageOf(piSetupTab)]
 export const mySettingsLabel = 'My settings'
 // SET-18: Look & feel — the settings of how the app looks, one page with a tab each (opened from the profile menu).
 export const lookLabel = 'Look & feel'
@@ -145,9 +154,9 @@ export const shownSettingsTab = (tab: SettingsTab, can: (action: Action) => bool
   return asked === 'my' || asked === 'look' || settingsPagesFor(can).some((page) => page.key === asked) ? asked : 'home'
 }
 
-// SET-15, SET-28: where an older page or section now lives (links, the Get started steps, Search settings and remembered
+// SET-15, SET-28: where an older page or section now lives (links, the Get started steps, Search pages and settings and remembered
 // choices keep working). A section key is looked up first ('page:section'), then the page.
-// follow (SET-42): a page remembered with this section opens the page it moved to (readSettingsTab).
+// follow (UI-52): a page remembered with this section opens the page it moved to (readSettingsTab).
 const moved: Record<string, { tab: SettingsTab; section?: string; follow?: true }> = {
   // EPS-01: the Epic setup replaces Master data.
   masters: { tab: 'epics', section: 'setup' },
@@ -157,18 +166,21 @@ const moved: Record<string, { tab: SettingsTab; section?: string; follow?: true 
   'epics:all': { tab: 'epics', section: 'setup' }, 'epics:fields': { tab: 'epics', section: 'setup' }, 'epics:feature': { tab: 'epics', section: 'setup' },
   access: { tab: 'resources', section: 'rights' },
   'connections:email': { tab: 'my', section: 'email' }, 'connections:servers': { tab: 'my', section: 'servers' },
+  // CON-260: the shared list of Streams and the tokens are one table.
+  'connections:connections': { tab: 'my', section: 'servers' },
   // GIT-37: the Load from Git section is part of Git storage.
   'storage:load': { tab: 'my', section: 'servers' },
-  // SET-55: Git storage is in My settings → Servers and PATs, next to the Azure DevOps PATs.
+  // SET-55: Git storage is in My settings → Connections, next to the Azure DevOps PATs.
   'storage:git': { tab: 'my', section: 'servers' },
   'connections:views': { tab: 'storage', section: 'views' }, 'connections:sources': { tab: 'storage', section: 'views' }, 'connections:sample': { tab: 'storage', section: 'sample' },
   // SET-28 (11 pages → 7): Stream options is part of Streams.
   options: { tab: 'connections', section: 'mapping' }, 'options:epics': { tab: 'connections', section: 'mapping' },
-  'options:counts': { tab: 'connections', section: 'counts' }, 'options:bulk': { tab: 'connections', section: 'bulk' },
-  // SET-42: the old section PI Review form of Feature setup opens the Review form tab of PI Review setup; the old
+  // SET-70: the Release counts page is removed.
+  'options:counts': { tab: 'connections', section: 'mapping' }, 'connections:counts': { tab: 'connections', section: 'mapping' }, 'my:bulk': { tab: 'connections', section: 'bulk' }, 'options:bulk': { tab: 'connections', section: 'bulk' },
+  // SET-42: the old section PI Review form of Feature setup opens the Review form of PI Review → Setup; the old
   // Groups of PO & Team mapping opens its Groups tab.
-  'epics:pireview': { tab: 'pireview', section: 'form', follow: true },
-  'mappings:groups': { tab: 'pireview', section: 'groups', follow: true },
+  'epics:pireview': { tab: 'pireview', section: 'form' },
+  'mappings:groups': { tab: 'pireview', section: 'groups' },
   // SET-41: the Team tree of People & access is Team members of PO & Team mapping.
   'resources:tree': { tab: 'mappings', section: 'members' },
   // Capacity roles are in Capacity & time → Capacity.
@@ -185,8 +197,8 @@ const moved: Record<string, { tab: SettingsTab; section?: string; follow?: true 
   'pages:tables': { tab: 'design', section: 'tables', follow: true },
   // Data & sharing → Read-only sources is gone (its By type is in the Other views row); Synthetic sample is Demo data.
   'storage:sources': { tab: 'storage', section: 'views' },
-  // History is the section Changes of Data & history; its Reset is in Demo data.
-  audit: { tab: 'storage', section: 'changes' },
+  // GIT-68: History, later Changes, is part of Git history; its Reset is in Demo data.
+  audit: { tab: 'storage', section: 'githistory' }, 'storage:changes': { tab: 'storage', section: 'githistory' },
 }
 export function resolveSettings(tab: SettingsTab, section?: string): { tab: SettingsTab; section?: string } {
   const to = (section ? moved[`${tab}:${section}`] : undefined) ?? moved[tab]
@@ -194,27 +206,27 @@ export function resolveSettings(tab: SettingsTab, section?: string): { tab: Sett
 }
 export const settingsLabel = (key: SettingsTab) => { const tab = resolveSettings(key).tab; return tab === 'my' ? mySettingsLabel : tab === 'look' ? lookLabel : isAdminTab(tab) ? labels[tab] : 'Admin' }
 
-// SET-28, SET-42: a remembered page whose remembered section moved to PI Review setup (Feature & PI setup with PI Review
-// form, PO & Team mapping with Groups: `follow`) opens that page on that tab; the choice is remembered there from then
-// on. Other moved sections open the first section of the remembered page (SET-41).
+// SET-28: a remembered page whose remembered section moved with `follow` (Pages & reports → Design defaults) opens the page it
+// moved to; other moved sections open the first section of the remembered page (SET-41). PI Review setup, remembered as a
+// page of its own, is the last tab of PI Review now (SET-80): the Overview.
 export function readSettingsTab(): SettingsTab {
   try {
-    const stored = localStorage.getItem(settingsTabKey) as SettingsTab | null, saved = stored ? resolveSettings(stored).tab : null
+    const stored = pageMemory.getItem(settingsTabKey) as SettingsTab | null, saved = stored ? resolveSettings(stored).tab : null
     if (!(saved === 'my' || saved === 'look' || settingsPages.some((page) => page.key === saved))) return 'home'
     const own = readSettingsSections()[saved!], now = own ? moved[`${saved}:${own}`] : undefined
     if (!now?.follow || !now.section) return saved!
     const { [saved!]: _left, ...others } = readSettingsSections()
-    localStorage.setItem(settingsSectionKey, JSON.stringify({ ...others, [now.tab]: now.section }))
+    pageMemory.setItem(settingsSectionKey, JSON.stringify({ ...others, [now.tab]: now.section }))
     saveSettingsTab(now.tab)
     return now.tab
   } catch { return 'home' }
 }
-export function saveSettingsTab(key: SettingsTab) { try { localStorage.setItem(settingsTabKey, key) } catch { /* not remembered */ } }
+export function saveSettingsTab(key: SettingsTab) { try { pageMemory.setItem(settingsTabKey, key) } catch { /* not remembered */ } }
 
 // The section last shown on each page ({ page: section }).
 // SET-43: a section's sub-section row is remembered under 'page:section'.
 export function readSettingsSections(): Partial<Record<SettingsTab | SubSectionsKey, string>> {
-  try { const raw = JSON.parse(localStorage.getItem(settingsSectionKey) ?? '{}') as unknown; return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Partial<Record<SettingsTab | SubSectionsKey, string>> : {} } catch { return {} }
+  try { const raw = JSON.parse(pageMemory.getItem(settingsSectionKey) ?? '{}') as unknown; return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Partial<Record<SettingsTab | SubSectionsKey, string>> : {} } catch { return {} }
 }
 // SET-28: a section remembered before it moved opens where it lives now when that is still on this page.
 export function rememberedSection(page: SettingsTab | SubSectionsKey): string | undefined {
@@ -225,7 +237,7 @@ export function rememberedSection(page: SettingsTab | SubSectionsKey): string | 
   return now.tab === page ? now.section : undefined
 }
 export function saveSettingsSection(page: SettingsTab | SubSectionsKey, section: string) {
-  try { localStorage.setItem(settingsSectionKey, JSON.stringify({ ...readSettingsSections(), [page]: section })) } catch { /* not remembered */ }
+  try { pageMemory.setItem(settingsSectionKey, JSON.stringify({ ...readSettingsSections(), [page]: section })) } catch { /* not remembered */ }
 }
 // The section shown: the one asked for when it exists, else the one remembered, else the first.
 export function pickSection(sections: string[], wanted?: string) {

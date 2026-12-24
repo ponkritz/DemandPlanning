@@ -47,7 +47,7 @@ test('CAP-74: v3 takes the standard deductions off every capacity figure, pro-ra
   // Time Writing and My dashboard: the Capacity tile and its hint name them.
   const rows = personMonths(items, ['2026-11'], '2026-11-26', v3).filter((row) => row.person === 'Asha')
   assert.equal(totals(rows).capacity, 156)
-  assert.equal(capacityText(capacityParts(rows)), '168h contractual − 12h standard deductions')
+  assert.equal(capacityText(capacityParts(rows)), '168h Funded Hours − 12h standard deductions')
   // Team Capacity follows the default profile.
   const team = (settings) => teamCapacity({ items, month: '2026-11', people: [], settings, filter: {} }).rows.find((row) => row.name === 'Joe')
   assert.deepEqual([team(v3).sharedHours, team(v3).capacityHours], [6.29, 81.71])

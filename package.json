@@ -10,6 +10,7 @@
   "scripts": {
     "test": "node --test \"tests/*.test.mjs\"",
     "test:e2e": "node --test \"e2e/*.e2e.mjs\"",
+    "test:e2e:changed": "node scripts/e2e-select.mjs --run",
     "swbom": "node scripts/swbom.mjs",
     "trace": "node scripts/traceability.mjs",
     "docs:shots": "node scripts/user-guide-shots.mjs",
@@ -21,7 +22,6 @@
     "build:web": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "start:desktop": "electron .",
     "build:mac": "pnpm build:web && electron-builder --mac dmg --universal"
   },
   "dependencies": {
@@ -33,16 +33,16 @@
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "concurrently": "^10.1.0",
     "cross-env": "^10.1.0",
     "electron": "^44.13.3",
     "electron-builder": "^26.18.0",
     "fake-indexeddb": "^6.2.9",
-    "oxlint": "^1.98.0",
+    "oxlint": "^1.99.0",
     "playwright": "1.56.1",
     "typescript": "~6.0.3",
-    "vite": "^8.4.4",
+    "vite": "^8.4.5",
     "wait-on": "^9.5.1"
   },
   "build": {

@@ -187,7 +187,7 @@ test('TC-DPF-18: Create Feature on a DP release row starts like DP Create Featur
   const form = page.getByRole('dialog').filter({ hasText: 'New Feature' })
   const start = form.getByLabel('Start date', { exact: true }), target = form.getByLabel('Target date', { exact: true })
   await start.waitFor()
-  assert.equal(await form.getByLabel('Parent Epic').inputValue(), (await form.getByLabel('Parent Epic').locator('option', { hasText: '#100 · DP releases' }).getAttribute('value')), 'the DP bulk creation Epic, as bulk')
+  assert.equal(await form.getByRole('combobox', { name: 'Parent Epic' }).inputValue(), '#100 DP releases', 'the DP bulk creation Epic, as bulk')
   assert.match(await text(form.locator('section.nf-section').first()), /The Digital Platform bulk creation Epic, as Create Features uses it\./)
   assert.equal(await form.getByLabel('Feature title').inputValue(), byBulk.title)
   assert.equal(await start.inputValue(), viewer.start, 'Start date = DRPE Date')

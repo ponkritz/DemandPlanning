@@ -7,7 +7,7 @@ import { mediaUrl, projectDocs } from '../docs'
 import readme from '../../README.md?raw'
 import { answer, askSourceWeights, buildIndex, whereFrom, type AskAnswer, type AskHit, type AskSource, type AskTarget, type Concept } from '../askTheApp'
 
-// HLP-01…HLP-10: Ask the app — a drawer that answers "how do I…", "where do I find…" and "what can the app do?" from
+// HLP-01…HLP-21: Ask the app — a drawer that answers "how do I…", "where do I find…" and "what can the app do?" from
 // the documents of this build, searched in the browser (src/askTheApp.ts). Loaded on demand with its index (NFR-08).
 // Answers are the documents' own passages as plain text; nothing is sent anywhere.
 export interface AskNav {
@@ -65,12 +65,17 @@ export function AskTheApp({ nav, onClose, sources, currentKey }: { nav: AskNav; 
         <button type="button" className="text-button" key={choice} onClick={() => ask(choice)}>{choice}</button>)}</div>}
       {turns.map((turn) => <section key={turn.id} className="ask-turn" aria-label={`Answer to: ${turn.question}`}>
         <p className="ask-question"><strong>You asked:</strong> {turn.question}</p>
+        {(turn.reply.kind === 'passages' || turn.reply.kind === 'guidance') && turn.reply.corrected && <p className="muted">Read as: {turn.reply.corrected}</p>}
         {turn.reply.kind === 'actions' && <ActionsPanel groups={matchActions(groups, turn.question) ?? []} onClose={onClose} admin={nav.canOpen({ kind: 'page', page: 'admin', label: 'Settings' }) ? () => ask('Admin settings') : undefined} />}
         {turn.reply.kind === 'guidance' && <HelpCard onClose={onClose} reply={turn.reply} nav={nav} go={go} ask={ask} />}
         {turn.reply.kind === 'guidance' && turn.reply.source.startsWith('Current page') && /^what can i do here\??$/i.test(turn.question) &&
           (nav.context.page === 'admin' ? <button type="button" className="text-button" onClick={() => ask('Admin settings')}>Admin settings</button>
             : <ActionsPanel groups={groups.filter(group => group.key === (currentKey === 'home' ? 'profile' : currentKey))} onClose={onClose} here />)}
-        {turn.reply.kind === 'passages' && <Passages hits={turn.reply.hits} render={(entry, at) => hit(entry, `${turn.id}-${at}`)} />}
+        {turn.reply.kind === 'passages' && <Passages hits={turn.reply.hits} first={turn.reply.compared ? 2 : 1} render={(entry, at) => hit(entry, `${turn.id}-${at}`)} />}
+        {turn.reply.kind === 'passages' && turn.reply.related && <div className="button-row ask-links" role="group" aria-label="Related concepts">
+          <span className="muted">Related concepts:</span>
+          {turn.reply.related.map((area) => <button type="button" className="text-button" key={area} onClick={() => ask(`What is ${area}?`)}>{area}</button>)}
+        </div>}
         {turn.reply.kind === 'capabilities' && <>
           {turn.reply.intro && hit(turn.reply.intro, `${turn.id}-intro`)}
           <article className="ask-passage">
@@ -155,13 +160,13 @@ function HelpCard({ reply, nav, go, ask, onClose }: { onClose: () => void; reply
   </article>
 }
 
-// HLP-06: the best passage first; the others behind "More answers (n)".
-function Passages({ hits, render }: { hits: AskHit[]; render: (entry: AskHit, at: number) => ReactNode }) {
+// HLP-06: the best passage first — of a comparison both sides (HLP-19) —, the others behind "More answers (n)".
+function Passages({ hits, first, render }: { hits: AskHit[]; first: number; render: (entry: AskHit, at: number) => ReactNode }) {
   const [more, setMore] = useState(false)
   return <>
-    {render(hits[0], 0)}
-    {hits.length > 1 && !more && <div className="button-row"><button type="button" className="text-button" aria-expanded={false} onClick={() => setMore(true)}>More answers ({hits.length - 1})</button></div>}
-    {more && hits.slice(1).map((entry, at) => render(entry, at + 1))}
+    {hits.slice(0, first).map(render)}
+    {hits.length > first && !more && <div className="button-row"><button type="button" className="text-button" aria-expanded={false} onClick={() => setMore(true)}>More answers ({hits.length - first})</button></div>}
+    {more && hits.slice(first).map((entry, at) => render(entry, at + first))}
   </>
 }
 

@@ -4,6 +4,8 @@ import { saveSettingsSection as rememberSubSection, type SettingsTab } from './s
 import { alsoUsedBy, pageSettingRows, settingTitle } from './pageSettings'
 import { viewAsLabel } from './viewAs'
 import { createPage } from './useMenuLayout'
+import { playgroundGroup } from './menuLayout'
+import type { PlaygroundStore } from './usePlayground'
 import type { Viewer } from './menuLayout'
 import type { DashboardAzure } from './pages/CustomDashboardPage'
 import type { StartFile } from './components/StartFromFileDialog'
@@ -28,11 +30,11 @@ export type AppPageDialogsProps = Pick<ReturnType<typeof pageSettingsOf>, 'setti
   pageProps: { store: PageProps['store']; month: string; setMonth: (value: string | ((current: string) => string)) => void }
   azure: AzureWorkspace; git: GitStorage; access: Access; featureSetup: FeatureSetup; epicSetup: EpicSetupStore; listsEnv: SharedListsEnv; monthlyPack: MonthlyPackStore; history: HistoryStore
   startJob: ReturnType<typeof useLoadJobs>['startJob']; setPage: (next: Page) => void; openSettings: (asked: SettingsTab, askedSection?: string) => void
-  addPageFor: string | null; setAddPageFor: (group: string | null) => void; homeDefault: boolean; viewer: Viewer; menu: MenuLayoutStore; onDemand: OnDemandStore; dashboardAzure: DashboardAzure
+  addPageFor: string | null; setAddPageFor: (group: string | null) => void; homeDefault: boolean; viewer: Viewer; menu: MenuLayoutStore; onDemand: OnDemandStore; playground: PlaygroundStore; dashboardAzure: DashboardAzure
   setStartFile: (start: { pageId: string; file: StartFile } | null) => void; openOnDemand: (id: string) => void
 }
 
-export function AppPageDialogs({ settingsOpen, settingsPage, settingShown, pageSettings, settingsValueContext, settingsStream, settingsMonth, pageName, settingSaves, setSettingsAt, pageProps, azure, git, access, featureSetup, epicSetup, listsEnv, monthlyPack, history, startJob, setPage, openSettings, addPageFor, setAddPageFor, homeDefault, viewer, menu, onDemand, dashboardAzure, setStartFile, openOnDemand }: AppPageDialogsProps) {
+export function AppPageDialogs({ settingsOpen, settingsPage, settingShown, pageSettings, settingsValueContext, settingsStream, settingsMonth, pageName, settingSaves, setSettingsAt, pageProps, azure, git, access, featureSetup, epicSetup, listsEnv, monthlyPack, history, startJob, setPage, openSettings, addPageFor, setAddPageFor, homeDefault, viewer, menu, onDemand, playground, dashboardAzure, setStartFile, openOnDemand }: AppPageDialogsProps) {
   return <>
     {/* SET-46, SET-52: a ⚙ pop-up — the list of the page's settings (page ⚙) or one setting (item ⚙); its editor is the
         Admin one (AdminPage only), saved the same way. SET-53: in View as it says that nothing is saved. */}
@@ -44,8 +46,8 @@ export function AppPageDialogs({ settingsOpen, settingsPage, settingShown, pageS
       onChoose={(id) => setSettingsAt({ ...settingsOpen, setting: id })} onClose={() => setSettingsAt(null)}
       onOpenAdmin={() => { if (!settingShown) return; setSettingsAt(null); if (settingShown.sub) rememberSubSection(`${settingShown.tab}:${settingShown.section}`, settingShown.sub); openSettings(settingShown.tab, settingShown.section) }}>
       {settingShown && <AdminPage key={`${settingShown.id}|${settingsStream ?? ''}|${settingsMonth}`} tab="home" onOpenTab={openSettings} {...pageProps} azure={azure} git={git} access={access} featureSetup={featureSetup} epicSetup={epicSetup} sharedLists={listsEnv} monthlyPack={monthlyPack} history={history} loadEverything={() => startJob('everything')} onOpenBoard={() => setPage('board')}
-        only={{ setting: settingShown.id, stream: settingsStream, countsMonth: settingsStream ? settingsMonth : undefined, blocked: access.viewingAs ? 'Viewing as someone else: read only, nothing is saved.' : '', onCancel: () => setSettingsAt(settingsOpen.list ? { ...settingsOpen, setting: null } : null) }} />}
+        only={{ setting: settingShown.id, stream: settingsStream, blocked: access.viewingAs ? 'Viewing as someone else: read only, nothing is saved.' : '', onCancel: () => setSettingsAt(settingsOpen.list ? { ...settingsOpen, setting: null } : null) }} />}
     </SettingsDialog></Suspense>}
-    {addPageFor != null && <Suspense fallback={null}><AddPageDialog viewer={viewer} layout={menu.layout} group={addPageFor || undefined} homeDefault={homeDefault} azure={{ connections: dashboardAzure.queryConnections, servers: dashboardAzure.servers, profiles: dashboardAzure.profiles, viewingAs: dashboardAzure.viewingAs }} onCancel={() => setAddPageFor(null)} onCreate={(input) => createPage(onDemand, menu, input)} onCreated={(id, start) => { if (start) setStartFile({ pageId: id, file: start }); setAddPageFor(null); openOnDemand(id) }} /></Suspense>}
+    {addPageFor != null && <Suspense fallback={null}><AddPageDialog viewer={viewer} layout={menu.layout} group={addPageFor || undefined} homeDefault={homeDefault} azure={{ connections: dashboardAzure.queryConnections, servers: dashboardAzure.servers, profiles: dashboardAzure.profiles, viewingAs: dashboardAzure.viewingAs }} onCancel={() => setAddPageFor(null)} onCreate={(input) => input.group === playgroundGroup ? playground.create(input) : createPage(onDemand, menu, input)} onCreated={(id, start) => { if (start) setStartFile({ pageId: id, file: start }); setAddPageFor(null); openOnDemand(id) }} /></Suspense>}
   </>
 }

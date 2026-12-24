@@ -12,7 +12,7 @@ standards a regulated-environment tool must meet.
 - **Types**: `as` casts that lie, `any` / `unknown` used without checks, non-null assertions (`!`) on values that can be
   missing, data from Azure DevOps, Git or files used without validation.
 - **Security**: values put into WIQL, URLs, HTML, Markdown or file names without escaping; `dangerouslySetInnerHTML`;
-  PATs or tokens that could reach state, logs, backups, Git, SharePoint or error messages; writes possible to an
+  PATs or tokens that could reach state, logs, backups, Git or error messages; writes possible to an
   on-prem server; the desktop proxy (`electron/*.cjs`) accepting more than it must; CSV formula injection; the
   updater's download and checksum path.
 - **Performance and memory**: work repeated on every render, quadratic loops over all work items, large `useMemo`
@@ -24,7 +24,7 @@ standards a regulated-environment tool must meet.
 ## Rules (all reviewers — see `docs/reviews/README.md`)
 
 - **Documents** (`docs/DEVELOPMENT-PROCESS.md` §12): when your slice includes a document or a text in `docs/` or README.md, check the Simple English rule — short sentences, active voice, one idea each, the same term for the same thing; requirement rows singular, measurable, one "shall" sentence with no vague words ("fast", "easy", "etc.", "and/or", "as appropriate") and no design detail, which belongs in `docs/TECHNICAL-DESIGN.md` under the same ID. A breach is a finding (Scope for Improvement, or Weak Design when a row cannot be verified).
-- **Read only.** Never edit, write or delete files, never write to Azure DevOps, Git storage or SharePoint, never print a
+- **Read only.** Never edit, write or delete files, never write to Azure DevOps or Git storage, never print a
   secret. Bash only for reading: `git ls-files`, `git log`, `git grep`, `wc`, and running the existing checks
   (`pnpm test`, `npx tsc -b`, `pnpm lint`) when they help prove a finding.
 - **Unbiased.** Judge the code, not its comments, requirement IDs, test names or release notes. A comment or document

@@ -9,8 +9,9 @@ import { useId, useRef, useState } from 'react'
 // own"), which closes the list and leaves the field for typing. listLabel names the list for screen readers.
 // detail (RCF-19): a second line under the option, in smaller muted text (a dropdown value's Examples); typing also
 // finds it. describedBy: the ids of the texts under the field (its Examples, its count) for screen readers.
+// extra (UI-85): an option made from what is typed, after those that match (an Epic ID that is not in the loaded data).
 export interface SearchOption { value: string; label: string; hint?: string; detail?: string }
-export function SearchSelect({ value, options, onChange, label, placeholder, empty = 'Nothing matches', own, listLabel, maxLength, required, describedBy }: { value: string; options: SearchOption[]; onChange: (value: string) => void; label: string; placeholder: string; empty?: string; own?: string; listLabel?: string; maxLength?: number; required?: boolean; describedBy?: string }) {
+export function SearchSelect({ value, options, onChange, label, placeholder, empty = 'Nothing matches', own, listLabel, maxLength, required, describedBy, disabled, title, extra }: { value: string; options: SearchOption[]; onChange: (value: string) => void; label: string; placeholder: string; empty?: string; own?: string; listLabel?: string; maxLength?: number; required?: boolean; describedBy?: string; disabled?: boolean; title?: string; extra?: (typed: string) => SearchOption | undefined }) {
   const listId = useId()
   const input = useRef<HTMLInputElement>(null)
   const [open, setOpen] = useState(false)
@@ -22,7 +23,9 @@ export function SearchSelect({ value, options, onChange, label, placeholder, emp
   const text = (free ? (narrowed ? value : '') : query).trim().toLowerCase()
   const words = text.split(/\s+/).filter(Boolean)
   const holds = (option: SearchOption) => { const all = `${option.label} ${option.hint ?? ''} ${option.detail ?? ''}`.toLowerCase(); return free ? words.every((word) => all.includes(word)) : all.includes(text) }
-  const shown = text ? options.filter(holds) : options
+  const typedOption = text ? extra?.(text) : undefined
+  const matches = text ? options.filter(holds) : options
+  const shown = typedOption ? [...matches, typedOption] : matches
   const chosen = options.find((option) => option.value === value)
   const choose = (next: string) => { onChange(next); setOpen(false); setQuery('') }
   // own: the lines are the suggestions and, last, the `own` line.
@@ -41,7 +44,7 @@ export function SearchSelect({ value, options, onChange, label, placeholder, emp
   const marked = open && active >= 0 && active < lines ? `${listId}-${active}` : undefined
   return <span className="person-picker search-select">
     <input ref={input} type="text" role="combobox" aria-label={label} aria-expanded={open} aria-controls={listId} aria-autocomplete="list" aria-describedby={describedBy || undefined} aria-activedescendant={free ? marked : open && shown.length ? `${listId}-${active}` : undefined}
-      value={free ? value : open ? query : chosen?.label ?? ''} placeholder={free ? placeholder : open ? 'Type to search…' : placeholder} maxLength={maxLength} required={required}
+      value={free ? value : open ? query : chosen?.label ?? ''} placeholder={free ? placeholder : open ? 'Type to search…' : placeholder} maxLength={maxLength} required={required} disabled={disabled} title={title}
       onFocus={start} onClick={() => { if (!open) start() }} onBlur={() => { setOpen(false); setQuery('') }}
       onChange={(event) => { if (free) { onChange(event.target.value); setNarrowed(true); setActive(-1) } else { setQuery(event.target.value); setActive(0) } setOpen(true) }} onKeyDown={keyDown} />
     <span className="search-select-caret" aria-hidden="true">▾</span>

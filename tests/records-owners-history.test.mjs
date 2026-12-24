@@ -51,10 +51,14 @@ test('REC-29…REC-31: Risks, Improvements and AI Initiatives have co-owners in 
   assert.deepEqual(parseBuiltinTabs(JSON.stringify({ schema: 1, kind: 'builtin-page-tabs', pages: { improvements: { owners: ['a@example.com'], tabs: [{ id: 'x', name: 'Tab' }] } } })).pages.improvements.tabs, [], 'a records page takes no tabs')
   assert.equal(isBuiltinTabHost('risks'), false)
   const viewer = { readOnly: false, viewingAs: false, manager: false, email: 'b@example.com', can: () => false }
-  assert.match(builtinOwnersReason(viewer, { connected: true, readOnly: false, isSample: false }, 'initiatives'), /Only the Tool Owner .* names the co-owners of AI Initiatives/)
+  const git = { connected: true, readOnly: false, isSample: false }
+  // PGR-11: the Tool Owner and the page's co-owners set who changes a records page (Team Capacity: the Tool Owner only).
+  assert.equal(builtinOwnersReason(viewer, git, 'initiatives'), 'Only the Tool Owner and the co-owners of AI Initiatives set who changes it.')
+  assert.equal(builtinOwnersReason(viewer, git, 'initiatives', true), '')
+  assert.match(builtinOwnersReason(viewer, git, 'teamcapacity', true), /Only the Tool Owner .* names the co-owners of Team Capacity/)
   const page = source('pages/RecordsPage.tsx')
   assert.match(page, /const manage = manageRight \|\| owners\.owns/, 'a co-owner has the manage rights of the kind on its page')
-  assert.match(page, /<ViewActions label=\{`page \$\{kind\.spec\.Many\}`\} items=\{\[owners\.item\]\} \/>/, '⋯ → Co-owners…')
+  assert.match(page, /<ViewActions label=\{`page \$\{kind\.spec\.Many\}`\} items=\{\[owners\.item\]\} \/>/, '⋯ → Page rights…')
   const hook = source('useRecordOwners.tsx')
   assert.match(hook, /!env\.viewer\.readOnly && !env\.viewer\.viewingAs && email && owners\.includes\(email\)/, 'fail closed: never in View as, without the roles file or before the file is read')
 })
@@ -64,4 +68,14 @@ test('REC-32: an entry opens in the drawer from its row, with its fields and its
   assert.match(page, /onRowOpen=\{\(entry, list\) => setOpen\(\{ id: entry\.id, ids: list\.map\(\(item\) => item\.id\) \}\)\}/)
   assert.match(page, /<ChangeHistory items=\{items\} empty=\{empty\}/)
   assert.match(page, /canChange=\{rights\.change\} canRemove=\{rights\.remove\}/)
+})
+
+test('PGR-11: a records page has ⋯ → Page rights… — the pop-up of an added page, with the Tool Owner as its Owner, the Co-owners and everyone contributing; set by the Tool Owner and the co-owners (TC-PGR-07)', () => {
+  const hook = source('useRecordOwners.tsx')
+  assert.match(hook, /label: 'Page rights…'/)
+  assert.match(hook, /<RightsDialog name=\{name\} owners=\{owners\} fixedOwner="The Tool Owner \(Admin → People & access\)"/, 'the same pop-up as an added page')
+  assert.match(hook, /builtinOwnersReason\(env\.viewer, env\.git, pageId, owns\)/, 'a co-owner may open it; read from the file first (fail closed)')
+  const dialog = source('components/PageRightsDialog.tsx')
+  assert.match(dialog, /export function PageRightsDialog[\s\S]*<RightsDialog /, 'an added page uses the same RightsDialog')
+  assert.match(dialog, /Everyone who sees \{name\}: they record entries and change the ones they recorded\./, 'records: everyone contributes')
 })

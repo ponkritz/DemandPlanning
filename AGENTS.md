@@ -34,7 +34,7 @@ points to it and repeats what must never be missed. Where the two differ, `CLAUD
 
 ## Constraints (never break these)
 
-- PATs stay in browser / desktop local storage; never in Git, backups or SharePoint. One PAT per server.
+- PATs stay in browser / desktop local storage; never in Git or backups. One PAT per server.
 - Writes go to dev.azure.com only; on-premises servers are read-only (web app and desktop proxy).
 - The desktop updater downloads only from the fixed `desktop-latest` release and verifies SHA-256. Installers are built
   and published by CI only; do not tag or publish releases by hand.

@@ -1,6 +1,6 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { closeColumnOptions, loadSample, navigate, openColumnOptions, openPage, reloadWithSample, startApp, text } from './helpers.mjs'
+import { closeColumnOptions, loadSample, navigate, openColumnOptions, openPage, reloadWithSample, startApp, text, chooseEpic, chooseEpicAt, offeredEpics } from './helpers.mjs'
 
 // New User Story under a Feature (BKL-19, TC-BKL-10): the form opens from a Feature row of the Backlogs, laid out like
 // New Feature with the Azure DevOps User Story fields. Nothing is written: the sample has no Azure DevOps connection.
@@ -78,10 +78,10 @@ test('TC-BKL-13: New Feature opens with the Parent Epic blank; every Epic is off
   await page.getByRole('button', { name: '＋ New Feature' }).first().click()
   const form = page.locator('form.nf-form')
   await form.waitFor()
-  const epic = form.getByLabel('Parent Epic')
+  const epic = form.getByRole('combobox', { name: 'Parent Epic' })
   assert.equal(await epic.inputValue(), '', 'no Epic is chosen when the form opens')
-  assert.equal(await epic.locator('option:checked').innerText(), 'Choose the parent Epic…')
-  assert.ok(await epic.locator('option').count() > 1, 'the Epics are offered')
+  const offered = await offeredEpics(form)
+  assert.ok(offered.length > 1 && offered.every((label) => /^#\d+ \S/.test(label)), 'the Epics are offered as "#id title" (UI-85)')
   await form.getByRole('button', { name: 'Cancel' }).click()
   assert.equal(await page.locator('form.nf-form').count(), 0)
   assert.deepEqual(errors, [])
@@ -105,8 +105,7 @@ async function loadSprints(form) {
   await form.locator('select[aria-label="PI → Sprint"] option:checked', { hasText: 'Sprint 99.1' }).waitFor({ state: 'attached' })
 }
 async function fillFeatureStep(form) {
-  const epic = form.getByLabel('Parent Epic')
-  await epic.selectOption({ index: 1 })
+  await chooseEpicAt(form, 0)
   await form.getByLabel('Feature title').fill('E2E Program | Service | Release 1')
   await loadSprints(form)
 }
@@ -199,7 +198,7 @@ test('TC-DPF-06: a DoD and User Stories per Release Classification value — set
   await page.getByRole('button', { name: '＋ New Feature' }).first().click()
   let form = page.locator('form.nf-form')
   await form.waitFor()
-  const epicValue = await form.getByLabel('Parent Epic').locator('option').nth(2).getAttribute('value'), epicId = Number(epicValue.split('/').pop())
+  const epicId = Number((await offeredEpics(form))[1].match(/#(\d+)/)[1])
   await form.getByRole('button', { name: 'Cancel' }).click()
   // The Epic's own Release Classification list (Major, Hotfix) and its Feature setup with a Hotfix set, as last read from Git.
   const empty = { title: '', description: '', assignedTo: '', areaPath: '', iterationPath: '' }
@@ -212,7 +211,7 @@ test('TC-DPF-06: a DoD and User Stories per Release Classification value — set
   await page.getByRole('button', { name: '＋ New Feature' }).first().click()
   form = page.locator('form.nf-form')
   await form.waitFor()
-  await form.getByLabel('Parent Epic').selectOption(epicValue)
+  await chooseEpic(form, 'Parent Epic', `#${epicId}`)
   await form.locator('.nf-fields select').selectOption('Hotfix')
   await form.getByLabel('Feature title').fill('E2E Hotfix Feature')
   await loadSprints(form)
@@ -248,7 +247,7 @@ test('TC-STT-01: a User Story template, linked in an Epic’s setup, gives New F
   await page.getByRole('button', { name: '＋ New Feature' }).first().click()
   let form = page.locator('form.nf-form')
   await form.waitFor()
-  const epicValue = await form.getByLabel('Parent Epic').locator('option').nth(2).getAttribute('value'), epicId = Number(epicValue.split('/').pop())
+  const epicId = Number((await offeredEpics(form))[1].match(/#(\d+)/)[1])
   await form.getByRole('button', { name: 'Cancel' }).click()
   // The template (tagged with this Epic) and the Epic's setup linking to it with an older copy of its title, as last read from Git.
   const empty = { title: '', description: '', assignedTo: '', areaPath: '', iterationPath: '' }
@@ -261,7 +260,7 @@ test('TC-STT-01: a User Story template, linked in an Epic’s setup, gives New F
   await page.getByRole('button', { name: '＋ New Feature' }).first().click()
   form = page.locator('form.nf-form')
   await form.waitFor()
-  await form.getByLabel('Parent Epic').selectOption(epicValue)
+  await chooseEpic(form, 'Parent Epic', `#${epicId}`)
   await form.getByLabel('Feature title').fill('E2E Template Feature')
   await loadSprints(form)
   const fromTemplate = form.locator('fieldset.milestone-choices').first().locator('label', { hasText: 'Template SFV review' })
@@ -338,7 +337,7 @@ test('TC-EPS-01: Epic setup — its fields appear in New Feature (a value list, 
   await page.getByRole('button', { name: '＋ New Feature' }).first().click()
   let form = page.locator('form.nf-form')
   await form.waitFor()
-  const epicValue = await form.getByLabel('Parent Epic').locator('option').nth(2).getAttribute('value'), epicId = Number(epicValue.split('/').pop())
+  const epicId = Number((await offeredEpics(form))[1].match(/#(\d+)/)[1])
   await form.getByRole('button', { name: 'Cancel' }).click()
   // The shared Epic setup as last read from Git (kept in this browser): Platform from a list into the Title, Program
   // required into the Description, Owner warns when empty.
@@ -352,7 +351,7 @@ test('TC-EPS-01: Epic setup — its fields appear in New Feature (a value list, 
   await page.getByRole('button', { name: '＋ New Feature' }).first().click()
   form = page.locator('form.nf-form')
   await form.waitFor()
-  await form.getByLabel('Parent Epic').selectOption(epicValue)
+  await chooseEpic(form, 'Parent Epic', `#${epicId}`)
   const platform = form.locator('.nf-fields select')
   assert.deepEqual((await platform.locator('option').allInnerTexts()).map((entry) => entry.trim()), ['Required…', 'Platform 1.0', 'Platform 2.0'], 'the list values')
   // UI-41: the required fields end with the red * (Platform and Program), the Warn field (Owner) not.

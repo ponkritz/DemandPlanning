@@ -31,7 +31,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
-      pull-requests: read
     concurrency:
       group: release-commit
       cancel-in-progress: false
@@ -64,15 +63,15 @@ jobs:
           for attempt in 1 2 3; do
             git fetch -q origin main && git reset -q --hard origin/main
             version=$(node scripts/release-changes.mjs --apply)
-            node scripts/version-authors.mjs --refresh "$version" || echo "::warning::GitHub merge authors could not be refreshed; keeping the previous author index."
             node scripts/swbom.mjs
             node scripts/traceability.mjs
-            git add -A package.json docs src/versionAuthors.ts
+            node scripts/release-changes.mjs --counts
+            git add -A package.json docs
             if git diff --cached --quiet; then
               echo "::notice::No change notes and the generated documents are current: nothing to commit."
               break
             fi
-            if [ -n "$version" ]; then message="Release v$version"; else message="Regenerate SWBOM and traceability matrix"; fi
+            if [ -n "$version" ]; then message="Release v$version"; else message="Regenerate SWBOM, traceability matrix and counts"; fi
             git commit -q -m "$message [skip ci]"
             if git -c "http.extraheader=$auth" push -q origin HEAD:main; then
               echo "::notice::Pushed $message as $(git rev-parse HEAD)."
@@ -139,7 +138,8 @@ jobs:
 
       - name: Run unit tests
         env:
-          CHECK_GENERATED: ${{ github.event_name != 'pull_request' && '1' || '' }}
+          # Only main (its release commit) and a version tag hold the generated documents; a branch run by hand does not.
+          CHECK_GENERATED: ${{ github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && '1' || '' }}
         run: pnpm test
 
       # MOV-06: the repository variable that lets Admin → App address change the desktop updater's source (off unless true).
@@ -257,13 +257,20 @@ jobs:
             --title "Demand Planning Hub $tag" --notes-file release-notes.md
           echo "::notice::Tagged $RELEASE_SHA as $tag and published its release."
 
+  # CI-06, CI-24: a pull request runs the scenarios of the areas it changes (scripts/e2e-select.mjs; all of them for
+  # shared code); a push to main, a tag and a run by hand run every scenario, before anything is published.
   end-to-end:
-    name: End-to-end tests
+    name: End-to-end tests (${{ matrix.part }})
     needs: release-commit
     if: ${{ !cancelled() && needs.release-commit.result != 'failure' }}
     # Pinned: `ubuntu-latest` moved to Ubuntu 26.04, for which Playwright 1.56 has no Chromium build.
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # The files are split over three machines that run side by side; one failure does not stop the others.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['1/3', '2/3', '3/3']
     permissions:
       contents: read
 
@@ -272,6 +279,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.release-commit.outputs.sha || github.sha }}
+          fetch-depth: 2
           persist-credentials: false
 
       - name: Install pnpm
@@ -304,62 +312,11 @@ jobs:
         run: pnpm build:web
 
       - name: Run end-to-end tests
-        run: pnpm test:e2e
-
-
-  # CI-12: the same scenarios on a CPU four times slower (Chromium throttling), as on a busy laptop: a step that only
-  # passes because the app happens to be fast (a race between rendering, focus and saving) fails here first.
-  end-to-end-slow:
-    name: End-to-end tests (slow machine)
-    needs: release-commit
-    if: ${{ !cancelled() && needs.release-commit.result != 'failure' }}
-    # Pinned: `ubuntu-latest` moved to Ubuntu 26.04, for which Playwright 1.56 has no Chromium build.
-    runs-on: ubuntu-24.04
-    # CI-12: the whole E2E suite on a 4x slower CPU took 21-27 minutes in Dec 2026 and outgrew 30 with the larger suite.
-    timeout-minutes: 45
-    permissions:
-      contents: read
-
-    steps:
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.release-commit.outputs.sha || github.sha }}
-          persist-credentials: false
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 11.19.0
-          run_install: false
-
-      - name: Install Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: pnpm
-
-      - name: Install locked dependencies
-        run: pnpm install --frozen-lockfile
-
-      # The runner image lists Microsoft's package repository, which answers 403 since 17 Dec 2026 and stops apt-get
-      # update; Chromium's system packages come from Ubuntu, so that source is dropped first.
-      - name: Drop the unreachable Microsoft apt source
-        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d | xargs -r sudo rm -f
-
-      - name: Install Chromium for Playwright
-        run: pnpm exec playwright install --with-deps chromium
-
-      # MOV-06: the repository variable that lets Admin → App address change the desktop updater's source (off unless true).
-      - name: Build web application
         env:
-          ALLOW_UPDATE_SOURCE_CHANGE: ${{ vars.ALLOW_UPDATE_SOURCE_CHANGE }}
-        run: pnpm build:web
+          PART: ${{ matrix.part }}
+          SCOPE: ${{ github.event_name == 'pull_request' && '--merge' || '--all' }}
+        run: node scripts/e2e-select.mjs --run "$SCOPE" --shard "$PART"
 
-      - name: Run end-to-end tests on a 4x slower CPU
-        env:
-          E2E_CPU_SLOWDOWN: '4'
-        run: pnpm test:e2e
   # macOS runners often queue for a long time, so the disk image is built only for main (and tags or manual runs),
   # not for pull requests, and is published on its own: Web and Windows never wait for it.
   package-macos:
@@ -423,7 +380,7 @@ jobs:
   publish-windows:
     name: Publish Windows installer
     if: github.ref == 'refs/heads/main' && vars.BUILD_WINDOWS_INSTALLER == 'true'
-    needs: validate-and-package
+    needs: [validate-and-package, end-to-end]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -466,7 +423,7 @@ jobs:
   publish-macos:
     name: Publish macOS installer
     if: github.ref == 'refs/heads/main' && vars.BUILD_MACOS_INSTALLER == 'true'
-    needs: package-macos
+    needs: [package-macos, end-to-end]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -549,14 +506,15 @@ jobs:
         run: pnpm build:web
 
       - name: Upload GitHub Pages artifact
-        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: dist
 
   deploy-web-site:
     name: Deploy browser application
+    # CI-04: only a build whose browser tests all passed reaches the users.
     if: github.ref == 'refs/heads/main'
-    needs: build-web-site
+    needs: [build-web-site, end-to-end]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

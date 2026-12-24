@@ -231,7 +231,7 @@ test('CON-115, LST-12: who may change the lists — the right (Tool Owner, Admin
   assert.ok(!ownsAPage({ ...layout, groups: { 'g-qa': { ...layout.groups['g-qa'], acceptsPages: false } } }, 'gina@example.com'), 'a group co-owner only while the group takes pages')
 })
 
-test('LST-02: newer lists in Git are loaded quietly; Search settings finds the team lists (TC-LST-08)', () => {
+test('LST-02: newer lists in Git are loaded quietly; Search pages and settings finds the team lists (TC-LST-08)', () => {
   assert.deepEqual(pagesOfFile('data/shared-lists.json', 'data/planning-data.json'), { pages: ['admin:epics'], quiet: 'lists', loader: 'sharedLists' })
   assert.equal(fileLabel(`data/${sharedListsFile}`), 'Built-in lists')
   assert.ok(searchSettings('qe list').some((entry) => entry.label === 'Lists'), 'SET-26: the Value lists and Team lists are one tab, Lists')

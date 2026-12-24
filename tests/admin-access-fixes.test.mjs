@@ -130,7 +130,7 @@ test('CON-133: the shared stream mapping is guarded inside Git storage and the O
   }
   assert.match(read('src/useAccess.ts'), /setStreamsGuard\(streamsAllowed\)/)
   const connections = read('src/components/AzureConnections.tsx')
-  assert.match(connections, /canManage = false, canManageStreams = false, canEnterCounts = false/, 'the prop defaults fail closed')
+  assert.match(connections, /canManage = false, canManageStreams = false/, 'the prop defaults fail closed')
   for (const name of ['switchTimeWriting', 'removeDuplicates']) {
     const body = connections.slice(connections.indexOf(`async function ${name}(`), connections.indexOf('\n  }\n', connections.indexOf(`async function ${name}(`)))
     assert.match(body, /if \(streamsBlocked\)/, `${name} is gated on canManageStreams`)

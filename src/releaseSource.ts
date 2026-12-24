@@ -1,13 +1,7 @@
 
 
-
-
-
-
 import { type NamingPattern } from './namingPatterns.ts'
 import type { AppState, AzureWorkItem } from './domain'
-
-
 
 import { releaseFor } from './releasePath.ts'
 import { type ReleaseRule } from './streams.ts'
@@ -21,11 +15,6 @@ export * from './releaseQuery.ts'
 // Title or naming pattern; Tool Validations: one per tool) — its documents approved in the month, else changed in it.
 export function monthReleaseCount(items: AzureWorkItem[], month: string, rule?: ReleaseRule, patterns?: NamingPattern[], timeZone?: string, area?: string[]) {
   return releaseRegister(items.filter((item) => viewMonthOf(item, timeZone) === month), [], { rule, patterns, area }).length
-}
-
-// Releases completed in a month: those whose approval date falls in it.
-export function completedReleases(register: ReleaseEntry[], month: string) {
-  return register.filter((release) => release.approvalMonth === month).sort((a, b) => (a.approvalDate ?? '').localeCompare(b.approvalDate ?? '') || a.key.localeCompare(b.key, undefined, { numeric: true }))
 }
 
 // One row per release (name + release from the documents' paths), no grouping by stream: document count, the latest

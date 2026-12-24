@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 // NAV-48: the profile button at the top right — the person's initial; it opens their own things: My settings, the tile
-// or classic view, View as…, Search settings, Customize menu and (desktop app only) zoom. Closes on Escape, on a choice
+// or classic view, View as…, Search pages and settings, Customize menu and (desktop app only) zoom. Closes on Escape, on a choice
 // and on a click outside.
 export interface ProfileAction { key: string; label: string; icon: string; onClick: () => void; detail?: string }
 
@@ -20,7 +20,7 @@ export function ProfileMenu({ name, email, actions, children }: { name: string; 
   return <div className="profile-menu" ref={box}>
     <button type="button" className="profile-button" aria-haspopup="menu" aria-expanded={open} aria-label={`Profile${shown ? ` (${shown})` : ''}`} title={shown || 'Profile'} onClick={() => setOpen(!open)}><span aria-hidden="true">{initial}</span></button>
     {open && <div className="profile-panel" role="menu" aria-label="Profile">
-      <div className="profile-who"><span className="profile-avatar" aria-hidden="true">{initial}</span><div><strong>{name || email || 'Not set yet'}</strong>{email && name && <small>{email}</small>}{!email && <small>Set your work email in My settings</small>}</div></div>
+      <div className="profile-who"><span className="profile-avatar" aria-hidden="true">{initial}</span><div><strong>{name || email || 'Not set yet'}</strong>{email && name && <small>{email}</small>}{!email && <small>Read your work email from your token (My settings)</small>}</div></div>
       {actions.map((action) => <button key={action.key} type="button" role="menuitem" className="profile-item" title={action.detail} onClick={() => { setOpen(false); action.onClick() }}><span aria-hidden="true">{action.icon}</span>{action.label}</button>)}
       {children && <div className="profile-extra">{children}</div>}
     </div>}

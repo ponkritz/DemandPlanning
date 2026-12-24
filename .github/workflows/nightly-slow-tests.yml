@@ -1,0 +1,66 @@
+name: Nightly slow-machine tests
+
+# CI-12: every scenario on a CPU four times slower (Chromium throttling), as on a busy laptop: a step that only passes
+# because the app happens to be fast (a race between rendering, focus and saving) fails here. Once a night on main, and
+# by hand on any branch; it publishes nothing.
+on:
+  schedule:
+    - cron: '43 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-slow-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  end-to-end-slow:
+    name: End-to-end tests (slow machine)
+    # Pinned: `ubuntu-latest` moved to Ubuntu 26.04, for which Playwright 1.56 has no Chromium build.
+    runs-on: ubuntu-24.04
+    # CI-12: the whole E2E suite on a 4x slower CPU took 21-27 minutes in Dec 2026 and outgrew 30 with the larger suite.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.19.0
+          run_install: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The runner image lists Microsoft's package repository, which answers 403 since 17 Dec 2026 and stops apt-get
+      # update; Chromium's system packages come from Ubuntu, so that source is dropped first.
+      - name: Drop the unreachable Microsoft apt source
+        run: sudo grep -rl packages.microsoft.com /etc/apt/sources.list.d | xargs -r sudo rm -f
+
+      - name: Install Chromium for Playwright
+        run: pnpm exec playwright install --with-deps chromium
+
+      # MOV-06: the repository variable that lets Admin → App address change the desktop updater's source (off unless true).
+      - name: Build web application
+        env:
+          ALLOW_UPDATE_SOURCE_CHANGE: ${{ vars.ALLOW_UPDATE_SOURCE_CHANGE }}
+        run: pnpm build:web
+
+      - name: Run end-to-end tests on a 4x slower CPU
+        env:
+          E2E_CPU_SLOWDOWN: '4'
+        run: pnpm test:e2e

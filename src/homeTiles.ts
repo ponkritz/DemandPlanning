@@ -3,7 +3,7 @@
 // roles do not include is not shown. A search filters tiles and links by name.
 
 export type HomeTone = 'peach' | 'mint' | 'sky' | 'lemon' | 'lilac' | 'rose' | 'sand' | 'teal'
-export interface HomeLink { key: string; label: string; icon: string; open: () => void; note?: string }
+export interface HomeLink { key: string; label: string; icon: string; open: () => void; note?: string; tabs?: HomeLink[] }
 export interface HomeTile { key: string; title: string; detail: string; tone: HomeTone; open: () => void; links: HomeLink[]; badge?: string }
 
 const words = (query: string) => query.trim().toLowerCase().split(/\s+/).filter(Boolean)
@@ -14,8 +14,11 @@ const has = (text: string, query: string) => words(query).every((word) => text.t
 export function filterTiles(tiles: HomeTile[], query: string): HomeTile[] {
   if (!words(query).length) return tiles
   return tiles.flatMap((tile) => {
-    if (has(`${tile.title} ${tile.detail}`, query)) return [tile]
-    const links = tile.links.filter((link) => has(`${link.label} ${link.note ?? ''}`, query))
+    // NAV-105: the tabs of its pages that match, after the pages (a tab is shown in a search only,
+    // and not when the search names just its page).
+    const tabs = tile.links.flatMap((link) => has(link.label, query) ? [] : link.tabs ?? []).filter((tab) => has(tab.label, query))
+    if (has(`${tile.title} ${tile.detail}`, query)) return [tabs.length ? { ...tile, links: [...tile.links, ...tabs] } : tile]
+    const links = [...tile.links.filter((link) => has(`${link.label} ${link.note ?? ''}`, query)), ...tabs]
     return links.length ? [{ ...tile, links }] : []
   })
 }

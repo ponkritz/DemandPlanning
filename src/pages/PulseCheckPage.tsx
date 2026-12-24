@@ -1,3 +1,4 @@
+import { useAskedTab } from '../askedTab'
 import { usePageCommand } from '../pageCommands'
 import { windchillReleases } from '../windchillReleases'
 import { DataTable } from '../components/DataTable'
@@ -50,6 +51,7 @@ import { recordJob } from '../backgroundJobs'
 import { writeXlsx } from '../xlsx'
 import { ienCounting, ienSourceNote, ienStreamDef, withIenStream } from '../ienEpics'
 import { downloadXlsx } from '../download'
+import { pageMemory } from '../pageMemory'
 
 // QV-101: the period-over-period chart, loaded on demand (its own chunk).
 const PeriodComparePanel = lazy(() => import('../components/PeriodCompareChart'))
@@ -77,18 +79,19 @@ export function PulseCheckPage({ month, azure, store, my, navigate, windchill, o
   // QV-105: Download (Excel) needs "Export tables" (CON-94) and Excel among the team's export formats (UI-10), as every
   // table's Export; dates in the team's Excel format.
   const can = useCan(), tableDefaults = useTableDefaults(), excel = can('data.export') && tableDefaults.exportFormats.includes('xlsx')
-  const [tab, setTabState] = useState<Tab>(() => { try { const saved = localStorage.getItem(tabKey) as Tab; return tabKeys.includes(saved) ? saved : 'releases' } catch { return 'releases' } })
-  const setTab = (next: Tab) => { setTabState(next); try { localStorage.setItem(tabKey, next) } catch { /* convenience only */ } }
+  const asked = useAskedTab('pulse'), askedTab = tabKeys.find((key) => key === asked)
+  const [tab, setTabState] = useState<Tab>(() => { if (askedTab) return askedTab; try { const saved = pageMemory.getItem(tabKey) as Tab; return tabKeys.includes(saved) ? saved : 'releases' } catch { return 'releases' } })
+  const setTab = (next: Tab) => { setTabState(next); try { pageMemory.setItem(tabKey, next) } catch { /* convenience only */ } }
   usePageCommand('monthlyPack', true, () => setTab('pack'))
   // QV-32: the DP Supported Releases list is folded by default (the Supported summary already names them); "Show list"
   // opens it, remembered per viewer.
-  const [dpList, setDpListState] = useState(() => { try { return localStorage.getItem(dpListKey) === 'open' } catch { return false } })
-  const setDpList = (open: boolean) => { setDpListState(open); try { localStorage.setItem(dpListKey, open ? 'open' : 'closed') } catch { /* convenience only */ } }
+  const [dpList, setDpListState] = useState(() => { try { return pageMemory.getItem(dpListKey) === 'open' } catch { return false } })
+  const setDpList = (open: boolean) => { setDpListState(open); try { pageMemory.setItem(dpListKey, open ? 'open' : 'closed') } catch { /* convenience only */ } }
   const last = previousMonth(month)
   // QV-50: Month (the tabs below), or a calendar Quarter / Half-year / Year compared with the period before; QV-80: a PI
   // or a Date range. The saved choice is checked on read (readPulsePeriod): what cannot be read opens Month.
-  const [period, setPeriodState] = useState<PulsePeriodChoice>(() => { try { return readPulsePeriod(views?.filter('pulse', (value) => value && typeof value === 'object' ? value : undefined) ?? JSON.parse(localStorage.getItem(periodKey) ?? '{}')) } catch { return { kind: 'month', key: '' } } })
-  const setPeriod = (next: PulsePeriodChoice) => { setPeriodState(next); try { localStorage.setItem(periodKey, JSON.stringify(next)) } catch { /* convenience only */ } views?.setFilter('pulse', next) }
+  const [period, setPeriodState] = useState<PulsePeriodChoice>(() => { try { return readPulsePeriod(views?.filter('pulse', (value) => value && typeof value === 'object' ? value : undefined) ?? JSON.parse(pageMemory.getItem(periodKey) ?? '{}')) } catch { return { kind: 'month', key: '' } } })
+  const setPeriod = (next: PulsePeriodChoice) => { setPeriodState(next); try { pageMemory.setItem(periodKey, JSON.stringify(next)) } catch { /* convenience only */ } views?.setFilter('pulse', next) }
   // QV-80: the From / To fields as typed; the range counted is the last valid one (period), the reason shown under them.
   const { draft, setDraft, setRange, why } = useRangeDraft(() => period.kind === 'range' && period.from && period.to ? { from: period.from, to: period.to } : monthRange(last), (next) => setPeriod({ kind: 'range', key: '', from: next.from, to: next.to }))
   const rangeWhy = period.kind === 'range' ? why : ''
@@ -116,19 +119,19 @@ export function PulseCheckPage({ month, azure, store, my, navigate, windchill, o
   // QV-66, QV-67: the Streams filter — the release streams not counted on this page (every view: the Month tabs and
   // Quarter / Half-year / Year). The person's own choice (personal views), else the team default saved by the Tool
   // Owner (shared views defaults), else every stream counts. Without personal views: this browser only.
-  const [localChoice, setLocalChoice] = useState<PulseStreamsChoice>(() => { try { return readPulseStreams(JSON.parse(localStorage.getItem(streamsKey) ?? 'null')) ?? { excluded: [] } } catch { return { excluded: [] } } })
+  const [localChoice, setLocalChoice] = useState<PulseStreamsChoice>(() => { try { return readPulseStreams(JSON.parse(pageMemory.getItem(streamsKey) ?? 'null')) ?? { excluded: [] } } catch { return { excluded: [] } } })
   const excluded = (views ? views.filter(pulseStreamsKey, readPulseStreams) : localChoice)?.excluded ?? []
   const known = streamNames(allStreams().map((stream) => stream.name), exports.map((entry) => entry.name), streams.map((stream) => stream.name), lastStreams.map((stream) => stream.name))
-  const saveChoice = (next: PulseStreamsChoice) => { if (views) views.setFilter(pulseStreamsKey, next); else { setLocalChoice(next); try { localStorage.setItem(streamsKey, JSON.stringify(next)) } catch { /* convenience only */ } } }
+  const saveChoice = (next: PulseStreamsChoice) => { if (views) views.setFilter(pulseStreamsKey, next); else { setLocalChoice(next); try { pageMemory.setItem(streamsKey, JSON.stringify(next)) } catch { /* convenience only */ } } }
   const counted = (name: string) => isCounted(excluded, name)
   // QV-102: Compare with of the period-over-period chart — the person's own (personal views), else this browser's.
-  const [localCompare, setLocalCompare] = useState<CompareWith>(() => { try { return readCompare(JSON.parse(localStorage.getItem(compareKey) ?? 'null')) ?? defaultCompare } catch { return defaultCompare } })
+  const [localCompare, setLocalCompare] = useState<CompareWith>(() => { try { return readCompare(JSON.parse(pageMemory.getItem(compareKey) ?? 'null')) ?? defaultCompare } catch { return defaultCompare } })
   const compareWith = (views ? views.filter(compareViewKey, readCompare) : localCompare) ?? defaultCompare
-  const setCompareWith = (next: CompareWith) => { if (views) views.setFilter(compareViewKey, { with: next }); else { setLocalCompare(next); try { localStorage.setItem(compareKey, JSON.stringify({ with: next })) } catch { /* convenience only */ } } }
+  const setCompareWith = (next: CompareWith) => { if (views) views.setFilter(compareViewKey, { with: next }); else { setLocalCompare(next); try { pageMemory.setItem(compareKey, JSON.stringify({ with: next })) } catch { /* convenience only */ } } }
   // QV-130: Years / Periods 2 · 3 of the line charts — the person's own (personal views), else this browser's.
-  const [localPeriods, setLocalPeriods] = useState<PeriodsCount>(() => { try { return readPeriodsCount(JSON.parse(localStorage.getItem(periodsKey) ?? 'null')) ?? defaultPeriodsCount } catch { return defaultPeriodsCount } })
+  const [localPeriods, setLocalPeriods] = useState<PeriodsCount>(() => { try { return readPeriodsCount(JSON.parse(pageMemory.getItem(periodsKey) ?? 'null')) ?? defaultPeriodsCount } catch { return defaultPeriodsCount } })
   const periodsCount = (views ? views.filter(periodsViewKey, readPeriodsCount) : localPeriods) ?? defaultPeriodsCount
-  const setPeriodsCount = (next: PeriodsCount) => { if (views) views.setFilter(periodsViewKey, { count: next }); else { setLocalPeriods(next); try { localStorage.setItem(periodsKey, JSON.stringify({ count: next })) } catch { /* convenience only */ } } }
+  const setPeriodsCount = (next: PeriodsCount) => { if (views) views.setFilter(periodsViewKey, { count: next }); else { setLocalPeriods(next); try { pageMemory.setItem(periodsKey, JSON.stringify({ count: next })) } catch { /* convenience only */ } } }
   const note = notCountedNote(excluded, known)
   const chosenStreams = chosenOf(excluded, known)
   // The Supported summary (QV-33, QV-34, QV-36): DP's and IOCC's Supported Releases, the Tool Validations' unique tools, then the Windchill

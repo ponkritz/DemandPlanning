@@ -30,6 +30,8 @@ export const defaultIcon = '▦'
 
 export const menuLayoutFile = 'menu-layout.json'
 export const onDemandGroup = 'on-demand'
+// PGB-90: the built-in group of each person's own private pages (src/playground.ts): never a shared page's group.
+export const playgroundGroup = 'my-playground'
 export const maxGroups = 30, maxOwners = 50, maxGroupName = 40, maxLayoutPages = 300
 const slug = (name: string) => name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
 // The built-in groups of the menu (Settings aside: the Admin pages are not configurable), by a fixed id.
@@ -41,7 +43,8 @@ const pageIdPattern = /^[a-z0-9][a-z0-9-]{0,39}$/
 // What the file keeps. A built-in group has no name (the menu fixes it); a custom one has a name and an order.
 // PGB-44: a built-in group has an order too once the Tool Owner moved a group (every group then has one, 1…n, in one
 // order with the custom groups); PGB-45: pageOrder — the order of the built-in group's own pages (their page ids).
-export interface GroupSettings { name?: string; order?: number; acceptsPages: boolean; owners: string[]; pageOrder?: string[]; removed?: boolean }
+// PGB-93: label — the name the Tool Owner gave My Playground (the only built-in group that is renamed; absent: My Playground).
+export interface GroupSettings { name?: string; order?: number; acceptsPages: boolean; owners: string[]; pageOrder?: string[]; removed?: boolean; label?: string }
 // PGB-19: hidden — the page is hidden from the menu, Home and search for everyone (its files stay in Git).
 // TVL-25: ownersFromList — the co-owners of the page that were written there from the Tool Validations list's co-owners
 // (the page is a tab of Tool Validations), a subset of owners; the others were added by hand. Only these are removed again
@@ -66,12 +69,6 @@ export function ownersOf(value: unknown): string[] {
   const list = Array.isArray(value) ? value : typeof value === 'string' ? value.split(/[\s,;]+/) : []
   return [...new Set(list.filter((entry): entry is string => typeof entry === 'string' && isEmail(entry)).map(normalEmail))].slice(0, maxOwners)
 }
-// The emails typed in a co-owners field, with the ones that are not emails named (PGB-08).
-export function ownersInput(text: string): { owners: string[]; invalid: string[] } {
-  const parts = text.split(/[\s,;]+/).map((part) => part.trim()).filter(Boolean)
-  const invalid = parts.filter((part) => !isEmail(part))
-  return { owners: ownersOf(parts), invalid }
-}
 const number = (value: unknown) => typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(100000, Math.round(value))) : undefined
 
 // ---- the file (PGB-03) ----
@@ -93,13 +90,16 @@ export function parseMenuLayout(raw: string): MenuLayout {
     if (!builtIn && !name) continue
     if (!builtIn && Object.values(groups).filter((group) => group.name != null).length >= maxGroups) continue
     const order = number(entry.order), pageOrder = pageOrderOf(entry.pageOrder)
-    groups[id] = { ...(builtIn ? (order != null ? { order } : {}) : { name, order: order ?? 0 }), ...(pageOrder.length ? { pageOrder } : {}), acceptsPages: builtIn ? entry.acceptsPages === true || (entry.acceptsPages == null && id === onDemandGroup) : entry.acceptsPages !== false, owners: ownersOf(entry.owners), ...(entry.removed === true && removableBuiltIn(id) ? { removed: true } : {}) }
+    const label = id === playgroundGroup && typeof entry.label === 'string' ? cleanName(entry.label) : ''
+    // PGB-90: My Playground always accepts each person's own pages and has no co-owners (its pages are private).
+    groups[id] = { ...(builtIn ? (order != null ? { order } : {}) : { name, order: order ?? 0 }), ...(pageOrder.length ? { pageOrder } : {}), acceptsPages: id === playgroundGroup || (builtIn ? entry.acceptsPages === true || (entry.acceptsPages == null && id === onDemandGroup) : entry.acceptsPages !== false), owners: id === playgroundGroup ? [] : ownersOf(entry.owners), ...(entry.removed === true && removableBuiltIn(id) ? { removed: true } : {}), ...(label ? { label } : {}) }
   }
   const pages: Record<string, Placement> = {}
   for (const [id, entry] of Object.entries(record(file.pages))) {
     if (!entry || typeof entry !== 'object' || !pageIdPattern.test(id) || Object.keys(pages).length >= maxLayoutPages) continue
     const type = typeof entry.type === 'string' && /^[a-z][a-z-]{0,29}$/.test(entry.type) ? entry.type : defaultKind
-    const group = typeof entry.group === 'string' && (customIdPattern.test(entry.group) || builtInGroups.some((item) => item.id === entry.group)) ? entry.group : onDemandGroup
+    // PGB-97: a shared page is never placed in My Playground (only private pages are shown there): it shows in On-Demand.
+    const group = typeof entry.group === 'string' && entry.group !== playgroundGroup && (customIdPattern.test(entry.group) || builtInGroups.some((item) => item.id === entry.group)) ? entry.group : onDemandGroup
     const icon = pageIcons.some((item) => item.icon === entry.icon) ? entry.icon as string : defaultIcon
     const owners = ownersOf(entry.owners)
     pages[id] = { type, group, order: number(entry.order) ?? 0, icon, owners, ...optional({ hidden: entry.hidden === true, home: entry.home === true, homeLabel: entry.homeLabel }), ...fromList(owners, entry.ownersFromList), ...contributing(entry.contribute, entry.contributors), ...(entry.sharedRows === true ? { sharedRows: true as const } : {}) }
@@ -146,6 +146,17 @@ export function contributing(mode: unknown, people: unknown): { contribute?: 'na
 // PGR-01: the person who adds a page is its owner (first among its owners), with the co-owners they name.
 export const creatorFirst = (email: string, owners: string[]) => email ? [...new Set([email.trim().toLowerCase(), ...owners])] : owners
 export const contributeOf = (placement: Pick<Placement, 'contribute'>): ContributeMode => placement.contribute ?? 'everyone'
+// PGR-10, PGR-11: the Owner and the Co-owners of a page, as Add page, Edit the page and Page rights name them — kept as
+// one list, the owner first (PGR-01), so nothing changes in menu-layout.json; on a records page the owner is the Tool
+// Owner and the list holds the co-owners only.
+export interface OwnersChoice { owner: string; coOwners: string[] }
+export const ownersChoiceOf = (owners: string[]): OwnersChoice => ({ owner: owners[0] ?? '', coOwners: owners.slice(1) })
+export const ownersFromChoice = (choice: OwnersChoice): string[] => ownersOf([choice.owner, ...choice.coOwners].filter(Boolean))
+// The owners of a page being added: the Owner first; the person adding it stays among them (a co-owner when they picked
+// someone else as the Owner); without an Owner, the person adding it is the owner (creatorFirst).
+export const addedPageOwners = (creator: string, choice: OwnersChoice) => choice.owner ? ownersFromChoice({ owner: choice.owner, coOwners: [creator.trim().toLowerCase(), ...choice.coOwners] }) : creatorFirst(creator, choice.coOwners)
+// The Owner typed that is not a work e-mail ('' when it is one, or empty).
+export const ownerProblem = (choice: OwnersChoice) => choice.owner && !ownersOf([choice.owner]).length ? `The Owner “${choice.owner}” is not a work e-mail: pick a person from the list.` : ''
 // TVL-25: the owners written from the Tool Validations list — only those still among the page's owners, written only when
 // there are some.
 function fromList(owners: string[], value: unknown): { ownersFromList?: string[] } {
@@ -155,25 +166,28 @@ function fromList(owners: string[], value: unknown): { ownersFromList?: string[]
 // Groups and pages in id order, so two saves of the same layout are the same text.
 export function serializeMenuLayout(layout: MenuLayout) {
   const sortedKeys = <T>(entries: Record<string, T>) => Object.fromEntries(Object.keys(entries).sort().map((key) => [key, entries[key]]))
-  const groups = sortedKeys(Object.fromEntries(Object.entries(layout.groups).map(([id, group]) => [id, { ...(group.name != null ? { name: group.name, order: group.order ?? 0 } : group.order != null ? { order: group.order } : {}), acceptsPages: group.acceptsPages, owners: group.owners, ...(group.pageOrder?.length ? { pageOrder: group.pageOrder } : {}), ...(group.removed ? { removed: true } : {}) }])))
+  const groups = sortedKeys(Object.fromEntries(Object.entries(layout.groups).map(([id, group]) => [id, { ...(group.name != null ? { name: group.name, order: group.order ?? 0 } : group.order != null ? { order: group.order } : {}), acceptsPages: group.acceptsPages, owners: group.owners, ...(group.pageOrder?.length ? { pageOrder: group.pageOrder } : {}), ...(group.removed ? { removed: true } : {}), ...(group.label ? { label: group.label } : {}) }])))
   const pages = sortedKeys(Object.fromEntries(Object.entries(layout.pages).map(([id, page]) => [id, { type: page.type, group: page.group, order: page.order, icon: page.icon, owners: page.owners, ...optional(page), ...fromList(page.owners, page.ownersFromList), ...contributing(page.contribute, page.contributors), ...(page.sharedRows ? { sharedRows: true as const } : {}) }])))
   const edits = Object.entries(layout.builtInPages ?? {}).filter(([, edit]) => edit.group || edit.name || edit.hidden).map(([id, edit]): [string, BuiltInPageEdit] => [id, { ...(edit.group ? { group: edit.group } : {}), ...(edit.name ? { name: edit.name } : {}), ...(edit.hidden ? { hidden: true } : {}) }])
   return `${JSON.stringify({ schema: 1, kind: 'menu-layout', groups, pages, ...(edits.length ? { builtInPages: sortedKeys(Object.fromEntries(edits)) } : {}) }, null, 2)}\n`
 }
 
 // ---- reading the layout (PGB-02, PGB-04) ----
-const builtInSettings = (layout: MenuLayout, id: string): GroupSettings => layout.groups[id] ?? { acceptsPages: id === onDemandGroup, owners: [] }
+const builtInSettings = (layout: MenuLayout, id: string): GroupSettings => layout.groups[id] ?? { acceptsPages: id === onDemandGroup || id === playgroundGroup, owners: [] }
 // Every group of the menu in menu order. The default order (PGB-04): the built-in ones as the menu has them, the custom
 // ones by their order after On-Demand. PGB-44: once every built-in group has an order (the Tool Owner moved a group),
 // every group follows its order (equal orders: the default order decides). A layout where a built-in group has none (an
 // older app version saved it, LIM-731) is shown in the default order.
 export function menuGroups(layout: MenuLayout): MenuGroup[] {
-  const builtIn = builtInGroups.map((group, index) => { const settings = builtInSettings(layout, group.id); return { id: group.id, name: group.name, builtIn: true, order: settings.order ?? index, acceptsPages: settings.acceptsPages, owners: settings.owners, removed: Boolean(settings.removed) } })
+  // PGB-93: a layout saved with an order of every group before My Playground existed keeps that order; My Playground,
+  // without an order of its own, is then last (before Admin).
+  const ordered0 = hasGroupOrder(layout)
+  const builtIn = builtInGroups.map((group, index) => { const settings = builtInSettings(layout, group.id); return { id: group.id, name: group.id === playgroundGroup ? settings.label || group.name : group.name, builtIn: true, order: settings.order ?? (ordered0 ? Number.MAX_SAFE_INTEGER : index), acceptsPages: settings.acceptsPages, owners: settings.owners, removed: Boolean(settings.removed) } })
   const custom = Object.entries(layout.groups).filter(([id, group]) => customIdPattern.test(id) && group.name).map(([id, group]) => ({ id, name: group.name!, builtIn: false, order: group.order ?? 0, acceptsPages: group.acceptsPages, owners: group.owners }))
     .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
   const at = builtIn.findIndex((group) => group.id === onDemandGroup)
   const standard = [...builtIn.slice(0, at + 1), ...custom, ...builtIn.slice(at + 1)]
-  const ordered = !hasGroupOrder(layout) ? standard : standard.map((group, index) => ({ group, index })).sort((a, b) => a.group.order - b.group.order || a.index - b.index).map(({ group }) => group)
+  const ordered = !ordered0 ? standard : standard.map((group, index) => ({ group, index })).sort((a, b) => a.group.order - b.group.order || a.index - b.index).map(({ group }) => group)
   // PGB-52: a removed built-in group (On-Demand, Other views) is not in the menu; Menu groups & pages lists it to restore.
   return ordered.filter((group) => !('removed' in group && group.removed)).map(({ id, name, builtIn: isBuiltIn, order, acceptsPages, owners }) => ({ id, name, builtIn: isBuiltIn, order, acceptsPages, owners }))
 }
@@ -190,7 +204,8 @@ export function fallbackGroup(layout: MenuLayout): string {
   return groups.some((group) => group.id === onDemandGroup) ? onDemandGroup : groups.find((group) => group.acceptsPages)?.id ?? 'data-insights'
 }
 // PGB-44: whether the layout holds an order of every group (else the default order applies).
-export const hasGroupOrder = (layout: MenuLayout) => builtInGroups.every((group) => typeof layout.groups[group.id]?.order === 'number')
+// PGB-93: My Playground is not needed for that (a layout saved before it existed has no order for it).
+export const hasGroupOrder = (layout: MenuLayout) => builtInGroups.every((group) => group.id === playgroundGroup || typeof layout.groups[group.id]?.order === 'number')
 // The menu's group ids in the default order (where the order of the groups is not saved; PGB-44's Home and defaults).
 export function defaultGroupOrder(layout: MenuLayout): string[] {
   const unordered = { ...layout, groups: Object.fromEntries(Object.entries(layout.groups).map(([id, group]) => [id, group.name == null ? { ...group, order: undefined } : group])) }
@@ -200,7 +215,6 @@ export function defaultGroupOrder(layout: MenuLayout): string[] {
 // governance — not Release Details, whose streams are A–Z, NAV-52, nor Other views), in the order kept in pageOrder,
 // then the others in the order of the build. A page of another group or unknown to this build is never in pageOrder.
 const orderable = (page: PageMeta) => !page.hidden && page.id !== 'board' && page.id !== 'ondemand' && page.id !== 'admin' && page.group !== 'Release Details' && page.group !== 'Home'
-export const builtInPagesInGroup = (groupId: string) => registryPages.filter((page) => orderable(page) && slug(page.group) === groupId)
 // PGB-49: the built-in pages whose menu entry the Tool Owner may edit (group, name, hidden): the ordered pages of Data
 // Insights, My Work and Data & governance — not Home, the Backlogs, Release Details' stream pages, On-Demand or Admin, whose
 // places are fixed by the app (NAV-42, NAV-52, NAV-58, SET-14).
@@ -313,6 +327,15 @@ export function addGroup(layout: MenuLayout, name: string, settings: Partial<Gro
   return { id, layout: { ...layout, groups: { ...layout.groups, [id]: { name: cleanName(name), order, acceptsPages: settings.acceptsPages ?? true, owners: ownersOf(settings.owners ?? []) } } } }
 }
 export function renameGroup(layout: MenuLayout, id: string, name: string): MenuLayout {
+  // PGB-93: My Playground is the one built-in group the Tool Owner renames (its name in the menu; the empty name or
+  // "My Playground" is the default again).
+  if (id === playgroundGroup) {
+    const clean = cleanName(name), problem = clean ? groupNameError(layout, name, id) : ''
+    if (problem) throw new Error(problem)
+    const next = { ...builtInSettings(layout, id) }
+    if (clean && clean !== 'My Playground') next.label = clean; else delete next.label
+    return { ...layout, groups: { ...layout.groups, [id]: next } }
+  }
   const group = layout.groups[id]
   if (!group?.name) throw new Error('A built-in group cannot be renamed.')
   const problem = groupNameError(layout, name, id)
@@ -320,6 +343,7 @@ export function renameGroup(layout: MenuLayout, id: string, name: string): MenuL
   return { ...layout, groups: { ...layout.groups, [id]: { ...group, name: cleanName(name) } } }
 }
 export function setGroupSettings(layout: MenuLayout, id: string, settings: { acceptsPages: boolean; owners: string[] }): MenuLayout {
+  if (id === playgroundGroup) return layout
   const group = findGroup(layout, id)
   if (!group) throw new Error('That group is no longer in the menu.')
   const current = layout.groups[id] ?? { acceptsPages: group.acceptsPages, owners: group.owners }
@@ -414,7 +438,7 @@ export function removePlacement(layout: MenuLayout, pageId: string): MenuLayout 
 
 // Where a Git change of the menu cannot be made (the same reasons as on the pages, OND-07), PGB-12.
 export function gitReasonOf(git: { connected: boolean; readOnly: boolean; isSample: boolean }) {
-  return !git.connected ? 'Connect Git storage (My settings → Servers and PATs) to change the pages and the menu; they are shared through Git.' : git.readOnly ? 'View only: your Git token can read but not save.' : git.isSample ? 'Synthetic sample data is loaded. Saving to Git is disabled.' : ''
+  return !git.connected ? 'Connect Git storage (My settings → Connections) to change the pages and the menu; they are shared through Git.' : git.readOnly ? 'View only: your Git token can read but not save.' : git.isSample ? 'Synthetic sample data is loaded. Saving to Git is disabled.' : ''
 }
 
 // ---- rights (PGB-08…PGB-11) ----
@@ -433,7 +457,11 @@ export const isPageOwner = (layout: MenuLayout, pageId: string, email: string) =
 // Groups and their settings: Tool Owner only.
 export const groupReason = (viewer: Viewer) => viewer.readOnly ? readOnlyMenuReason : viewer.manager ? '' : managerOnlyReason
 // Adding a page to a group: the group accepts added pages, and the viewer is a Tool Owner or one of its co-owners.
+// PGB-90: everyone adds pages of their own to My Playground — whatever their role, also before the roles file is read
+// (a private page changes nothing for anyone else); never while viewing as someone else.
+export const viewAsPlaygroundReason = 'Viewing as someone else: My Playground shows nobody’s private pages and nothing is added.'
 export function addPageReason(viewer: Viewer, layout: MenuLayout, groupId: string) {
+  if (groupId === playgroundGroup) return viewer.viewingAs ? viewAsPlaygroundReason : findGroup(layout, groupId) ? '' : 'That group is no longer in the menu.'
   if (viewer.readOnly) return readOnlyMenuReason
   const group = findGroup(layout, groupId)
   if (!group) return 'That group is no longer in the menu.'
@@ -466,6 +494,9 @@ export const deleteReason = (viewer: Viewer) => viewer.readOnly ? readOnlyMenuRe
 export function moveReason(viewer: Viewer, layout: MenuLayout, pageId: string, toGroup: string) {
   const from = placementOf(layout, pageId).group
   if (from === toGroup) return pageMenuReason(viewer, layout, pageId)
+  // PGB-97: private pages stay in My Playground, and no shared page goes there.
+  if (from === playgroundGroup) return 'A page of your own stays in My Playground (only you see it).'
+  if (toGroup === playgroundGroup) return 'My Playground holds each person’s own pages only: a shared page cannot be moved there.'
   if (viewer.readOnly) return readOnlyMenuReason
   const target = findGroup(layout, toGroup)
   if (!target) return 'That group is no longer in the menu.'

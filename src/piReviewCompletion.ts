@@ -45,7 +45,7 @@ export function completionDaysOf(meeting: string | undefined, days = completionW
 export const inCompletionWindow = (today: string, meeting: string | undefined) => completionDaysOf(meeting).includes(today)
 
 // ---- the rules as PI Review setup states them (PIR-252) ----
-// The read-only panel "Completion reminder — Scrum Master, Admin, Tool Owner" on Admin → PI Review setup → Dates and
+// The read-only panel "Completion reminder — Scrum Master, Admin, Tool Owner" on PI Review → Setup → Dates and
 // reminders: its rows are built from the values above (the roles, the working days), so the panel cannot drift.
 const andList = (items: readonly string[]) => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
 export const completionRuleRows = (): [string, string][] => [

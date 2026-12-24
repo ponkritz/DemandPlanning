@@ -35,7 +35,7 @@
     "src/pages/SprintCheckPage.tsx": 5
   },
   "font-size": {
-    "src/App.css": 34,
+    "src/App.css": 28,
     "src/exports.css": 1,
     "src/fresh.css": 70,
     "src/standalone/viewer.css": 1

@@ -1,4 +1,5 @@
 import { timeWritingMonth, isTimeWritingStory } from './azureInsights.ts'
+import { anyTag, withoutScripts } from './htmlBlocks.ts'
 
 // Editing an existing Feature, User Story or Task (the Edit form on Backlogs and My Tasks [Board]). Only these fields can
 // change; Work Item Type, Parent and Area Path never do (the Area Path stays the parent's), the Time Writing story and
@@ -76,11 +77,10 @@ export function editPatch(edit: WorkItemEdit, rev: number) {
 const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
 export function editableText(html: string | undefined) {
   if (!html) return ''
-  return html
-    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, '')
+  return withoutScripts(html)
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|li|tr|h[1-6])>/gi, '\n\n')
-    .replace(/<[^>]*>/g, '')
+    .replace(anyTag, '')
     .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (match, code: string) => {
       if (code[0] !== '#') return entities[code.toLowerCase()] ?? match
       const point = code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10)
@@ -96,9 +96,9 @@ export function editableText(html: string | undefined) {
 export function commentText(html: string | undefined) {
   if (!html) return ''
   return editableText(html
-    .replace(/<(?:ul|ol|li)\b[^>]*>/gi, '\n').replace(/<\/(?:ul|ol)>/gi, '\n')
-    .replace(/<a\b[^>]*data-vss-mention[^>]*>\s*@?([\s\S]*?)<\/a>/gi, (_, name: string) => `@${name.replace(/<[^>]*>/g, '').trim()}`)
-    .replace(/<img\b[^>]*>/gi, ' [image] '))
+    .replace(/<(?:ul|ol|li)\b[^<>]*>/gi, '\n').replace(/<\/(?:ul|ol)>/gi, '\n')
+    .replace(/(<a\b[^<>]*>)([^<]*(?:<(?!\/?a\b)[^<]*)*)<\/a>/gi, (link, tag: string, name: string) => /data-vss-mention/i.test(tag) ? `@${name.replace(anyTag, '').trim().replace(/^@/, '')}` : link)
+    .replace(/<img\b[^<>]*>/gi, ' [image] '))
 }
 // A Feature's Description as its DoD ("Feature DoD: …", the first paragraph) and the rest; joined back the same way.
 export function splitDoD(text: string) {

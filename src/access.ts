@@ -22,7 +22,7 @@ export const areas = [
   // older access.json that lists them is still read — the unknown keys are dropped, nothing is refused.
   // CON-117: the QE Mapping area ('qemapping') and its action ('qemapping.edit') were removed with the page; an older
   // access.json that lists them is still read — the unknown keys are dropped, nothing is refused.
-  { key: 'snapshots', label: 'Snapshots' },
+  // NAV-100: the area 'snapshots' was removed with the page; an older access.json that lists it is still read.
   { key: 'docs', label: 'Documentation' },
   // OND-01 (permissions 4): the On-Demand pages (CoNQ and the pages added there). A file older than permissions 4 shows
   // it to every role it lists, as the starting matrix does.
@@ -62,7 +62,6 @@ export const actions = [
   // (Tool Owner, Admin, People Manager) to the roles it lists.
   { key: 'pireview.post', group: 'Work items in Azure DevOps', label: 'PI Review: post the review of a Feature', legacy: 'pireview.post', since: 7 },
   { key: 'windchill.import', group: 'Release data', label: 'Import Windchill exports', legacy: 'windchill.import' },
-  { key: 'release.counts', group: 'Release data', label: 'Enter release counts (placeholders for Clinical Platform, Digital Platform, Interoperability)', legacy: 'settings.manage' },
   { key: 'data.export', group: 'Release data', label: 'Export tables (Excel, CSV)', legacy: '*' },
   { key: 'streams.manage', group: 'Streams', label: 'Change the stream mapping and its query logic: servers, projects and queries of the streams, their data sets, release naming (Tool Owner)', legacy: 'streams.manage' },
   { key: 'streams.options', group: 'Streams', label: 'Streams: Epics to match Features in, shared bulk creation Epics', legacy: 'settings.manage' },
@@ -80,8 +79,8 @@ export const actions = [
   // it lists and also to every role that holds "PI Review: post the review of a Feature" or "PI Review: set up the review
   // form" there (who could conduct before keeps it).
   { key: 'pireview.conduct', group: 'Reports and sharing', label: 'PI Review Meeting: conduct (build, download, arrange and hide slides)', legacy: 'pireview.conduct', since: 10 },
-  // PUB-03 (permissions 12): publish a report page (Team Capacity, Team overview, the KPI tracker, a stream's Release page,
-  // Snapshots, Backlog Health) as an interactive HTML file — on the pages whose menu area the person sees (PUB-02). The
+  // PUB-03 (permissions 12): publish a report page (Team Capacity, Team overview, a stream's Release page,
+  // Backlog Health) as an interactive HTML file — on the pages whose menu area the person sees (PUB-02). The
   // starting matrix: Tool Owner, Admin, Product Owner and Scrum Master. A file older than permissions 12 gives it as the
   // starting matrix does to the roles it lists.
   { key: 'pages.publish', group: 'Reports and sharing', label: 'Publish report pages as interactive HTML', legacy: 'pages.publish', since: 12 },
@@ -102,7 +101,7 @@ export const actions = [
   { key: 'pack.text', group: 'Reports and sharing', label: 'Monthly pack: edit the text', legacy: '*' },
   { key: 'pack.setup', group: 'Reports and sharing', label: 'Monthly pack: setup (lines, KPIs)', legacy: 'settings.manage' },
   { key: 'layout.defaults', group: 'Reports and sharing', label: 'Table, chart and page defaults, Get started links', legacy: 'settings.manage' },
-  { key: 'storage.shared', group: 'Reports and sharing', label: 'Shared setup in Git, master data, audit, KPI tracker', legacy: 'settings.manage' },
+  { key: 'storage.shared', group: 'Reports and sharing', label: 'Shared setup in Git, master data, audit', legacy: 'settings.manage' },
   // BRD-02 (permissions 16): add, end and remove the team's broadcasts (broadcasts.json in Git). The starting matrix: Tool
   // Owner and Admin. A file older than permissions 16 gives it as the starting matrix does to the roles it lists.
   { key: 'broadcast.manage', group: 'Reports and sharing', label: 'Broadcasts: add, end and remove notices shown to the team', legacy: 'broadcast.manage', since: 16 },
@@ -168,7 +167,7 @@ export function defaultPolicy(adminEmail = ''): AccessPolicy {
       'Admin': { areas: [...allAreas], actions: allActions.filter((action) => action !== 'streams.manage' && action !== 'pages.manage' && action !== 'dashboards.build' && action !== 'pireview.setup') },
       // CON-94: the starting matrix; each cell can be set to Allow, Deny or Not set in Role rights.
       'Product Owner': { areas: ['overview', 'board', 'health', 'release', 'docs', 'ondemand', ...recordAreas], actions: [...workActions, 'work.bulk', 'azure.createForOthers', 'data.export', 'pack.text', 'pages.publish', ...recordManage, ...recordInsights] },
-      'People Manager': { areas: ['overview', 'insights', ...myWork, 'board', 'release', 'snapshots', 'docs', 'ondemand', ...recordAreas], actions: [...workActions, 'work.bulk', 'pireview.post', 'pireview.conduct', 'azure.createForOthers', 'data.export', 'pack.text'] },
+      'People Manager': { areas: ['overview', 'insights', ...myWork, 'board', 'release', 'docs', 'ondemand', ...recordAreas], actions: [...workActions, 'work.bulk', 'pireview.post', 'pireview.conduct', 'azure.createForOthers', 'data.export', 'pack.text'] },
       // CON-150 (permissions 11, D3): the Scrum Master sees all of Team insights, so they open PI Review and conduct there.
       'Scrum Master': { areas: ['overview', 'insights', ...myWork, 'board', 'health', 'release', 'docs', 'ondemand', ...recordAreas], actions: [...workActions, 'azure.createForOthers', 'data.export', 'setup.feature', 'setup.epic', 'pireview.setup', 'lists.manage', 'pireview.conduct', 'pages.publish'] },
       'Team Member': { areas: ['overview', ...myWork, 'board', 'release', 'docs', 'ondemand', ...recordAreas], actions: [...workActions, 'data.export'] },
@@ -218,7 +217,9 @@ export function parseAccess(text: string): AccessPolicy {
   const starting = defaultPolicy()
   const sinceOf = (key: Permission) => ([...areas, ...actions].find((entry) => entry.key === key) as { since?: number } | undefined)?.since ?? 0
   const added = (key: Permission, role: Role) => !recordInsights.includes(key as Action) && sinceOf(key) >= 4 && sinceOf(key) > version && Boolean(rolesIn[role]) && (isArea(key) ? (starting.roles[role].areas as Permission[]) : (starting.roles[role].actions as Permission[])).includes(key)
-  const areasOf = (role: Role) => { const listed = pick(rolesIn[role]?.areas, allAreas); const kept = before && listed.includes('overview') && (role === 'Tool Owner' || role === 'Admin' || role === 'People Manager') ? allAreas.filter((area) => listed.includes(area) || area === 'insights') : listed; const read = allAreas.filter((area) => kept.includes(area) || added(area, role)); return scrumMasterInsights(version, role, read.filter((area) => !recordAreas.includes(area))) ? allAreas.filter((area) => area === 'insights' || read.includes(area)) : read }
+  // NAV-100: an area list that named the removed page Snapshots was changed by hand, so it is not the former starting one.
+  const changedByHand = (role: Role) => { const listed = rolesIn[role]?.areas; return Array.isArray(listed) && listed.includes('snapshots') }
+  const areasOf = (role: Role) => { const listed = pick(rolesIn[role]?.areas, allAreas); const kept = before && listed.includes('overview') && (role === 'Tool Owner' || role === 'Admin' || role === 'People Manager') ? allAreas.filter((area) => listed.includes(area) || area === 'insights') : listed; const read = allAreas.filter((area) => kept.includes(area) || added(area, role)); return !changedByHand(role) && scrumMasterInsights(version, role, read.filter((area) => !recordAreas.includes(area))) ? allAreas.filter((area) => area === 'insights' || read.includes(area)) : read }
   // CON-94: a file written before the permissions were split lists only the old actions: each new permission is
   // allowed where its old action was (or for everyone, where the app had no check), so nothing changes for anyone.
   // permissions: 2 or 3 marks a file saved with the split permissions (so a role left with old keys only is not

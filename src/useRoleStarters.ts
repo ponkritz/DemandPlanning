@@ -16,7 +16,7 @@ export function useRoleStarters(azure: AzureWorkspace, git: GitStorage, access: 
     const result = applyStarters(file, access.ownRights.roles, git.streamsRepository, azure.creatorEmail)
     if (result.ids.length) {
       azure.reloadConnectionProfiles()
-      recordJob('starter-views', 'Starter views for your role', { text: `Added to your My views: ${result.copied.join(', ')}. They are yours now: delete or keep them in My settings → My views.` })
+      recordJob('starter-views', 'Starter views for your role', { text: `Added for your role: ${result.copied.join(', ')}. They move into your My Playground as pages of your own (only you see them); keep or delete them there.` })
       for (const id of result.ids) void azure.fetchConnection(id)
     }
     return `starter views (${result.copied.length} added)`

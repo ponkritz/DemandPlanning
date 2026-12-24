@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { GitConflictError } from './gitStorage'
 import { emptyViews, parseViews, withDefaultEntries, personalViewsPath, serializeViews, viewsDefaultsPath, withDefaults, type MenuLayout, type PersonalViews, type SectionLayout } from './personalViews'
 import type { GitStorage } from './useGitStorage'
+import { isPageFilter, remembersPages, saveVisitFilter, visitFilters } from './pageMemory'
 
 // Each person's views (MYD-06…MYD-09): kept in this browser at once (so a change shows immediately and survives without
 // Git), and in Git per person a moment after the last change, read back at start on any computer. The admin's
@@ -15,6 +16,9 @@ export function usePersonalViews(git: GitStorage, myEmail: string) {
   const [mine, setMine] = useState<PersonalViews>(() => read(cacheKey(email)))
   const [defaults, setDefaults] = useState<PersonalViews>(() => read(cacheKey('defaults')))
   const [note, setNote] = useState('')
+  // UI-87: with "Remember my tabs and filters" off, a page's filters last for this visit, over the team's default.
+  const [visit, setVisit] = useState<Record<string, unknown>>(() => visitFilters())
+  const forVisit = (page: string) => isPageFilter(page) && !remembersPages()
   const sha = useRef<string | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const latest = useRef(mine)
@@ -79,8 +83,8 @@ export function usePersonalViews(git: GitStorage, myEmail: string) {
     resetSections: (page: string) => change((current) => { const sections = { ...current.sections }; delete sections[page]; return { ...current, sections } }),
     menu: views.menu,
     setMenu: (menu: MenuLayout) => change((current) => ({ ...current, menu })),
-    filter: <T,>(page: string, check: (value: unknown) => T | undefined): T | undefined => check(views.filters[page]),
-    setFilter: (page: string, value: unknown) => change((current) => ({ ...current, filters: { ...current.filters, [page]: value } })),
+    filter: <T,>(page: string, check: (value: unknown) => T | undefined): T | undefined => check(forVisit(page) ? visit[page] ?? defaults.filters[page] : views.filters[page]),
+    setFilter: (page: string, value: unknown) => forVisit(page) ? (saveVisitFilter(page, value), setVisit((current) => ({ ...current, [page]: value }))) : change((current) => ({ ...current, filters: { ...current.filters, [page]: value } })),
     // CHT-17, CHT-19: an entry of the person's own (not the default) and of the shared defaults apart, and an own
     // entry removed so the default applies again (a chart's "Reset to default").
     ownFilter: (page: string): unknown => mine.filters[page],

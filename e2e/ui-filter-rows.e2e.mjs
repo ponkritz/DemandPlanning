@@ -15,7 +15,7 @@ let app
 before(async () => { app = await startApp() })
 after(async () => { await app.stop() })
 
-const rowSelector = '.filter-bar,.pir-filters,.people-filters,.tool-filter-bar,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours'
+const rowSelector = '.filter-bar,.pir-filters,.people-filters,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours'
 // Optional screenshots (E2E_SHOTS=<folder>); the assertions never depend on them.
 const shots = process.env.E2E_SHOTS
 const shot = async (page, name) => { if (!shots) return; mkdirSync(shots, { recursive: true }); await page.screenshot({ path: `${shots}/${name.replace(/\W+/g, '_')}.png` }) }
@@ -149,7 +149,7 @@ for (const scheme of ['light', 'dark']) {
     const items = page.locator('.sidebar nav button:not(.nav-group)')
     const labelAt = async (index) => (await items.nth(index).innerText()).replace(/\s+/g, ' ').trim()
     for (const [index, label] of labels.entries()) {
-      if (/^⋯/.test(label)) continue
+      if (/^⋯/.test(label) || /\bnav-playground-add\b/.test((await items.nth(index).getAttribute('class')) ?? '')) continue // ＋ Add page of My Playground opens a pop-up, not a page
       assert.equal(await labelAt(index), label, `the menu changed during the walk: position ${index + 1} is no longer ${label}`)
       await items.nth(index).click(); await page.locator('header.topbar h1').waitFor(); await page.locator('.page-loading').waitFor({ state: 'detached' })
       counted.push([label, await uniform(page, label)])

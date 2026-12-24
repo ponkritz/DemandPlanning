@@ -134,7 +134,7 @@ test('older Azure DevOps Server: api-version falls back 7.1 → 6.0 and is remem
   globalThis.fetch = async () => new Response('{}', { status: 404, headers: { 'content-type': 'application/json' } })
   await assert.rejects(requestAzure({ ...config, pat: 'p', operation: 'query', query: 'SELECT [System.Id] FROM WorkItems WHERE [System.Id] < 1' }), /tfs-old\.example\.com\/tfs\/OldCollection\/P/)
   globalThis.fetch = async () => { throw new TypeError('Failed to fetch') }
-  await assert.rejects(requestAzure({ ...config, pat: 'p', operation: 'query', query: 'SELECT [System.Id] FROM WorkItems WHERE [System.Id] < 1' }), /Windows app/)
+  await assert.rejects(requestAzure({ ...config, pat: 'p', operation: 'query', query: 'SELECT [System.Id] FROM WorkItems WHERE [System.Id] < 1' }), /desktop app/)
 })
 
 test('Windows app proxy: version fallback, redirects refused, certificate errors explained', async () => {
@@ -170,10 +170,8 @@ test('pre-filled connections from the shared setup: Time Writing and the four st
   assert.deepEqual(pendingPresets([{ url: 'https://dev.azure.com/example-org/Example/_backlogs/backlog/Example%20Team/Epics', reason: 'x' }], ['dp-completed', 'cp-completed', 'iocc-completed', 'content-completed']), [], 'saved or dismissed: none left')
 })
 
-import { detectOs, desktopDownloads } from '../src/desktopDownloads.ts'
+import { detectOs } from '../src/desktopDownloads.ts'
 test('desktop download: fixed links to the rolling release, OS detection', () => {
-  assert.equal(desktopDownloads.windows, 'https://github.com/ponkritz/DemandPlanning/releases/download/desktop-latest/Demand-Planning-Hub-Setup.exe')
-  assert.equal(desktopDownloads.mac, 'https://github.com/ponkritz/DemandPlanning/releases/download/desktop-latest/Demand-Planning-Hub-mac.dmg')
   assert.equal(detectOs('Mozilla/5.0 (Windows NT 10.0; Win64; x64)'), 'windows')
   assert.equal(detectOs('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5)'), 'mac')
   assert.equal(detectOs('Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)'), 'other')

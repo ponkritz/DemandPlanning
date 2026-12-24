@@ -203,10 +203,10 @@ export function EpicFeatureEditor({ setup, epicSetup, git, items, initialEpicId 
       {!value && !isAll && custom.dod && <RequiredLegend />}
       <div className="efe-head">
         <h2>{title}</h2>
-        {!isAll && <button type="button" role="switch" aria-checked={useMine} className="efe-switch" disabled={!setup.email} title={setup.email ? undefined : 'Set your work email (My settings) to keep your own version'} onClick={() => setMine(!mine)}><span className="efe-track" data-on={useMine}><span /></span>Use my own version (only me)</button>}
+        {!isAll && <button type="button" role="switch" aria-checked={useMine} className="efe-switch" disabled={!setup.email} title={setup.email ? undefined : 'Read your work email from your token (My settings) to keep your own version'} onClick={() => setMine(!mine)}><span className="efe-track" data-on={useMine}><span /></span>Use my own version (only me)</button>}
       </div>
-      {!git.connected && <Notice tone="info">Connect Git storage (My settings → Servers and PATs) to change the setup; the one last loaded here is shown.</Notice>}
-      {git.connected && !editable && <Notice tone="info">{git.readOnly ? 'View only: your Git token can read but not save.' : useMine ? 'Set your work email to keep your own version.' : 'View only: your role is not allowed “Edit the shared Feature setup”.'}</Notice>}
+      {!git.connected && <Notice tone="info">Connect Git storage (My settings → Connections) to change the setup; the one last loaded here is shown.</Notice>}
+      {git.connected && !editable && <Notice tone="info">{git.readOnly ? 'View only: your Git token can read but not save.' : useMine ? 'Read your work email from your token (My settings) to keep your own version.' : 'View only: your role is not allowed “Edit the shared Feature setup”.'}</Notice>}
       {useMine && <Notice tone="warning">Your own version of {title}: only you see it when you create Features. What you don’t customize comes from the shared setup.</Notice>}
 
 
@@ -248,7 +248,7 @@ export function EpicFeatureEditor({ setup, epicSetup, git, items, initialEpicId 
         : !value && !isAll && !custom.stories ? fromDefaults((defaults.stories ?? []).map((story) => story.title).join('\n') || 'None set: only the Review of Deliverables story and your own') : <>
           <StoriesEditor stories={stories} disabled={!editable} onChange={setStories} dateColumns={dateColumns} templates={allTemplates} offered={offered} mine={useMine ? myTemplates.templates : []} canSaveTemplate={canTemplates} onSaveTemplate={saveAsTemplate} />
         </>}
-        {hasSets && !value && <QePageFields entry={entry} disabled={!editable} onChange={(next) => changeEntry((item) => { item.qePage = next })} />}
+        {hasSets && !value && <QePageFields entry={entry} possible={epicId === dpBulkEpic} disabled={!editable} onChange={(next) => changeEntry((item) => { item.qePage = next })} />}
       </section>
 
       <section className="efe-section" aria-label="Month Task">

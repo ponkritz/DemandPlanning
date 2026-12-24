@@ -89,9 +89,9 @@ async function lockDays(page) {
   return { plan: await page.getByLabel('Last day to update the plan').inputValue(), actuals: await page.getByLabel('Last day to update actuals').inputValue(), state: await text(page.locator('.control-card').first()) + ' / ' + await text(page.locator('.control-card').nth(1)) }
 }
 async function changes(page) {
-  await openSection(page, 'Data & history', 'Changes')
-  await page.locator('.audit-row').first().waitFor()
-  return (await page.locator('.audit-row').evaluateAll((rows) => rows.map((row) => `${row.querySelector('span').textContent} · ${row.querySelector('small').textContent}`)))
+  await navigate(page, /^\W*Overview/)
+  await page.locator('.audit-mini li').first().waitFor()
+  return page.locator('.audit-mini li').evaluateAll((rows) => rows.map((row) => row.textContent.replace(row.querySelector('time').textContent, '').trim()))
 }
 const deductionsRow = 'Standard deductions per person per month (taken off by the v3 profile, pro-rated)'
 
@@ -151,7 +151,7 @@ test('TC-SET-33: a Tool Owner changes Standard deductions from the ⚙ of Time W
   assert.deepEqual(Object.keys(after), ['Team Holidays and Training Epic', 'Funded hours per day', 'Utilization bands', 'NPRA maximum', deductionsRow])
   assert.deepEqual(await lockDays(page), locksBefore, 'the Month locks are kept')
   const entries = (await changes(page)).filter((entry) => /Standard deductions/.test(entry))
-  assert.deepEqual(entries, ['Update · Standard deductions per person per month: travel 3h, breaks 0h, meetings 0h'], 'one Changes entry, naming the setting only')
+  assert.deepEqual(entries, ['CapacitySettings Standard deductions per person per month: travel 3h, breaks 0h, meetings 0h'], 'one entry in Latest changes, naming the setting only')
   // Step 6: Open in Admin → closes the pop-up and opens Admin → Capacity & time on the tab Capacity.
   await navigate(page, 'Time Writing')
   const third = await openSetting(page, change(tile(page, 'Capacity'), 'Standard deductions'), 'Standard deductions', 'Time Writing')
@@ -419,26 +419,18 @@ test('TC-SET-36: the item ⚙s of Team Capacity open the setting behind each til
   await context.close()
 })
 
-test('TC-SET-37: on Pulse Check the ⚙ of a stream’s Release counts, of the NPRA table and of the Monthly pack open that setting only', async () => {
+test('TC-SET-37: on Pulse Check the ⚙ of the NPRA table and of the Monthly pack open that setting only; the stream panels have none', async () => {
   const { page, context, errors } = await open({ streams: true })
   await navigate(page, 'Pulse Check')
   const month = await topMonth(page)
-  // Step 1: Releases (the month before the top bar's) and Current month releases — CP, DP and IOCC, no other stream.
+  // Step 1: Releases (the month before the top bar's) and Current month releases — no stream panel has a ⚙ (SET-70).
   for (const [tab, shown] of [[/^Releases · /, monthKey(month, -1)], [/^Current month releases · /, month]]) {
     await page.getByRole('tab', { name: tab }).click()
     const quadrant = (stream) => page.locator('.release-quadrant').filter({ has: page.locator('.panel-heading h2', { hasText: new RegExp(`^${stream}`) }) }).first()
-    await change(quadrant('Digital Platform'), 'Release counts of Digital Platform').waitFor()
+    await quadrant('Digital Platform').waitFor()
     assert.equal(await text(page.getByRole('tab', { selected: true }).first()), `${tab.source.slice(1, -3)} · ${monthName(shown)}`, 'the tab names its month')
-    assert.deepEqual((await gearNames(page.locator('.content'))).sort(), ['Change Release counts of Clinical Platform', 'Change Release counts of Digital Platform', 'Change Release counts of Interoperability'], 'CP, DP and IOCC have their own ⚙; a stream without Release counts has none')
-    assert.ok(await page.locator('.release-quadrant').count() > 3, 'more streams than ⚙s')
-    assert.equal(await quadrant('Content').count(), 1, 'Content has its panel')
-    assert.equal(await quadrant('Content').locator('.settings-gear').count(), 0, 'and no ⚙ (no Release counts)')
-    const dialog = await openSetting(page, change(quadrant('Digital Platform'), 'Release counts of Digital Platform'), 'Release counts of Digital Platform', 'Pulse Check')
-    const stream = dialog.getByLabel('Stream for entered counts'), counted = dialog.getByLabel('Month for entered counts')
-    assert.equal(await stream.inputValue(), 'DP'); assert.equal(await stream.isDisabled(), true, 'the stream is fixed')
-    assert.equal(await counted.inputValue(), shown, 'the month the tab shows'); assert.equal(await counted.isDisabled(), true, 'the month is fixed')
-    assert.equal(await alsoUsed(dialog), 'Also used by Team overview, Team Capacity and the Release Details pages.', 'CAP-89: the Delivery tile of Team Capacity too')
-    await closeSetting(page, dialog, 'Change Release counts of Digital Platform')
+    assert.ok(await page.locator('.release-quadrant').count() > 3, 'every stream has its panel')
+    assert.deepEqual(await gearNames(page.locator('.release-quadrants')), [], 'no ⚙ on the stream panels')
   }
   // Step 2: Last month — the NPRA table → the one field NPRA maximum.
   await page.getByRole('tab', { name: /^Last month · / }).click()
@@ -495,7 +487,6 @@ test('TC-SET-38: Settings for My dashboard and Team Capacity list their settings
       ['Insight thresholds: Stream momentum', '3 months · 20 % · 8 h', 'Which streams gain or lose effort?'], ['Insight thresholds: Resilience', '80 % · 90 %', 'Where does the team depend on one person?'],
       ['Insight thresholds: Unusual months', '50 % · 8 h · 3 months', 'Which months stand out for a person?'], ['Insight thresholds: Plan health', '75 points · 50 points', 'How healthy is the plan?'],
       ['Insight thresholds: Persistent overload', '3 months', 'Repeated overload & concentration'], ['Insight thresholds: Concentration', '20 %', 'Repeated overload & concentration'],
-      ['Release counts', '—', 'The Delivery tile'],
     ],
   }
   for (const [name, rows] of Object.entries(expected)) {
@@ -503,7 +494,7 @@ test('TC-SET-38: Settings for My dashboard and Team Capacity list their settings
     await pageGear(page, name).waitFor()
     const list = await settingsList(page, name)
     assert.deepEqual(list.rows, rows, `${name}: its settings in order, each with its value now and where it counts`)
-    for (const personal of ['Design defaults', 'My templates', 'My bulk creation Epics']) assert.ok(!list.rows.some((entry) => entry[0] === personal), `${name}: no ${personal}`)
+    for (const personal of ['Design defaults', 'My templates']) assert.ok(!list.rows.some((entry) => entry[0] === personal), `${name}: no ${personal}`)
     if (name === 'My dashboard') {
       // One click: the editor in the same pop-up, ← back to the list with the focus on the row that was opened.
       await list.dialog.locator('table.settings-list').getByRole('button', { name: 'Utilization bands', exact: true }).click()
@@ -537,7 +528,7 @@ async function viewAs(page, role) {
 
 test('TC-SET-39: View as a Team Member shows no ⚙; View as a role with the right opens the pop-up read only and nothing is saved', async () => {
   const { page, context, errors } = await open({ streams: true })
-  // Pre: the saved values and the Changes list.
+  // Pre: the saved values and Latest changes.
   const before = await capacitySummary(page), locksBefore = await lockDays(page), changesBefore = await changes(page)
   await navigate(page, 'Time Writing')
   await change(tile(page, 'Capacity'), 'Standard deductions').waitFor()
@@ -588,7 +579,7 @@ test('TC-SET-39: View as a Team Member shows no ⚙; View as a role with the rig
   await page.locator('.view-as-banner').waitFor({ state: 'detached' })
   assert.deepEqual(await capacitySummary(page), before, 'the capacity settings are as before')
   assert.deepEqual(await lockDays(page), locksBefore, 'the Month locks are as before: no day changed, no month locked')
-  assert.deepEqual(await changes(page), changesBefore, 'Changes has no new entry')
+  assert.deepEqual(await changes(page), changesBefore, 'Latest changes has no new entry')
   assert.deepEqual(errors, [])
   await context.close()
 })

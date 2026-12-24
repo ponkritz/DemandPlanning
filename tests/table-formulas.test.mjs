@@ -5,7 +5,7 @@ import { tableCsv, tableSheet } from '../src/tableDefaults.ts'
 import { readXlsx, unzip, writeXlsx } from '../src/xlsx.ts'
 import { readFileSync } from 'node:fs'
 import { compileFormula, formulaCell, formulaContext, formulaFromStored, formulaText, localToday } from '../src/onDemandFormula.ts'
-import { calendarDate, compareResults, emptyTableFormulas, engineColumns, engineId, formulaTable, inferType, keyPattern, maxColumns, mergeTableFormulasText, parseTableFormulas, removalProblem, secretProblem, serializeTableFormulas, setupError, tableKey, withTable } from '../src/tableFormulas.ts'
+import { calendarDate, emptyTableFormulas, engineColumns, engineId, formulaTable, inferType, keyPattern, maxColumns, mergeTableFormulasText, parseTableFormulas, removalProblem, secretProblem, serializeTableFormulas, setupError, tableKey, withTable } from '../src/tableFormulas.ts'
 
 // QFC-01…QFC-18 (unit level). Synthetic data only.
 const today = '2026-12-12'
@@ -186,14 +186,6 @@ test('QFC-05 two people\'s saves are merged by column id; the later wins on the 
   assert.deepEqual(parseTableFormulas(mergeTableFormulasText(null, mine, theirs, true)).tables['v/source'].map((column) => column.id).sort(), ['a', 'm', 't'])
   // a merge that is not a valid file keeps the later save's text
   assert.equal(mergeTableFormulasText(base, mine, 'garbage', true), mine)
-})
-
-test('QFC-11 sorting is by the result\'s kind and "—" is last in either direction', () => {
-  const num = (value) => ({ value: { type: 'number', value } }), none = { error: 'x' }, text = (value) => ({ value: { type: 'text', value } })
-  const sorted = (list, desc) => [...list].sort((a, b) => compareResults(a, b, desc)).map((entry) => entry.value?.value ?? '—')
-  assert.deepEqual(sorted([num(10), num(2), none, num(-1), num(1.5), num(1.25)], false), [-1, 1.25, 1.5, 2, 10, '—'])
-  assert.deepEqual(sorted([num(10), num(2), none, num(-1)], true), [10, 2, -1, '—'])
-  assert.deepEqual(sorted([text('b'), text('a'), none], false), ['a', 'b', '—'])
 })
 
 test('QFC-14 a table of 5,000 rows x 10 columns: each cell is worked out once (memo), nothing for a table without Formula columns', () => {

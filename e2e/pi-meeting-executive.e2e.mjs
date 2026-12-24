@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { navigate, openPage, startApp, text, clickMeeting, classicMeeting } from './helpers.mjs'
+import { navigate, openPage, startApp, text, clickMeeting, classicMeeting, openPiFeatures, openPiSetup } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { buildReviewComment } from '../src/piReviewPost.ts'
@@ -134,13 +134,11 @@ test('TC-PIR-61: the Scrum Master sets up the meeting presentation (a low-contra
   const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start, meeting: classicMeeting() }), 'custom-streams.json': serializeCustomStreams([{ name: 'Platform', rule: 'dp', fuzzy: false, epics: [100] }]) } })
   const { page, context, errors } = await open(gh)
   // The data first (PI Review), so the setup names the Epics.
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
 
   // Admin → Feature & PI setup → PI Review form → Meeting presentation.
-  await navigate(page, 'PI Review setup')
-  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Meeting presentation' })
-  if (await tab.count()) await tab.click()
+  await openPiSetup(page)
   const panel = page.locator('article.pir-meeting-setup')
   await panel.getByText('None ticked (the Releases slide says “No release-based streams chosen”)').waitFor()
   await panel.getByRole('button', { name: 'Edit meeting presentation…' }).click()
@@ -180,7 +178,7 @@ test('TC-PIR-61: the Scrum Master sets up the meeting presentation (a low-contra
   await shot(panel, 'pi-exec-5-settings-panel')
 
   // Conduct the meeting.
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
   const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   const name = download.suggestedFilename()
@@ -300,14 +298,12 @@ test('TC-PIR-92: the Scrum Master sets up the groups (an Epic of another group c
   const form = { ...JSON.parse(serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start })), schema: 2, meeting: { hiddenSlides: ['group-flow', 'closure'], teams: [{ name: 'Lab Systems', epics: [] }] } }
   const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': `${JSON.stringify(form, null, 2)}\n` } })
   const { page, context, errors } = await open(gh, [raw(120, 'Epic', 'Plans', 'Project'), raw(231, 'Feature', 'Capacity plan', pi, 120)])
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-table tr[data-row-key="example/project/231"]').waitFor()
 
   // Admin → Feature & PI setup → PI Review form → Meeting presentation: the Agenda sentence stays in Edit meeting
   // presentation…; the groups are only a link to PO & Team mapping → Groups (SET-39).
-  await navigate(page, 'PI Review setup')
-  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Meeting presentation' })
-  if (await tab.count()) await tab.click()
+  await openPiSetup(page)
   const meeting = page.locator('article.pir-meeting-setup')
   await meeting.getByRole('button', { name: 'Edit meeting presentation…' }).waitFor()
   assert.equal(await meeting.getByRole('button', { name: 'Edit teams…' }).count(), 0, 'the groups editor moved')
@@ -316,12 +312,10 @@ test('TC-PIR-92: the Scrum Master sets up the groups (an Epic of another group c
   assert.equal(await presentation.getByLabel('Agenda sentence', { exact: true }).inputValue(), 'The following teams will present the Features they have been working on during PI {PI}')
   await presentation.getByRole('button', { name: 'Cancel' }).click()
   await presentation.waitFor({ state: 'detached' })
-  await meeting.getByRole('button', { name: 'Teams tab →' }).click()
-  await page.locator('header.topbar h1', { hasText: 'PI Review setup' }).waitFor()
+  await meeting.getByRole('button', { name: 'Teams →' }).click()
   // PO & Team mapping → Groups (the link opens that section): the malformed group is named in a note.
   const panel = page.locator('article.pir-groups-setup')
   await panel.locator('.notice', { hasText: 'Team 1: Lab Systems: choose at least one Epic — left out.' }).waitFor()
-  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Teams', selected: true }).waitFor()
   await panel.getByText('None (no Agenda slide and no team dividers; the sections per person without team names)').waitFor()
   await panel.getByRole('button', { name: 'Edit teams…' }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit the teams' })
@@ -344,8 +338,8 @@ test('TC-PIR-92: the Scrum Master sets up the groups (an Epic of another group c
     await one.getByRole('button', { name: 'Add team', exact: true }).click()
     await one.waitFor({ state: 'hidden' })
   }
-  await addTeam('Platform Services', 'PLS', 'Audits (#110)')
-  await addTeam('Quality Tools', 'QTL', 'Tools (#100)', { epic: 'Audits (#110)', why: 'in Platform Services (PLS) (an Epic belongs to one team only)' })
+  await addTeam('Platform Services', 'PLS', '#110 Audits')
+  await addTeam('Quality Tools', 'QTL', '#100 Tools', { epic: '#110 Audits', why: 'in Platform Services (PLS) (an Epic belongs to one team only)' })
   const table = dialog.getByRole('table', { name: 'Teams' })
   const names = () => table.locator('tbody tr td:nth-child(2)').allInnerTexts()
   assert.deepEqual(await names(), ['Platform Services', 'Quality Tools', 'General / Misc'], 'General / Misc built in, last')
@@ -371,7 +365,7 @@ test('TC-PIR-92: the Scrum Master sets up the groups (an Epic of another group c
   await shot(panel, 'pi-teams-2-panel')
 
   // Conduct the meeting.
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-table tr[data-row-key="example/project/231"]').waitFor()
   const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   const html = readFileSync(await download.path(), 'utf8')
@@ -441,7 +435,7 @@ test('TC-PIR-98: the Scrum Master conducts the meeting with Features moved to a 
   const comments214 = { 214: [review(41, -20, { learnings: 'Scope grew', mode: '', move: 'No' })] }
   const { page, context, errors, state } = await open(gh, more, { updates: updates(), reads: [] })
   Object.assign(state.comments, comments214)
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
   // PIR-95: the PI Review page itself is unchanged — the moved Features are not in its table.
   assert.equal(await page.locator('.pir-table tr[data-row-key="example/project/214"]').count(), 0)
@@ -510,14 +504,12 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
   ]
   const { page, context, errors, state } = await open(gh, more)
   state.comments[401] = [{ id: 51, text: story, createdBy: ken, createdDate: `${dayFromToday(-2)}T10:00:00Z` }]
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-table tr[data-row-key="example/project/232"]').waitFor()
 
   // PO & Team mapping → Groups → Edit teams…: ＋ Add team… Platform Services; General / Misc (built in, last) gets
   // Business Management (SET-39).
-  await navigate(page, 'PI Review setup')
-  const groupsTab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Teams' })
-  if (await groupsTab.count()) await groupsTab.click()
+  await openPiSetup(page)
   const groups = page.locator('article.pir-groups-setup')
   await groups.getByText('1. Quality Tools (QTL) (1 Epic) · 2. General / Misc (not included in the meeting)').waitFor()
   await groups.getByRole('button', { name: 'Edit teams…' }).click()
@@ -527,8 +519,8 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
   await one.getByLabel('Name', { exact: true }).fill('Platform Services')
   await one.getByLabel('Short name', { exact: true }).fill('PLS')
   await one.getByRole('button', { name: 'Epics: None' }).click()
-  await one.getByRole('checkbox', { name: 'Audits (#110)' }).check()
-  await one.getByRole('button', { name: /^Epics: Audits/ }).click()
+  await one.getByRole('checkbox', { name: '#110 Audits' }).check()
+  await one.getByRole('button', { name: /^Epics: #110 Audits/ }).click()
   await one.getByRole('button', { name: 'Add team', exact: true }).click()
   await one.waitFor({ state: 'hidden' })
   await dialog.getByRole('button', { name: 'Edit General / Misc' }).click()
@@ -536,9 +528,9 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
   assert.equal(await general.getByLabel('Short name', { exact: true }).count(), 0, 'General / Misc has no short name')
   await general.getByRole('button', { name: 'Epics: None' }).click()
   // An Epic of a group cannot be ticked for General / Misc.
-  assert.equal(await general.getByRole('checkbox', { name: /^Tools \(#100\)/ }).isDisabled(), true)
-  await general.getByRole('checkbox', { name: 'Business Management (#130)' }).check()
-  await general.getByRole('button', { name: /^Epics: Business Management/ }).click()
+  assert.equal(await general.getByRole('checkbox', { name: /^#100 Tools/ }).isDisabled(), true)
+  await general.getByRole('checkbox', { name: '#130 Business Management' }).check()
+  await general.getByRole('button', { name: /^Epics: #130 Business Management/ }).click()
   await general.getByRole('checkbox', { name: 'Include General / Misc in the PI Review Meeting' }).check()
   await general.getByRole('button', { name: 'Update team', exact: true }).click()
   await general.waitFor({ state: 'hidden' })
@@ -551,9 +543,7 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
 
   // Feature & PI setup → PI Review form → Edit meeting presentation…: a dark red Struggles colour is refused with the
   // reason, a light one saved.
-  await navigate(page, 'PI Review setup')
-  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Meeting presentation' })
-  if (await tab.count()) await tab.click()
+  await openPiSetup(page)
   const panel = page.locator('article.pir-meeting-setup')
   await panel.getByRole('button', { name: 'Edit meeting presentation…' }).click()
   const editor = page.getByRole('dialog', { name: 'Edit the meeting presentation' })
@@ -573,7 +563,7 @@ test('TC-PIR-108: the Scrum Master sets up the groups with General / Misc and th
   await panel.getByText('Learnings #e8f5e9 · Struggles #ffe3e0').waitFor()
 
   // Conduct the meeting: the Story Discussions are read in the same job.
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-table tr[data-row-key="example/project/232"]').waitFor()
   const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   const html = readFileSync(await download.path(), 'utf8')
@@ -648,12 +638,10 @@ test('TC-PIR-114: the Scrum Master sets the title page, the footer and the slide
   const form = { ...JSON.parse(serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start })), schema: 2, meeting: { hiddenSlides: ['group-flow', 'closure'], teams: [{ name: 'Quality Tools', short: 'QTL', epics: [100] }, { name: 'Platform Services', short: 'PLS', epics: [110] }] } }
   const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': `${JSON.stringify(form, null, 2)}\n`, 'custom-streams.json': serializeCustomStreams([{ name: 'Platform', rule: 'dp', fuzzy: false, epics: [100] }]) } })
   const { page, context, errors } = await open(gh)
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
 
-  await navigate(page, 'PI Review setup')
-  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Meeting presentation' })
-  if (await tab.count()) await tab.click()
+  await openPiSetup(page)
   const panel = page.locator('article.pir-meeting-setup')
   await panel.getByText(/; hidden: Team dividers and Releases per team, Closure$/).waitFor()
   await panel.getByRole('button', { name: 'Edit meeting presentation…' }).click()
@@ -699,7 +687,7 @@ test('TC-PIR-114: the Scrum Master sets the title page, the footer and the slide
   await shot(panel, 'pi-layout-7-settings-panel')
 
   // Conduct the meeting.
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
   const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   const html = readFileSync(await download.path(), 'utf8')
@@ -776,7 +764,7 @@ test('TC-PIR-159: the Scrum Master conducts the meeting of a PI that started bef
   let historyRead = false
   const watched = { ...gh, route: (route) => { if (route.request().url().includes('history-hours.json')) historyRead = true; return gh.route(route) } }
   const { page, context, errors } = await open(watched)
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
   await until(() => historyRead, 'the Historical hours read from Git')
   const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
@@ -839,7 +827,7 @@ test('TC-PIR-285: the Scrum Master imports the S&S IT export and conducts the me
   await page.locator('input[type=file]').first().setInputFiles({ name: 'sns.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
   await page.locator('.panel').filter({ has: page.locator('h2, h3', { hasText: /^Releases/ }) }).first().waitFor()
 
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
   const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   const { file, close } = await openFile(readFileSync(await download.path(), 'utf8'), download.suggestedFilename())
@@ -868,20 +856,18 @@ test('TC-PIR-336: the Scrum Master sets the Epics that count and the no-carry-ov
   const form = { ...JSON.parse(serializePiFormSetup({ ...builtInFormSetup(), reviewStart: start })), schema: 2, meeting: { hiddenSlides: ['group-flow', 'closure'], longRunningMonthsDefault: 1 } }
   const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': `${JSON.stringify(form, null, 2)}\n` } })
   const { page, context, errors } = await open(gh, [raw(214, 'Feature', 'Rig spares stock', pi, 100, { 'System.Tags': 'Lab; not a carry-over ' })])
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-table tr[data-row-key="example/project/214"]').waitFor()
 
-  await navigate(page, 'PI Review setup')
-  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Meeting presentation' })
-  if (await tab.count()) await tab.click()
+  await openPiSetup(page)
   const panel = page.locator('article.pir-meeting-setup')
   await panel.getByText('Carried forward in at least 2 PIs in a row, or long-running; all Epics').waitFor()
   await panel.getByRole('button', { name: 'Edit meeting presentation…' }).click()
   const dialog = page.getByRole('dialog', { name: 'Edit the meeting presentation' })
   // Nothing ticked = all Epics (the default); the fetched Epics by name.
   await dialog.getByRole('button', { name: 'Epics that count for Repeat carry-overs: All Epics' }).click()
-  await dialog.getByRole('checkbox', { name: 'Tools (#100)' }).check()
-  await dialog.getByRole('button', { name: 'Epics that count for Repeat carry-overs: Tools (#100)' }).click()
+  await dialog.getByRole('checkbox', { name: '#100 Tools' }).check()
+  await dialog.getByRole('button', { name: 'Epics that count for Repeat carry-overs: #100 Tools' }).click()
   // A ";" is refused with the reason; then the tag.
   const tag = dialog.getByLabel('Leave out of Repeat carry-overs: Features tagged')
   assert.equal(await tag.getAttribute('placeholder'), 'e.g. Not a carry-over')
@@ -897,7 +883,7 @@ test('TC-PIR-336: the Scrum Master sets the Epics that count and the no-carry-ov
   assert.deepEqual([saved.repeatEpics, saved.repeatSkipTag], [[100], 'Not a Carry-over'])
   await panel.getByText('Carried forward in at least 2 PIs in a row, or long-running; 1 Epic: Tools (#100); Features tagged “Not a Carry-over” left out').waitFor()
 
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-table tr[data-row-key="example/project/214"]').waitFor()
   const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   const { file, requests, problems, close } = await openFile(readFileSync(await download.path(), 'utf8'), download.suggestedFilename())
@@ -912,7 +898,7 @@ test('TC-PIR-336: the Scrum Master sets the Epics that count and the no-carry-ov
   const slide = await text(current(file))
   assert.match(slide, /, for the Epics chosen\./)
   assert.deepEqual(await current(file).locator('table tbody tr td:first-child').allInnerTexts(), ['202'])
-  assert.match(slide, /Left out: 3 Features of Epics not chosen for Repeat carry-overs \(or without an Epic\); 1 Feature tagged “Not a Carry-over”\. The Epics and the tag are set in Admin → PI Review setup → Meeting presentation\./)
+  assert.match(slide, /Left out: 3 Features of Epics not chosen for Repeat carry-overs \(or without an Epic\); 1 Feature tagged “Not a Carry-over”\. The Epics and the tag are set in PI Review → Setup → Meeting presentation\./)
   assert.doesNotMatch(slide, /Rig spares stock|Supplier audit pack/)
   await shot(file, 'pi-repeat-2-slide')
   assert.deepEqual(requests, [])

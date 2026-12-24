@@ -144,7 +144,7 @@ export function capacityParts(rows: PersonMonth[]) {
   return { contractual, leave, holiday, deductions, other, capacity }
 }
 export function capacityText(parts: ReturnType<typeof capacityParts>, hours: (value: number) => string = String) {
-  return [`${hours(parts.contractual)}h contractual`, ...(parts.leave ? [`${hours(parts.leave)}h leave`] : []), ...(parts.holiday ? [`${hours(parts.holiday)}h holiday`] : []), ...(parts.deductions ? [`${hours(parts.deductions)}h standard deductions`] : []), ...(parts.other ? [`${hours(parts.other)}h other deductions`] : [])].join(' − ')
+  return [`${hours(parts.contractual)}h Funded Hours`, ...(parts.leave ? [`${hours(parts.leave)}h leave`] : []), ...(parts.holiday ? [`${hours(parts.holiday)}h holiday`] : []), ...(parts.deductions ? [`${hours(parts.deductions)}h standard deductions`] : []), ...(parts.other ? [`${hours(parts.other)}h other deductions`] : [])].join(' − ')
 }
 export const absenceRuleText = 'leave and holidays: actual if recorded, else planned'
 

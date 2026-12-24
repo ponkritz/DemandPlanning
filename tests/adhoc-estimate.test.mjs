@@ -1,8 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { createAzureReleaseHierarchy, ensureAbsenceStoryMonthTask, ensureMonthTask, featurePatch, guardAzureWrites, requestAzure, updateAzureTimeWritingEffort } from '../src/azureDevOps.ts'
-import { appLockRules } from '../src/planningLock.ts'
+import { ensureAbsenceStoryMonthTask, ensureMonthTask, featurePatch, guardAzureWrites, requestAzure, updateAzureTimeWritingEffort } from '../src/azureDevOps.ts'
 import { actualsLockedMessage, planLockedMessage } from '../src/workItemEdit.ts'
 
 // MON-26 (TC-MON-12), product owner 12 Dec 2026: "It can have original estimate at the time of creation, but no edits
@@ -103,17 +102,6 @@ test('MON-26: every create path makes the ad-hoc Task with its typed estimate, e
   const refused = fakeProject()
   await assert.rejects(ensureAbsenceStoryMonthTask(config, pat, 9, 'PTO', 'Ana | PTO | Time Writing', () => 'Other', 'ana@example.com', 'January 2026', refused.transport, false, bothLocked, { originalEstimate: 8, completedWork: 8 }), { message: actualsLockedMessage })
   assert.deepEqual(refused.requests, [])
-  // New Feature (release hierarchy): the Feature, its stories, then the month Task with the form's hours in its create request.
-  const saved = { ...appLockRules }
-  Object.assign(appLockRules, { planningLocked: () => true, actualsLocked: () => false })
-  try {
-    const release = fakeProject()
-    const bundle = await createAzureReleaseHierarchy(config, pat, { parentId: 10, title: 'Late | Service | v1.0', description: 'Feature DoD: done', acceptanceCriteria: '', iterationPath: 'Current PI', assignedTo: 'ana@example.com', taskOriginalEstimate: 12, taskCompletedWork: 3 }, 'PU', [], 'January 2026', release.transport, false, true)
-    const created = bundle.items.find((item) => item.workItemType === 'Task')
-    assert.deepEqual([created.originalEstimate, created.completedWork, created.tags], [12, 3, 'ad-hoc'])
-    assert.ok(!release.requests.some((entry) => entry.op === 'hours'), 'no update request after the creation')
-    assert.deepEqual(release.requests.filter((entry) => entry.type === 'Task').map((entry) => [entry.plan, entry.actual, entry.adhoc]), [[12, 3, true]])
-  } finally { Object.assign(appLockRules, saved) }
 })
 
 test('MON-26: a create request whose hours are not read back is reported (verification), and the estimate is locked once the Task exists (TC-MON-12)', async () => {

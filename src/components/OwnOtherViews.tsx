@@ -23,7 +23,7 @@ export function RemoveOwnOtherView({ view, git, azure, onClose, onDone }: { view
     setBusy(true); setError('')
     if (!toGit || !git) {
       azure.removeConnection(view.id)
-      onDone({ tone: git?.connected ? 'warning' : 'success', text: `“${name}” removed from this computer.${git?.connected ? ` It is still in your Other views in Git (${!otherViewsPath(email) ? 'set your work email in My settings' : 'your Git token cannot save'}), so it comes back at the next start until it is removed there.` : ''}` })
+      onDone({ tone: git?.connected ? 'warning' : 'success', text: `“${name}” removed from this computer.${git?.connected ? ` It is still in your Other views in Git (${!otherViewsPath(email) ? 'read your work email from your token (My settings)' : 'your Git token cannot save'}), so it comes back at the next start until it is removed there.` : ''}` })
       return
     }
     try {

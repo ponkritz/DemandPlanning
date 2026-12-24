@@ -1,3 +1,4 @@
+import { useAskedTab } from '../askedTab'
 import { FilterBar } from '../components/FilterBar'
 import { streamLabel } from '../streams'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -36,6 +37,7 @@ import { activeFigureLock, defaultProfile, groupUtilization, defaultTerms, locke
 import { ProfilePicker } from '../components/CalculationProfilesPanel'
 import { usePageSettingsGear, useSettingGear } from '../usePageSettingsGear'
 import { askConfirm } from '../confirm'
+import { pageMemory } from '../pageMemory'
 
 // Dashboard: demand (planned hours), recorded hours and capacity per person and month, over a period, with one
 // utilization model everywhere — the bands from Admin → Capacity & time (overloaded strictly above overloadedAt %, spare
@@ -60,7 +62,7 @@ const samePeriod = (a: Period, b: Period) => JSON.stringify(a) === JSON.stringif
 const load = (month: string, stored?: unknown): Saved => {
   const fallback: Saved = { tab: 'overview', period: defaultPeriod(month), filter: noFilter }
   try {
-    const saved = (stored && typeof stored === 'object' ? stored : JSON.parse(localStorage.getItem(storageKey) ?? 'null')) as Partial<Saved> | null
+    const saved = (stored && typeof stored === 'object' ? stored : JSON.parse(pageMemory.getItem(storageKey) ?? 'null')) as Partial<Saved> | null
     if (!saved) return fallback
     return {
       tab: tabs.some(([key]) => key === saved.tab) ? saved.tab! : 'overview',
@@ -136,8 +138,9 @@ export function DashboardPage({ month, azure, store, my, views, navigate, canSet
     return draft
   })
   const bands: Bands = { overloadedAt: settings.overloadedAt, availableBelow: settings.availableBelow, thresholds: thresholdsOf(settings) }
-  const [saved, setSaved] = useState(() => load(month, views?.filter('dashboard', (value) => value)))
-  const update = (next: Partial<Saved>) => setSaved((current) => { const value = { ...current, ...next }; try { localStorage.setItem(storageKey, JSON.stringify(value)) } catch { /* convenience only */ } views?.setFilter('dashboard', value); return value })
+  const asked = useAskedTab('overview'), askedTab = tabs.find(([key]) => key === asked)?.[0]
+  const [saved, setSaved] = useState(() => { const value = load(month, views?.filter('dashboard', (entry) => entry)); return askedTab && !only ? { ...value, tab: askedTab } : value })
+  const update = (next: Partial<Saved>) => setSaved((current) => { const value = { ...current, ...next }; try { pageMemory.setItem(storageKey, JSON.stringify(value)) } catch { /* convenience only */ } views?.setFilter('dashboard', value); return value })
   const setFilter = (change: Partial<DashboardFilter>) => update({ filter: { ...saved.filter, ...change } })
   const today = utcToday()
   // OV-15: the years offered are those in the Time Writing data, this year, the header month's year and any chosen.
@@ -461,7 +464,7 @@ function PeopleTab({ rows, months, bands, terms = defaultTerms }: { rows: Person
   const label = grouping === 'person' ? 'Person' : grouping === 'role' ? 'Role' : 'Region'
   const groups = groupBy(rows, by).sort((a, b) => (b.planUtil ?? 0) - (a.planUtil ?? 0))
   return <NoHours rows={rows}>
-    <Section eyebrow="WHO" title={`Workload by ${label.toLowerCase()}${grouping === 'person' ? ` · ${groups.length} ${groups.length === 1 ? 'person' : 'people'} · ${formatHours(groups.reduce((sum, group) => sum + group.capacity, 0))}h capacity` : ''}`} info={`Over the period, highest planned utilization first. Actual utilization = Total actual ÷ Available hours (planned utilization: Total planned ÷ Available hours), with the default calculation profile: Contractual hours = working days employed × Funded hours per day; Available hours = Contractual − Absence hours; Total actual = Project work + Training + Other NPRA + Common activities (Completed Work); Total planned = the same from Original Estimate. Also utilization in the Settings bands, and the differences actual − plan and capacity − plan. ⚠ = overloaded on recorded hours in ${T(bands).persistentMonths} or more consecutive elapsed months. Roles and regions come from Admin → People & access → People; people without one are grouped as "No role" / "No region".`} action={<div className="chip-row" role="group" aria-label="Group by">{(['person', 'role', 'region'] as const).map((entry) => <button key={entry} type="button" className={`chip ${grouping === entry ? 'chip-on' : ''}`} aria-pressed={grouping === entry} onClick={() => setGrouping(entry)}>{entry === 'person' ? 'People' : entry === 'role' ? 'Roles' : 'Regions'}</button>)}</div>}>
+    <Section eyebrow="WHO" title={`Workload by ${label.toLowerCase()}${grouping === 'person' ? ` · ${groups.length} ${groups.length === 1 ? 'person' : 'people'} · ${formatHours(groups.reduce((sum, group) => sum + group.capacity, 0))}h capacity` : ''}`} info={`Over the period, highest planned utilization first. Actual utilization = Total actual ÷ Available hours (planned utilization: Total planned ÷ Available hours), with the default calculation profile: Funded Hours = working days employed × Funded hours per day; Available hours = Funded Hours − Absence hours; Total actual = Project work + Training + Other NPRA + Common activities (Completed Work); Total planned = the same from Original Estimate. Also utilization in the Settings bands, and the differences actual − plan and capacity − plan. ⚠ = overloaded on recorded hours in ${T(bands).persistentMonths} or more consecutive elapsed months. Roles and regions come from Admin → People & access → People; people without one are grouped as "No role" / "No region".`} action={<div className="chip-row" role="group" aria-label="Group by">{(['person', 'role', 'region'] as const).map((entry) => <button key={entry} type="button" className={`chip ${grouping === entry ? 'chip-on' : ''}`} aria-pressed={grouping === entry} onClick={() => setGrouping(entry)}>{entry === 'person' ? 'People' : entry === 'role' ? 'Roles' : 'Regions'}</button>)}</div>}>
       {grouping === 'person' ? <div className="azure-table"><table data-publish-name="Workload by person"><thead><tr><th>Person</th><th>Region · role</th><th>{terms.funded}</th><th>{terms.absence}</th><th>{terms.available}</th><th>{terms.work}</th><th>Training</th><th>Other NPRA</th><th>Common activities</th><th>Total planned</th><th>Total actual</th><th>Planned utilization</th><th>Actual utilization</th><th>Actual − plan h</th></tr></thead><tbody>
         {groups.map((person) => <tr key={person.name} data-person><td><strong>{person.name}{persistent.has(person.name) && <span className="negative" title="Persistent overload on recorded hours"> ⚠</span>}</strong></td><td>{[person.rows[0]?.region, person.rows[0]?.role].filter(Boolean).join(' · ') || '—'}</td><td>{h(sumRows(person.rows, 'contractual'))}</td><td>{h(person.absence)}</td><td>{h(person.capacity)}</td><td>{h(sumRows(person.rows, 'work'))}</td><td>{h(sumRows(person.rows, 'training'))}</td><td>{h(sumRows(person.rows, 'npraOther'))}</td><td>{h(sumRows(person.rows, 'activities'))}</td><td>{h(person.plan)}</td><td>{h(person.actual)}</td><td><Util value={person.planUtil} bands={bands} /></td><td><Util value={person.actualUtil} bands={bands} /></td><td>{signed(Math.round((person.actual - person.plan) * 100) / 100)}</td></tr>)}
       </tbody></table></div> : <>

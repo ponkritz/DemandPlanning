@@ -23,7 +23,7 @@ import type { AzureConnectionProfileSummary } from '../azureCredentials'
 import { ExportNoteContext } from '../exportNote'
 import { changedQuery, changeQueryReason, isWiql, queryOfPage, sourceProblem, type PageSource, type TableQuery } from '../pageType'
 import { InsightsTab } from './OnDemandInsights'
-import { PageNameDialog, RemovePageDialog } from './OnDemandPage'
+import { PageNameDialog, RemovePageDialog } from './OnDemandPageDialogs'
 
 // PGB-24, PGB-25 A Table (Query) page: the rows and columns of a saved Azure DevOps query (its reference in the page's
 // file, PGB-23), read when the page opens and again with ↻ Refresh — with each viewer's own PAT, read only, nothing
@@ -54,7 +54,7 @@ export function QueryTablePage({ git, store, pageId, onOpen, kind = 'table', men
   // PGB-33…PGB-38: the page's own tabs, ＋ Add insights… and ＋ Add tab….
   const tabsUi = usePageTabs({ page, embedded, onOpen })
   if (!page) return <Page><EmptyState title="No On-Demand page yet." /></Page>
-  const gitReason = !git.connected ? 'Connect Git storage (My settings → Servers and PATs) to change the On-Demand pages; they are shared through Git.' : git.readOnly ? 'View only: your Git token can read but not save.' : git.isSample ? 'Synthetic sample data is loaded. Saving to Git is disabled.' : ''
+  const gitReason = !git.connected ? 'Connect Git storage (My settings → Connections) to change the On-Demand pages; they are shared through Git.' : git.readOnly ? 'View only: your Git token can read but not save.' : git.isSample ? 'Synthetic sample data is loaded. Saving to Git is disabled.' : ''
   const rights = pageRights(viewer, menu.layout, page.id)
   const menuReason = gitReason || pageMenuReason(viewer, menu.layout, page.id)
   const hidingReason = gitReason || hideReason(viewer, menu.layout, page.id)

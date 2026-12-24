@@ -1,13 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseThemePreference, nextThemePreference, resolveTheme, readThemePreference, themeStorageKey } from '../src/theme.ts'
+import { parseThemePreference, nextThemePreference, readThemePreference, themeStorageKey } from '../src/theme.ts'
 import { formatDate, relativeTime } from '../src/format.ts'
 
 const memory = () => { const store = new Map(); return { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, value), store } }
 test('theme preference parses, cycles and resolves against the system setting', () => {
   assert.equal(parseThemePreference('dark'), 'dark'); assert.equal(parseThemePreference('purple'), 'system'); assert.equal(parseThemePreference(null), 'system')
   assert.equal(nextThemePreference('system'), 'light'); assert.equal(nextThemePreference('light'), 'dark'); assert.equal(nextThemePreference('dark'), 'system')
-  assert.equal(resolveTheme('system', true), 'dark'); assert.equal(resolveTheme('system', false), 'light'); assert.equal(resolveTheme('light', true), 'light')
 })
 test('?theme= applies once and is remembered; otherwise the stored preference is used', () => {
   const storage = memory()

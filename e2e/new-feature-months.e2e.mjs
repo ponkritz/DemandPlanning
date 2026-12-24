@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
-import { loadSample, navigate, openPage, startApp, text } from './helpers.mjs'
+import { loadSample, navigate, openPage, startApp, text, chooseEpic, chooseEpicAt } from './helpers.mjs'
 
 // New Feature on one page (BKL-63…BKL-67; TC-BKL-52 to TC-BKL-56, UAT TC-BKL-52 and TC-BKL-55) against a mocked
 // dev.azure.com that records every create: Epic #100 whose Epic setup has two title fields (a list and a text) and
@@ -112,7 +112,7 @@ test('TC-BKL-52: New Feature on one page, Epic first — the sections appear onc
   assert.equal(await form.getByRole('button', { name: /Continue|Next/ }).count(), 0, 'no steps')
   await shot(page, 'on-open', modal)
   // An Epic with title fields: the four sections, in order; the fields come before the title, which is built from them.
-  await form.getByLabel('Parent Epic').selectOption({ label: '#100 · Imaging releases' })
+  await chooseEpic(form, 'Parent Epic', '#100')
   await form.getByRole('heading', { name: 'Time Writing' }).waitFor()
   assert.deepEqual((await form.locator('h3').allInnerTexts()).map((entry) => entry.replace(/\s*ⓘ$/, '').trim()), ['Feature', 'Acceptance Criteria (Feature DoD)', 'User Stories', 'Time Writing'])
   const labels = (await section(form, 'Feature').locator('.field-label, .nf-pair > label').allInnerTexts()).map((entry) => entry.split('\n')[0].replace(/\s*\*$/, '').trim())
@@ -151,7 +151,7 @@ test('TC-BKL-52: New Feature on one page, Epic first — the sections appear onc
   await form.locator('.nf-fields input').first().fill('')
   assert.equal(await missing(form), 'To create it, fill in Release.')
   // Changing the Epic resets what depends on it: the title, its fields, the DoD, the hours.
-  await form.getByLabel('Parent Epic').selectOption({ label: '#101 · Other work' })
+  await chooseEpic(form, 'Parent Epic', '#101')
   await form.locator('.nf-title-note', { hasText: 'This Epic has no title fields set up: type the title.' }).waitFor()
   assert.equal(await form.getByLabel('Feature title').inputValue(), '', 'the title starts again')
   assert.equal(await form.locator('.nf-fields').count(), 0)
@@ -167,7 +167,7 @@ test('TC-BKL-52: New Feature on one page, Epic first — the sections appear onc
 
 test('TC-BKL-55: New Feature Time Writing — one row per month to the Target date, the Epic default pre-filled, a cleared month gets no Task; the Time Writing User Story is always created', async () => {
   const { page, context, errors, form, azure } = await openForm()
-  await form.getByLabel('Parent Epic').selectOption({ label: '#100 · Imaging releases' })
+  await chooseEpic(form, 'Parent Epic', '#100')
   await form.locator('.nf-fields select').first().selectOption('Imaging')
   await form.locator('.nf-fields input').first().fill('5.0')
   await form.locator('select[aria-label="PI → Sprint"] option:checked', { hasText: 'Sprint 2' }).waitFor({ state: 'attached' })
@@ -209,7 +209,7 @@ test('TC-BKL-55: New Feature Time Writing — one row per month to the Target da
 
   // No hours in any month: the Feature and its Time Writing story, no Task.
   const second = await openForm()
-  await second.form.getByLabel('Parent Epic').selectOption({ label: '#100 · Imaging releases' })
+  await chooseEpic(second.form, 'Parent Epic', '#100')
   await second.form.locator('.nf-fields select').first().selectOption('Care')
   await second.form.locator('.nf-fields input').first().fill('1.0')
   await second.form.locator('select[aria-label="PI → Sprint"] option:checked', { hasText: 'Sprint 2' }).waitFor({ state: 'attached' })
@@ -236,7 +236,7 @@ test('TC-BKL-54: the PAT out of the form — without a saved PAT one line with a
   await sample.page.getByRole('button', { name: '＋ New Feature' }).first().click()
   let form = sample.page.locator('form.nf-form')
   await form.waitFor()
-  await form.getByLabel('Parent Epic').selectOption({ index: 1 })
+  await chooseEpicAt(form, 0)
   let line = form.locator('.nf-pat')
   await line.waitFor()
   assert.equal(await text(line.locator('p')), 'Enter your PAT (Work Items: Read & Write) to load the Sprints. It is saved in this browser only.')
@@ -262,7 +262,7 @@ test('TC-BKL-54: the PAT out of the form — without a saved PAT one line with a
   // (2) A saved PAT that cannot read the Sprints (refused once): the line, with the reason; a PAT typed loads them. Dark mode.
   const saved = await openForm({ dark: true, refuseIterations: true })
   form = saved.form
-  await form.getByLabel('Parent Epic').selectOption({ label: '#100 · Imaging releases' })
+  await chooseEpic(form, 'Parent Epic', '#100')
   line = form.locator('.nf-pat')
   await line.waitFor()
   assert.match(await text(line.locator('p')), /^The Sprints could not be read with the saved PAT \(.+\)\. Enter your PAT \(Work Items: Read & Write\) to load the Sprints\./)

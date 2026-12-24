@@ -1,6 +1,4 @@
-import { composeAzureUrl, hasServerPat, listAzureConnectionProfiles, loadAzureConnectionProfile, serverKey, type AzureConnectionProfile, type AzureConnectionProfileSummary } from './azureCredentials.ts'
-import { labelOf, streamNamedBy } from './streams.ts'
-import { duplicateOf } from './viewDefinitions.ts'
+import { hasServerPat, listAzureConnectionProfiles, loadAzureConnectionProfile, serverKey, type AzureConnectionProfileSummary } from './azureCredentials.ts'
 import type { AppState } from './domain'
 
 // SET-17 My views: a person's own read-only views (a name, a server they already have a PAT for, a project and a
@@ -20,27 +18,6 @@ export function myViewServers(profiles: AzureConnectionProfileSummary[], has: (k
     if (base) servers.set(key, { key, base, onPrem: Boolean(profile.baseUrl) })
   }
   return [...servers.values()].sort((a, b) => a.base.localeCompare(b.base))
-}
-
-export interface MyViewInput { name: string; server: MyViewServer | undefined; project: string; query: string }
-// The connection for a new view, or why it cannot be added.
-export function newMyView(input: MyViewInput, profiles: AzureConnectionProfileSummary[], id: string): AzureConnectionProfile | string {
-  const name = input.name.trim(), project = input.project.trim(), query = input.query.trim()
-  if (!name) return 'Enter a name for the view.'
-  if (name.length > 80) return 'Use a name of at most 80 characters.'
-  const stream = streamNamedBy([name])
-  if (stream) return `“${name}” names the stream ${labelOf(stream)}: My views never replace a stream. Choose another name.`
-  if (profiles.some((profile) => (profile.viewName || profile.reason).trim().toLowerCase() === name.toLowerCase())) return `A view named “${name}” already exists.`
-  if (!input.server) return 'Choose a server you have a PAT for (My settings → Servers and PATs).'
-  if (!project) return 'Enter the project.'
-  if (!/^\s*select\b/i.test(query)) return 'Enter a WIQL query (it starts with SELECT).'
-  if (query.length > 32000) return 'The query is too long.'
-  let url: string
-  try { url = composeAzureUrl(input.server.base, project) } catch (error) { return error instanceof Error ? error.message : String(error) }
-  const view: AzureConnectionProfile = { id, url, reason: name, viewName: name, role: 'reference', showInMenu: true, query, mine: true, token: '', ...(input.server.onPrem ? { baseUrl: input.server.base } : {}) }
-  const same = duplicateOf({ ...view, role: 'reference' }, profiles)
-  if (same) return `The view “${same.viewName || same.reason}” already reads this project with this query.`
-  return view
 }
 
 // The app data without the data of My views: what is saved to a JSON backup.

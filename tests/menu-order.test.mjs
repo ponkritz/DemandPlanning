@@ -12,13 +12,13 @@ const standard = ['Data Insights', 'My Work', 'I&D Board', 'Release Details', 'O
 
 test('PGB-44: every group moves, built-in ones too; the order is kept in menu-layout.json, read back, and a layout without it keeps the default order (TC-PGB-34)', () => {
   let layout = addGroup(emptyLayout(), 'Quality').layout
-  assert.deepEqual(names(layout), ['Data Insights', 'My Work', 'I&D Board', 'Release Details', 'Other views', 'On-Demand', 'Quality', 'Data & governance'], 'default: groups of your own after On-Demand')
+  assert.deepEqual(names(layout), ['Data Insights', 'My Work', 'I&D Board', 'Release Details', 'Other views', 'On-Demand', 'Quality', 'Data & governance', 'My Playground'], 'default: groups of your own after On-Demand; My Playground last (PGB-90)')
   assert.equal(hasGroupOrder(layout), false)
   layout = moveGroup(layout, 'my-work', -1)
   assert.deepEqual(names(layout).slice(0, 2), ['My Work', 'Data Insights'], 'a built-in group moved')
   assert.equal(hasGroupOrder(layout), true)
   layout = moveGroup(layout, 'data-governance', -1)
-  assert.deepEqual(names(layout).slice(-2), ['Data & governance', 'Quality'])
+  assert.deepEqual(names(layout).slice(-3), ['Data & governance', 'Quality', 'My Playground'])
   assert.equal(moveGroup(layout, 'my-work', -1), layout, 'the first group does not move up')
   // Written and read back: an order on every group; built-in groups keep no name.
   const text = serializeMenuLayout(layout)
@@ -30,12 +30,12 @@ test('PGB-44: every group moves, built-in ones too; the order is kept in menu-la
   // A new group goes last (before Admin); Restore the default order takes the built-in orders out.
   const added = addGroup(layout, 'Audits').layout
   assert.equal(names(added).at(-1), 'Audits')
-  assert.deepEqual(names(resetGroupOrder(added)), ['Data Insights', 'My Work', 'I&D Board', 'Release Details', 'Other views', 'On-Demand', 'Quality', 'Audits', 'Data & governance'])
+  assert.deepEqual(names(resetGroupOrder(added)), ['Data Insights', 'My Work', 'I&D Board', 'Release Details', 'Other views', 'On-Demand', 'Quality', 'Audits', 'Data & governance', 'My Playground'])
   assert.deepEqual(defaultGroupOrder(added).slice(0, 2), ['data-insights', 'my-work'], 'the default order, whatever was saved')
   // LIM-731: an older app version writes the built-in groups without their order — the default order comes back.
   const older = JSON.parse(text)
   for (const group of Object.values(older.groups)) if (group.name == null) delete group.order
-  assert.deepEqual(names(parseMenuLayout(JSON.stringify(older))), ['Data Insights', 'My Work', 'I&D Board', 'Release Details', 'Other views', 'On-Demand', 'Quality', 'Data & governance'])
+  assert.deepEqual(names(parseMenuLayout(JSON.stringify(older))), ['Data Insights', 'My Work', 'I&D Board', 'Release Details', 'Other views', 'On-Demand', 'Quality', 'Data & governance', 'My Playground'])
   // A bad order is dropped (as any bad field).
   assert.equal(parseMenuLayout(JSON.stringify({ schema: 1, kind: 'menu-layout', groups: { 'my-work': { order: 'first', acceptsPages: false, owners: [] } }, pages: {} })).groups['my-work'].order, undefined)
 })
@@ -53,13 +53,13 @@ test('PGB-44, GIT-17: two saves that move groups are merged field by field; a sa
   const ab = names(parseMenuLayout(mergeMenuLayoutText(baseText, serializeMenuLayout(a), serializeMenuLayout(b), true)))
   const ba = names(parseMenuLayout(mergeMenuLayoutText(baseText, serializeMenuLayout(b), serializeMenuLayout(a), false)))
   assert.deepEqual(ab, ba)
-  assert.equal(ab.length, 8)
+  assert.equal(ab.length, 9)
   // An older app (no order on built-in groups) saving after my move: its file has none → default order, its change kept.
   const mineText = serializeMenuLayout(mine), older = JSON.parse(mineText)
   for (const group of Object.values(older.groups)) if (group.name == null) delete group.order
   older.groups['g-quality'].owners = ['old@example.com']
   const afterOld = parseMenuLayout(mergeMenuLayoutText(mineText, mineText, JSON.stringify(older), false))
-  assert.deepEqual(names(afterOld), [...standard.slice(0, 6), 'Quality', 'Data & governance'])
+  assert.deepEqual(names(afterOld), [...standard.slice(0, 6), 'Quality', 'Data & governance', 'My Playground'])
   assert.deepEqual(afterOld.groups['g-quality'].owners, ['old@example.com'])
   // NAV-62: the Home buttons in the order of the groups.
   let layout = placePage(placePage(base, 'x', { group: 'on-demand', home: true }), 'y', { group: 'g-quality', home: true })
@@ -71,7 +71,7 @@ test('PGB-44, GIT-17: two saves that move groups are merged field by field; a sa
 
 test('PGB-45: the pages of the tool in a built-in group move among themselves (Team Capacity, Pulse Check …); the order is kept per group, unknown ids dropped (TC-PGB-36)', () => {
   const ids = (layout, group) => builtInPagesOf(layout, group).map((page) => page.id)
-  assert.deepEqual(ids(emptyLayout(), 'data-insights'), ['teamcapacity', 'overview', 'pulse', 'pireview', 'risks', 'improvements', 'initiatives'])
+  assert.deepEqual(ids(emptyLayout(), 'data-insights'), ['teamcapacity', 'overview', 'pulse', 'pireview', 'people', 'risks', 'improvements', 'initiatives'])
   assert.deepEqual(ids(emptyLayout(), 'my-work'), ['mydash', 'activities', 'mywork', 'bulk', 'mypireview'])
   assert.deepEqual(ids(emptyLayout(), 'release-details'), [], 'Release Details keeps its streams A–Z (NAV-52)')
   let layout = moveBuiltInPage(emptyLayout(), 'data-insights', 'pulse', -1)
@@ -82,12 +82,12 @@ test('PGB-45: the pages of the tool in a built-in group move among themselves (T
   assert.equal(moveBuiltInPage(layout, 'data-insights', 'pulse', -1), layout, 'the first page does not move up')
   assert.equal(moveBuiltInPage(layout, 'data-insights', 'mydash', 1), layout, 'a page of another group does not move here')
   const text = serializeMenuLayout(layout)
-  assert.deepEqual(JSON.parse(text).groups['data-insights'].pageOrder, ['pulse', 'overview', 'teamcapacity', 'pireview', 'risks', 'improvements', 'initiatives'])
+  assert.deepEqual(JSON.parse(text).groups['data-insights'].pageOrder, ['pulse', 'overview', 'teamcapacity', 'pireview', 'people', 'risks', 'improvements', 'initiatives'])
   assert.deepEqual(ids(parseMenuLayout(text), 'data-insights'), ids(layout, 'data-insights'))
   // Unknown and foreign ids are dropped; a page missing from the order follows the ordered ones.
   const read = parseMenuLayout(JSON.stringify({ schema: 1, kind: 'menu-layout', groups: { 'data-insights': { acceptsPages: false, owners: [], pageOrder: ['risks', 'gone', 'mydash', 'risks'] } }, pages: {} }))
   assert.deepEqual(read.groups['data-insights'].pageOrder, ['risks'])
-  assert.deepEqual(ids(read, 'data-insights'), ['risks', 'teamcapacity', 'overview', 'pulse', 'pireview', 'improvements', 'initiatives'])
+  assert.deepEqual(ids(read, 'data-insights'), ['risks', 'teamcapacity', 'overview', 'pulse', 'pireview', 'people', 'improvements', 'initiatives'])
   // Merged with another save that changed the group's co-owners: both kept.
   const theirs = { ...emptyLayout(), groups: { 'data-insights': { acceptsPages: false, owners: ['a@example.com'] } } }
   const merged = parseMenuLayout(mergeMenuLayoutText(serializeMenuLayout(emptyLayout()), text, serializeMenuLayout(theirs), false))

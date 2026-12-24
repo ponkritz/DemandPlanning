@@ -47,7 +47,7 @@ test('UI-53, UI-54: every pop-up and drawer reads its width from the CSS variabl
 })
 
 test('UI-52: the Design defaults page — a summary with Edit… per settable tab, Save only after a change, one Reset that asks first, the person named (TC-UI-47)', () => {
-  assert.match(page, /<SectionTabs page="design"/, 'a tab per section')
+  assert.match(page, /<SectionIndex id="design"/, 'UI-63: its kinds in an index on the left')
   assert.match(page, /<SettingsSummary rows=\{editor\.summary\(current\)\} \/>/)
   assert.doesNotMatch(page.replace(/function EditTab[\s\S]*/, ''), /onChange=/, 'nothing on the page itself saves on a tick')
   assert.match(page, /disabled=\{Boolean\(blocked\)\}>Save</, 'Save only after a change (and with valid limits)')
@@ -89,6 +89,8 @@ test('UI-55: KPI cards — tiles per row and room from the Design defaults, Auto
   assert.match(ui, /data-per-row=\{kpiPerRow === 'auto' \? undefined : kpiPerRow\}/)
   for (const n of [4, 5, 6]) assert.ok(css.includes(`html body .metric-grid[data-per-row="${n}"]:not(.od-kpi-cards):not(.od-kpi){grid-template-columns:repeat(${n},minmax(0,1fr))}`), `${n} per row`)
   assert.match(css, /@media\(min-width:1000px\)\{html body \.metric-grid\[data-per-row="4"\]/, 'only on a wide screen')
+  // LIM-395: with Auto six tiles stand in two even rows of three.
+  assert.ok(read('src/App.css').includes('.metric-grid:not(.od-kpi-cards,.od-kpi):has(> article:nth-child(6):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}'))
 })
 
 test('UI-56: the Filter by column row starts as the Design default says (TC-UI-51)', () => {

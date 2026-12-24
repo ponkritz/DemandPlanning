@@ -3,6 +3,7 @@ import { applyPageLayout, clearOwnPageLayout, effectivePageLayout, loadOwnPageLa
 import { useTableDefaults } from './tableDesign'
 import { chooseTheme, readThemePreference, themeEvent, type ThemePreference } from '../theme'
 import type { StartView } from '../homeTiles'
+import { remembersPages, setRemembersPages } from '../pageMemory'
 import { Panel } from './ui'
 
 // SET-18: My settings → Look & feel — the settings of how the app looks, one tab each (the team's shared design defaults
@@ -47,5 +48,13 @@ export function StartViewPanel({ startView, onStartView, onCustomizeMenu }: { st
   return <Panel className="connection-panel look-panel" eyebrow="LOOK & FEEL" title="Start view and menu" info="Tiles open on Home with the menu hidden; Classic opens on My dashboard with the menu. Switching opens that start page. Customize menu pins, hides and orders the pages of your menu.">
     <div className="segmented" role="radiogroup" aria-label="Start view">{(['tiles', 'classic'] as const).map((value) => <button key={value} type="button" role="radio" aria-checked={startView === value} className={startView === value ? 'active' : ''} onClick={() => onStartView(value)}>{value === 'tiles' ? 'Tiles (Home)' : 'Classic (My dashboard)'}</button>)}</div>
     <div className="button-row"><button type="button" className="ghost" onClick={onCustomizeMenu}>Customize menu…</button></div>
+  </Panel>
+}
+
+// UI-87: what a page shows when it is opened again. Applied at once, on this computer (SET-18).
+export function RememberPanel() {
+  const [on, setOn] = useState(() => remembersPages())
+  return <Panel className="connection-panel look-panel" eyebrow="LOOK & FEEL" title="Tabs and filters" info="On: a page opens on the tab, period and filters you used last. Off: they last until you close the app or the browser tab, and every page then opens on its first tab with the team's filters. Your pinned pages, column choices and dashboards are always kept. Turned on again, the choices from before come back.">
+    <label className="checkbox-label"><input type="checkbox" checked={on} onChange={(event) => { setRemembersPages(event.target.checked); setOn(event.target.checked) }} />Remember my tabs and filters</label>
   </Panel>
 }

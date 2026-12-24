@@ -9,7 +9,7 @@ test('NFR-09: the built page carries a Content-Security-Policy — scripts from 
   assert.equal(policy['object-src'], "'none'")
   assert.equal(policy['form-action'], "'none'")
   assert.equal(policy['base-uri'], "'self'")
-  assert.equal(policy['frame-src'], "'none'", 'nothing may be framed (the Microsoft sign-in for SharePoint is in the backlog)')
+  assert.equal(policy['frame-src'], "'none'", 'nothing may be framed')
   assert.equal(policy['media-src'], "'self' file:", 'DOC-13: video only from the app\'s own files (the user guide\'s clips)')
   assert.match(policy['connect-src'], /https:/, 'requests to https hosts only (Azure DevOps, on-premises servers, GitHub, Graph)')
   assert.doesNotMatch(Object.values(policy).join(' '), /unsafe-eval|\*/, 'no eval, no wildcard host')

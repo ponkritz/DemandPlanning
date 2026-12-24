@@ -5,8 +5,7 @@ import { applyUpdate } from './storeUpdate'
 import { loadBrowserState, indexedStateRepository, createStateWriter, validateBackup } from './browserState'
 import { formatTime } from './format.ts'
 
-// The app data is kept in this browser (IndexedDB). What the team shares lives in the Git data repository (Git storage);
-// the SharePoint central storage is in the backlog (it was not functional).
+// The app data is kept in this browser (IndexedDB). What the team shares lives in the Git data repository (Git storage).
 export function useAppStore() {
   const [state, setState] = useState<AppState>(() => structuredClone(seedState))
   const [ready, setReady] = useState(false)

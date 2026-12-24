@@ -1,13 +1,12 @@
 // NFR-12 (TC-PERF-04): a Digital Platform page — and each stream read like it (Service Platform [Pedestal], a copy of
 // DP) — stays responsive with a large Release query and QMS-0025 board: the saved board is one array while nothing is
 // saved (KB-361: a new array at every render re-ran the QMS-0025 match without end on a copy of DP), the board's
-// candidates and each row's match are worked out once, the Possible QEs read an index per product, and the month texts
+// candidates and each row's match are worked out once, and the month texts
 // use one formatter. Every value is the same as before. Synthetic data only.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { savedBacklogItems, savedBoard } from '../src/azureRead.ts'
 import { dpBoardCandidates, dpBoardMatch, dpBoardMatchNow } from '../src/dpBoardMatch.ts'
-import { possibleQes, possibleQesScan } from '../src/dpBulk.ts'
 import { dpMilestoneText, dpMonthText } from '../src/dpMilestones.ts'
 import { applyUpdate } from '../src/storeUpdate.ts'
 
@@ -66,15 +65,12 @@ test('NFR-12: the QMS-0025 match of 3,000 DP rows on a board of 8,000 items is t
   assert.deepEqual(dpBoardMatch(rows[0], candidates, 90), dpBoardMatchNow(rows[0], candidates, 90))
 })
 
-test('NFR-12: the Possible QEs and the milestone texts of 3,000 DP rows take under 2 seconds and are the same as before (TC-PERF-04)', () => {
+test('NFR-12: the milestone texts of 3,000 DP rows take under 2 seconds (TC-PERF-04)', () => {
   const rows = dpRows(3000)
   const started = performance.now()
-  const qes = rows.map((row) => possibleQes(row, rows, 'Person 3'))
   const texts = rows.map((row) => [dpMonthText(row), dpMilestoneText(row)])
   const took = performance.now() - started
   assert.ok(took < 2000, `took ${Math.round(took)} ms`)
-  for (let index = 0; index < rows.length; index += 11) assert.deepEqual(qes[index], possibleQesScan(rows[index], rows, 'Person 3'))
-  assert.ok(qes.some((names) => names.length === 5), 'the earlier releases of a product name up to five people')
   assert.equal(texts[0][0], 'Jul 2026')
   assert.match(texts[0][1], /^DT: Jul 2026 Done ✓ · SFV: Jun 2026 Done ✓ · PRD: May 2026 Done ✓ · RPE: Apr 2026 Planned$/)
 })

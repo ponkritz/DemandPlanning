@@ -24,6 +24,9 @@ export const numberStyles = ['comma', 'dot', 'space'] as const
 export type NumberStyle = typeof numberStyles[number]
 // UI-58: the team's page layout (the person's own in Look & feel wins).
 export interface TeamPageLayout { top: number; right: number; bottom: number; left: number; border: boolean }
+// UI-86: the rows a table draws at most; the others are found with search or a filter and are in the export.
+export const rowLimits = [200, 500, 1000, 2000] as const
+export type RowLimit = typeof rowLimits[number]
 export interface TableDefaults {
   resize: boolean // drag a heading's edge to size a column
   reorder: boolean // drag a heading, or ↑ ↓ in Column options, to move a column
@@ -34,6 +37,7 @@ export interface TableDefaults {
   defaultDensity: TableDensity
   defaultWrap: boolean
   stripedRows: boolean // UI-51: every table's rows in alternating colours (off: as before)
+  rowLimit: RowLimit // UI-86
   excelDateFormat: ExcelDateFormat // how dates are shown in an Excel export (they are real date-times either way)
   chartDataLabels: boolean // UI-17: charts start with their values written on them (each chart can switch its own)
   // UI-47, UI-53: the widths of the three pop-up sizes (Modal default, wide, and the large editors) — % of the window
@@ -66,7 +70,7 @@ export const referenceScreen = 1440
 export const pageMarginRange = { min: 0, max: 64 } as const
 export const builtInPageLayout: TeamPageLayout = { top: 10, right: 20, bottom: 10, left: 20, border: true }
 export const tableDefaults: TableDefaults = {
-  resize: true, reorder: true, chooseColumns: true, wrapToggle: true, densityToggle: true, exportFormats: ['xlsx', 'csv'], defaultDensity: 'comfortable', defaultWrap: false, stripedRows: false, excelDateFormat: 'yyyy-mm-dd hh:mm', chartDataLabels: false,
+  resize: true, reorder: true, chooseColumns: true, wrapToggle: true, densityToggle: true, exportFormats: ['xlsx', 'csv'], defaultDensity: 'comfortable', defaultWrap: false, stripedRows: false, rowLimit: 1000, excelDateFormat: 'yyyy-mm-dd hh:mm', chartDataLabels: false,
   // On a 1440 px screen: 620, 680 and 1180 px (the fixed widths before UI-53), the drawer 520 px.
   popupWidth: { pct: 50, min: 480, max: 620 }, popupWideWidth: { pct: 50, min: 560, max: 680 }, popupLargeWidth: { pct: 90, min: 720, max: 1180 }, drawerWidth: { pct: 40, min: 400, max: 520 },
   kpiPerRow: 'auto', kpiSize: 'compact', filterRowOpen: false, filterBarFolded: false, dateFormat: 'builtin', hoursDecimals: 2, thousands: true, numberStyle: 'comma', pageLayout: builtInPageLayout,
@@ -109,6 +113,7 @@ export function normalizeTableDefaults(raw: unknown): TableDefaults {
   const formats = Array.isArray(value.exportFormats) ? [...new Set(value.exportFormats.filter((entry): entry is ExportFormat => entry === 'xlsx' || entry === 'csv'))] : tableDefaults.exportFormats
   return {
     resize: flag('resize'), reorder: flag('reorder'), chooseColumns: flag('chooseColumns'), wrapToggle: flag('wrapToggle'), densityToggle: flag('densityToggle'), defaultWrap: flag('defaultWrap'), stripedRows: flag('stripedRows'), chartDataLabels: flag('chartDataLabels'),
+    rowLimit: oneOf(rowLimits, value.rowLimit, tableDefaults.rowLimit),
     exportFormats: formats,
     defaultDensity: oneOf(['compact', 'comfortable'] as const, value.defaultDensity, tableDefaults.defaultDensity),
     excelDateFormat: oneOf(excelDateFormats, value.excelDateFormat, tableDefaults.excelDateFormat),
@@ -177,7 +182,6 @@ export function orderedIds(ids: string[], order: string[] = []) {
   const known = order.filter((id, index) => ids.includes(id) && order.indexOf(id) === index)
   return [...known, ...ids.filter((id) => !known.includes(id))]
 }
-export const moveId = (ids: string[], id: string, by: number) => { const from = ids.indexOf(id), to = from + by; if (from < 0 || to < 0 || to >= ids.length) return ids; const next = [...ids]; next.splice(from, 1); next.splice(to, 0, id); return next }
 export const moveIdTo = (ids: string[], id: string, target: string) => { const from = ids.indexOf(id), to = ids.indexOf(target); if (from < 0 || to < 0 || from === to) return ids; const next = [...ids]; next.splice(from, 1); next.splice(to, 0, id); return next }
 export function compareCells(a: CellValue, b: CellValue) {
   const empty = (value: CellValue) => value == null || value === ''

@@ -4,7 +4,8 @@ import { copyEpicFields, emptyEpicSetup, featureFromFields, fieldTypes, ifEmptyO
 import { fieldKey } from '../featureSetup'
 import type { EpicSetupStore } from '../useEpicSetup'
 import type { GitStorage } from '../useGitStorage'
-import { EmptyState, Notice, Panel, Pill } from './ui'
+import { EpicSelect, EpicsSelect } from './EpicPicker'
+import { EmptyState, Notice, Panel } from './ui'
 import { askConfirm } from '../confirm'
 
 // EPS-01…05 Admin → Feature setup: per Epic, the extra fields of a new Feature (Program, Platform…), where each goes
@@ -25,6 +26,7 @@ export function EpicSetupPanel({ setup, git, items, canEdit, canEditLists, secti
   const change = (next: EpicSetupFile) => { setDraft(next); setResult(null) }
   const boardEpics = items.filter((item) => item.workItemType === 'Epic' && item.state.toLowerCase() !== 'removed')
   const epics = [...new Map([...file.epics.map((entry) => [entry.epicId, { id: entry.epicId, title: entry.epicTitle }] as const), ...boardEpics.map((item) => [item.id, { id: item.id, title: item.title }] as const)]).values()].sort((a, b) => a.title.localeCompare(b.title) || a.id - b.id)
+  const hasFields = (id: number) => file.epics.some((item) => item.epicId === id && item.fields.length > 0)
   const chosen = epicId || file.epics[0]?.epicId || epics[0]?.id || 0
   const chosenTitle = epics.find((epic) => epic.id === chosen)?.title ?? ''
   const entry: EpicFields = file.epics.find((item) => item.epicId === chosen) ?? { epicId: chosen, epicTitle: chosenTitle, fields: [] }
@@ -51,7 +53,7 @@ export function EpicSetupPanel({ setup, git, items, canEdit, canEditLists, secti
     <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save to Git'}</button>
   </form>
   const notices = <>
-    {!git.connected && <Notice tone="info">Connect Git storage (My settings → Servers and PATs) to load and save the Epic setup{setup.file ? '; the one last loaded here still applies' : ''}.</Notice>}
+    {!git.connected && <Notice tone="info">Connect Git storage (My settings → Connections) to load and save the Epic setup{setup.file ? '; the one last loaded here still applies' : ''}.</Notice>}
     {git.connected && git.readOnly && <Notice tone="info">View only: your Git token can read but not save.</Notice>}
     {setup.error && <Notice tone="error">{setup.error}</Notice>}
   </>
@@ -74,8 +76,7 @@ export function EpicSetupPanel({ setup, git, items, canEdit, canEditLists, secti
     {notices}
     {!canEdit && <p className="muted">View only: your role is not allowed “Edit the Epic setup”.</p>}
     <div className="query-toolbar">
-      <label>Epic<select aria-label="Epic" value={chosen || ''} onChange={(event) => { setEpicId(Number(event.target.value)); setCopyTo([]) }}>{epics.length ? epics.map((epic) => <option key={epic.id} value={epic.id}>#{epic.id} {epic.title}{file.epics.some((item) => item.epicId === epic.id && item.fields.length) ? ' ●' : ''}</option>) : <option value="">Load the QMS-0025 board to list its Epics</option>}</select></label>
-      <small className="muted">● has fields</small>
+      <label>Epic<EpicSelect label="Epic" epics={epics.map((epic) => ({ ...epic, note: hasFields(epic.id) ? 'has fields' : undefined }))} value={chosen || undefined} onChange={(id) => { setEpicId(id ?? 0); setCopyTo([]) }} /></label>
     </div>
     {chosen > 0 && <>
       {entry.fields.length ? <div className="azure-table"><table className="epic-fields"><thead><tr><th>Field</th><th>Type</th><th>Values</th><th>If empty</th><th>Goes into</th><th>On-prem field</th><th /></tr></thead><tbody>{entry.fields.map((field, index) => <tr key={index}>
@@ -93,7 +94,7 @@ export function EpicSetupPanel({ setup, git, items, canEdit, canEditLists, secti
       {entry.fields.length > 0 && <div className="epic-preview"><strong>Example</strong><span>Title: {preview.title || '—'}</span><span>Description: {preview.lines.join(' · ') || '—'}</span>{(preview.blocked.length > 0 || preview.warned.length > 0) && <small className="muted">An empty {[...preview.blocked.map((label) => `${label} blocks`), ...preview.warned.map((label) => `${label} warns`)].join(', ')}.</small>}</div>}
       {editFields && entry.fields.length > 0 && <details className="epic-copy"><summary>Copy to Epics…</summary>
         <p className="muted">Gives the chosen Epics these fields and title pattern (replacing theirs), e.g. the Epics of one stream split by leader.</p>
-        <div className="epic-copy-list">{epics.filter((epic) => epic.id !== chosen).map((epic) => <label key={epic.id} className="inline-check"><input type="checkbox" checked={copyTo.includes(epic.id)} onChange={(event) => setCopyTo((current) => event.target.checked ? [...current, epic.id] : current.filter((id) => id !== epic.id))} />#{epic.id} {epic.title}{file.epics.some((item) => item.epicId === epic.id && item.fields.length) && <Pill tone="warning">has fields</Pill>}</label>)}</div>
+        <EpicsSelect label="Copy to" emptyLabel="No Epic" epics={epics.filter((epic) => epic.id !== chosen).map((epic) => ({ ...epic, note: hasFields(epic.id) ? 'has fields' : undefined }))} value={copyTo} onChange={setCopyTo} />
         <button type="button" className="ghost" disabled={!copyTo.length} onClick={() => { change(copyEpicFields(upsertEpicFields(file, { ...entry, epicTitle: entry.epicTitle || chosenTitle }), chosen, epics.filter((epic) => copyTo.includes(epic.id)))); setResult({ tone: 'success', text: `Copied to ${copyTo.length} Epic${copyTo.length === 1 ? '' : 's'} — Save to Git to keep it.` }); setCopyTo([]) }}>Copy to {copyTo.length || ''} Epic{copyTo.length === 1 ? '' : 's'}</button>
       </details>}
       {editFields && file.epics.some((item) => item.epicId === chosen) && <div className="button-row"><button type="button" className="text-button danger-text" onClick={async () => { if (await askConfirm({ eyebrow: 'SETTINGS · EPIC SETUP', title: `Remove the Epic setup of #${chosen}?`, body: `The Epic setup of #${chosen} is removed. New Features under it get no extra fields.`, action: 'Remove Epic setup', danger: true })) change({ ...file, epics: file.epics.filter((item) => item.epicId !== chosen) }) }}>Remove this Epic's setup</button></div>}

@@ -1,7 +1,7 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync } from 'node:fs'
-import { navigate, openPage, startApp, clickMeeting, classicMeeting } from './helpers.mjs'
+import { openPage, startApp, clickMeeting, classicMeeting, openPiFeatures, openPiSetup } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { syntheticDeckTemplate } from './deckTemplate.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
@@ -101,13 +101,11 @@ test('TC-PIR-119: the Scrum Master uploads the team’s PowerPoint template (an 
   await page.addLocatorHandler(guide, () => guide.getByRole('button', { name: 'Close', exact: true }).last().click())
   await page.reload()
   await page.locator('.sidebar nav').waitFor()
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
 
   // Admin → Feature & PI setup → PI Review form → Meeting template: none yet; the placeholders listed.
-  await navigate(page, 'PI Review setup')
-  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PowerPoint template' })
-  if (await tab.count()) await tab.click()
+  await openPiSetup(page)
   const panel = page.locator('article.pir-deck-template')
   await panel.getByText('None: Download .pptx, Conduct PI Meeting (and its copy in Git) and Open PI Meeting use the built-in look').waitFor()
   await panel.getByText('Slide 1: Title · slide 2: person divider · slide 3: Feature slide · last slide (of more than three): closing slide').waitFor()
@@ -132,7 +130,7 @@ test('TC-PIR-119: the Scrum Master uploads the team’s PowerPoint template (an 
   await panel.getByRole('button', { name: 'Replace template…', exact: true }).waitFor()
 
   // PI Review → Download .pptx.
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
   await shot(page.getByRole('button', { name: 'Download .pptx', exact: true }).locator('..'), 'pi-pptx-2-page-actions')
   const [download] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Download .pptx', exact: true }))])
@@ -192,9 +190,7 @@ test('TC-PIR-167: the Scrum Master builds the PI Review Meeting with sections pe
   await page.locator('.sidebar nav').waitFor()
 
   // The template of five slides: slide 4 ignored, slide 5 the closing slide — said after the upload.
-  await navigate(page, 'PI Review setup')
-  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PowerPoint template' })
-  if (await tab.count()) await tab.click()
+  await openPiSetup(page)
   const panel = page.locator('article.pir-deck-template')
   await panel.getByText('None: Download .pptx, Conduct PI Meeting (and its copy in Git) and Open PI Meeting use the built-in look').waitFor()
   await panel.locator('input[type="file"]').setInputFiles({ name: 'team-template.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: Buffer.from(syntheticDeckTemplate()) })
@@ -203,7 +199,7 @@ test('TC-PIR-167: the Scrum Master builds the PI Review Meeting with sections pe
 
   // Conduct PI Meeting: the HTML deck — a divider per person (name order), their Feature slides, then one Releases per
   // Epic slide per Epic in the groups' order.
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
   const [htmlDownload] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   const html = readFileSync(await htmlDownload.path(), 'utf8')
@@ -269,15 +265,13 @@ test('TC-PIR-175: the Scrum Master builds the HTML PI Review Meeting in the team
   await page.reload()
   await page.locator('.sidebar nav').waitFor()
 
-  await navigate(page, 'PI Review setup')
-  const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PowerPoint template' })
-  if (await tab.count()) await tab.click()
+  await openPiSetup(page)
   const panel = page.locator('article.pir-deck-template')
   await panel.getByText('None: Download .pptx, Conduct PI Meeting (and its copy in Git) and Open PI Meeting use the built-in look').waitFor()
   await panel.locator('input[type="file"]').setInputFiles({ name: 'team-template.pptx', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', buffer: Buffer.from(syntheticDeckTemplate({ look: true })) })
   await panel.getByText(/^In Storage \(\d+ KB\), pi-meeting-template\.pptx in example\/storage$/).waitFor()
 
-  await navigate(page, 'PI Review')
+  await openPiFeatures(page)
   await page.locator('.pir-table tr[data-row-key="example/project/213"]').waitFor()
   const [htmlDownload] = await Promise.all([page.waitForEvent('download'), clickMeeting(page.getByRole('button', { name: 'Conduct PI Meeting', exact: true }))])
   await page.getByText(/slides, in the team template\)/).first().waitFor()
@@ -351,9 +345,7 @@ test('TC-PIR-248: the Scrum Master’s refused templates, Remove template with i
     await page.addLocatorHandler(guide, () => guide.getByRole('button', { name: 'Close', exact: true }).last().click())
     await page.reload()
     await page.locator('.sidebar nav').waitFor()
-    await navigate(page, 'PI Review setup')
-    const tab = page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'PowerPoint template' })
-    if (await tab.count()) await tab.click()
+    await openPiSetup(page)
     return { ...opened, panel: page.locator('article.pir-deck-template') }
   }
   const { page, context, errors, panel } = await setup()

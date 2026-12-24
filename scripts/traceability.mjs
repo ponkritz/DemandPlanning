@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url'
 const docs = new URL('../docs/', import.meta.url)
 // Line endings are normalised: a Windows checkout (CI) may have CRLF.
 const read = (file) => readFileSync(new URL(file, docs), 'utf8').replace(/\r\n/g, '\n')
+// Retired requirements and their test cases are kept apart, in one document (DOC-28).
+export const retiredFile = 'RETIRED-REQUIREMENTS.md'
 const out = fileURLToPath(new URL('TRACEABILITY-MATRIX.md', docs))
 
 const cells = (line) => line.slice(1, -1).split(/(?<!\\)\|/).map((cell) => cell.trim())
@@ -29,7 +31,7 @@ const byTc = (a, b) => { const [pa, na] = tcKey(a), [pb, nb] = tcKey(b); return 
 const list = (ids, sort = byId) => [...new Set(ids)].sort(sort).join(', ') || '—'
 
 export function readRequirements() {
-  const srs = read('REQUIREMENTS-SPECIFICATION.md')
+  const srs = `${read('REQUIREMENTS-SPECIFICATION.md')}\n${read(retiredFile)}`
   const useCases = [], userReqs = [], systemReqs = [], detailed = []
   for (const line of srs.split('\n')) {
     if (!line.startsWith('| ')) continue
@@ -54,7 +56,7 @@ export function readRequirements() {
 }
 
 export function readTestCases() {
-  const plan = read('TEST-PLAN.md')
+  const plan = `${read('TEST-PLAN.md')}\n${read(retiredFile)}`
   const cases = []
   for (const match of plan.matchAll(/^\*\*(TC-[A-Z]+-\d+) ([^*]+)\*\* — (\*\(Retired[^)]*\)\* )?Req ([^\n]*)$/gm)) {
     const [, id, title, retired, rest] = match
@@ -139,6 +141,10 @@ export function build() {
   for (const id of ids.filter((id, i) => ids.indexOf(id) !== i)) gaps.push(`${id} is defined twice`)
   const tcIds = cases.map((tc) => tc.id)
   for (const id of tcIds.filter((id, i) => tcIds.indexOf(id) !== i)) gaps.push(`${id} is defined twice`)
+
+  // DOC-28: the documents in force hold no retired row or test case.
+  for (const m of read('REQUIREMENTS-SPECIFICATION.md').matchAll(/^\| ([A-Z]{2,4}-\d+) \| \*\(Retired/gm)) gaps.push(`${m[1]} is retired: move it to ${retiredFile}`)
+  for (const m of read('TEST-PLAN.md').matchAll(/^\*\*(TC-[A-Z]+-\d+) [^*]+\*\* — \*\(Retired/gm)) gaps.push(`${m[1]} is retired: move it to ${retiredFile}`)
 
   const lines = []
   const push = (...text) => lines.push(...text)

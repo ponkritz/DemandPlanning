@@ -33,7 +33,7 @@ test('CAP-63, CAP-64, ACT-28: planned leave (Original Estimate only) comes off t
   const figures = tiles(month())
   assert.deepEqual([figures.capacity, figures.plan, figures.percent], [64, 40, 63], 'Capacity 168 − 88 − 16 = 64 h; Planned 40 h; 40 ÷ 64 = 63 %')
   assert.equal(figures.dashboardPlan, 40, 'My dashboard / Dashboard: the same Planned')
-  assert.equal(figures.hint, '168h contractual − 88h leave − 16h holiday')
+  assert.equal(figures.hint, '168h Funded Hours − 88h leave − 16h holiday')
   const person = asha(month())
   assert.deepEqual([person.funded, person.absence, person.absenceByKind.PTO, person.absenceByKind['Public holiday'], person.available], [168, 104, 88, 16, 64])
 })
@@ -42,7 +42,7 @@ test('CAP-63: leave booked as Completed Work only deducts the same; with both fi
   assert.equal(tiles(month({ completedWork: 88 })).capacity, 64, '88 h completed: 168 − 88 − 16')
   const both = tiles(month({ originalEstimate: 88, completedWork: 40 }))
   assert.equal(both.capacity, 112, 'actual if recorded: 168 − 40 − 16')
-  assert.equal(both.hint, '168h contractual − 40h leave − 16h holiday')
+  assert.equal(both.hint, '168h Funded Hours − 40h leave − 16h holiday')
   assert.equal(tiles(month({ originalEstimate: 88, completedWork: 0 })).capacity, 64, 'Completed Work 0 counts as not recorded: the plan applies')
 })
 

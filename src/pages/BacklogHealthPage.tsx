@@ -1,3 +1,4 @@
+import { useAskedTab } from '../askedTab'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useCan } from '../useCan'
 import { DataTable } from '../components/DataTable'
@@ -37,7 +38,8 @@ export function BacklogHealthPage({ azure, store }: { azure: AzureWorkspace; sto
   const absenceEpicId = capacityContext(store.state).absenceEpicId
   const [iterations, setIterations] = useState<AzureIteration[] | null>(null)
   const [iterationError, setIterationError] = useState('')
-  const [list, setList] = useState<List>('sprints')
+  const asked = useAskedTab('health')
+  const [list, setList] = useState<List>(() => lists.find((entry) => entry.key === asked)?.key ?? 'sprints')
   const [shownTypes, setShownTypes] = useState<string[]>([...types])
   const [search, setSearch] = useState('')
   const [openOnly, setOpenOnly] = useState(true)

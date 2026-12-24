@@ -17,7 +17,7 @@ This plan says what is under configuration control, how each item is identified 
 | Shared team configuration | The private data repository (default `example-org/InD_DemandPlanningStorage`): `azure-views.json` (connections and stream mapping), `access.json` (roles), `feature-setup.json`, the Monthly pack setup and template, the planning data (one file per part in `setup/` next to the data file, GIT-41; `planning-data.json` kept unchanged as the copy apps older than v15 read until a later release removes it, LIM-380, OI-23), snapshots and analysis files, the On-Demand pages in `on-demand/` (one file or folder per page, named `<page name>--<page id>`, OND-120; `on-demand/app-update-required.json` names the oldest app version that reads them, OND-121) | Git commit history of that repository | The app, by users whose role allows it (Manage shared settings for the setup files); every save is a commit |
 | Per-user configuration | Browser or desktop local storage: PATs (one per server), connections, view preferences | Not identified; never shared | The user; PATs never leave the device (no Git or backups) |
 
-Not configuration items: local `node_modules`, `dist/` and `release/` build folders, and data in Azure DevOps, Windchill or SharePoint — the KPI tracker workbook — (owned by those systems).
+Not configuration items: local `node_modules`, `dist/` and `release/` build folders, and data in Azure DevOps or Windchill (owned by those systems).
 
 ## 2. Identification
 
@@ -38,10 +38,10 @@ A **baseline** is a tagged version: the source, documents, lockfile and workflow
 Every change is a pull request to `main`:
 
 1. Start from the request: requirement rows, test cases and document changes are identified first (CLAUDE.md; DEVELOPMENT-PROCESS.md §4).
-2. In the same pull request: the code, the tests, the documents (requirements, test plan, UAT, README, known issues, DFMEA, security assessment, software components, and the SWBOM when the lockfile changed, as they apply) and **one change note** `docs/changes/<name>.md` with the bump type (§2) and the release-notes text ([changes/README.md](changes/README.md)). The pull request does not change the version, the top of RELEASE-NOTES.md or the traceability matrix: CI writes them after the merge (CI-09, CI-11), so open pull requests do not conflict on them.
+2. In the same pull request: the code, the tests, the documents (requirements, test plan, UAT, README, known issues, DFMEA, security assessment, software components, and the SWBOM when the lockfile changed, as they apply) and **one change note** `docs/changes/<name>.md` with the bump type (§2) and the release-notes text ([changes/README.md](changes/README.md)). The pull request does not change the version, the top of RELEASE-NOTES.md, the traceability matrix or the row counts of DFMEA.md §7 and KNOWN-ISSUES.md: CI writes them after the merge (CI-09, CI-11), so open pull requests do not conflict on them.
 3. Before pushing: `npx tsc -b`, `pnpm lint`, `pnpm test` (includes the traceability, SWBOM, change-note and release-notes checks), `pnpm build:web`, `pnpm test:e2e` when the UI changed.
 4. CI runs on the pull request (Windows packaging, unit tests, E2E); the pull request is merged (squash) only when CI is green, with the expected head revision.
-5. After the merge: the job *Write release commit* turns the change notes into the version, its release-notes entry and the regenerated SWBOM and traceability matrix, and pushes them as one release commit; CI builds and publishes that commit, tags it `vX.Y.Z` and publishes its release (§5). Nobody tags or bumps by hand.
+5. After the merge: the job *Write release commit* turns the change notes into the version, its release-notes entry and the regenerated SWBOM, traceability matrix and row counts, and pushes them as one release commit; CI builds and publishes that commit, tags it `vX.Y.Z` and publishes its release (§5). Nobody tags or bumps by hand.
 
 Emergency fixes follow the same steps; there is no path to `main` that skips CI.
 
@@ -72,6 +72,7 @@ Automatic, on every pull request and merge (`pnpm test`, CI):
 - `tests/release-notes.test.mjs` (TC-CI-06): the release job runs on main after the Windows, macOS and end-to-end jobs, takes its notes from the version's entry and leaves an existing release alone.
 - `tests/release-notes.test.mjs`: the newest version in RELEASE-NOTES.md is the version in `package.json`, versions are unique and in descending order, and every version has an entry.
 - `scripts/traceability.mjs --check`: the traceability matrix is current and complete.
+- `tests/validation-package.test.mjs`: IDs are unique; on main the counts of DFMEA.md and KNOWN-ISSUES.md are current (`scripts/release-changes.mjs --counts` writes them).
 - `scripts/swbom.mjs --check` (in `tests/swbom.test.mjs`): the SWBOM lists exactly the lockfile's components.
 - `pnpm install --frozen-lockfile`: the build uses exactly the locked components.
 

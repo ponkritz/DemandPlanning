@@ -57,7 +57,7 @@ export function useLoadJobs({ git, azure, windchill, access, setupSynced, starte
   // Streams file) —; one job at a time; a failed job brings the pop-up back in its failed state.
   const [streamsRun, setStreamsRun] = useState<{ failed?: string[] }>({})
   const loadRunning = useSyncExternalStore(subscribeJobs, loadJobRunning)
-  // GIT-36…GIT-38: the pop-up starts Load latest Release Details; My settings → Servers and PATs starts Load
+  // GIT-36…GIT-38: the pop-up starts Load latest Release Details; My settings → Connections starts Load
   // everything. One at a time: while either runs, neither starts. A failure of either brings the pop-up back failed
   // while the Streams file is not loaded here.
   const startJob = (kind: LoadKind) => {

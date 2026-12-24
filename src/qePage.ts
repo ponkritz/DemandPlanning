@@ -28,14 +28,17 @@ export const qeColumnChoices = (page: Pick<QePageRef, 'columns'> | null | undefi
 // there are none: 'not-set' (no page or a column not chosen, or no longer on the page), 'missing' (the page is not
 // there or not loaded).
 export interface QeEntry { product: string; qe: string }
-export type QeSource = { rows: QeEntry[] } | { problem: 'not-set' | 'missing' }
+// DPF-03: possible — the same rows with their Possible QEs, when that column is chosen (and still on the page).
+export type QeSource = { rows: QeEntry[]; possible?: QeEntry[] } | { problem: 'not-set' | 'missing' }
 export function qeSourceOf(page: OnDemandPage | null | undefined, setting: QePageSetting | undefined): QeSource {
   if (!setting?.pageId || !setting.matchColumn || !setting.qeColumn) return { problem: 'not-set' }
   if (!page || page.id !== setting.pageId) return { problem: 'missing' }
   const match = page.columns.find((column) => column.id === setting.matchColumn), qe = page.columns.find((column) => column.id === setting.qeColumn)
   if (!match || !qe) return { problem: 'not-set' }
   const shown = (column: OnDemandColumn, row: OnDemandPage['rows'][number]) => cellText(currentValue(column, row)).trim()
-  return { rows: page.rows.filter((row) => !row.hidden).map((row) => ({ product: shown(match, row), qe: shown(qe, row) })).filter((entry) => entry.product && entry.qe) }
+  const entries = (column: OnDemandColumn) => page.rows.filter((row) => !row.hidden).map((row) => ({ product: shown(match, row), qe: shown(column, row) })).filter((entry) => entry.product && entry.qe)
+  const possible = setting.possibleColumn ? page.columns.find((column) => column.id === setting.possibleColumn) : undefined
+  return { rows: entries(qe), ...(possible ? { possible: entries(possible) } : {}) }
 }
 
 // EPS-09: an older setup that names only QE Mapping columns (qeColumns) — they are not guessed on the page; the setup

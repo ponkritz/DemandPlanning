@@ -1,28 +1,27 @@
 import { useState } from 'react'
 import { confirmReplace, defaultGitPath, defaultGitRepository } from '../gitStorage'
 import type { GitStorage } from '../useGitStorage'
-import { Modal, Notice, Panel, Pill, RequiredLegend, RequiredMark, SettingsSummary, type Tone } from './ui'
+import { Modal, Notice, Pill, RequiredLegend, RequiredMark, type Tone } from './ui'
 
 const tone: Record<GitStorage['status'], Tone> = { off: 'neutral', loading: 'info', synced: 'open', empty: 'warning', saving: 'info', error: 'danger', conflict: 'danger' }
 const label: Record<GitStorage['status'], string> = { off: 'Not connected', loading: 'Loading', synced: 'Synced', empty: 'File not created', saving: 'Saving', error: 'Error', conflict: 'Conflict' }
 
-// Settings: where the planning data file lives and the token that reads and writes it. The form starts with the team's
-// data repository (defaultGitRepository), so a new user only pastes a token.
-// GIT-13: the form is filled again each time it opens, from the connection in use then (it changes after the panel
-// was shown, e.g. by Switch, GIT-24), so it never offers an earlier repository.
-export function GitStoragePanel({ git }: { git: GitStorage }) {
-  const [open, setOpen] = useState(false)
-  // The connection is edited in a pop-up; the panel shows where the data lives and the actions on it.
-  return <Panel className="connection-panel admin-section" eyebrow="PLANNING DATA" title="Git storage" info="The people (region / role mapping), the capacity settings, setup links, Table defaults and the release-source settings (and the baseline rules and release scopes of the removed Baselines page, kept as they are for older app versions) are saved as one JSON file per part in the folder setup/ next to the data file, in a private GitHub repository; every save is one commit of the parts that changed. The data file itself is read only until the parts exist. Use a separate private repository (not the app's), with a fine-grained token limited to it with Contents: Read and write. The token stays in this browser." action={<Pill tone={tone[git.status]}>{label[git.status]}</Pill>}>
-    {git.config ? <SettingsSummary rows={[['Repository', `${git.config.owner}/${git.config.repo}`], ['Branch', git.config.branch], ['Data file', git.config.path], ['Token', git.connected ? git.readOnly ? 'Saved here · read only' : 'Saved here' : 'Not entered']]} /> : <p className="muted">Not connected: the shared setup (connections, Feature setup, holidays and activities, regions and roles) comes from a private GitHub repository your team uses.</p>}
-    <div className="button-row"><button type="button" className={git.connected ? 'ghost' : 'primary'} onClick={() => setOpen(true)}>{git.connected ? 'Change connection…' : 'Connect Git storage…'}</button>{git.connected && <><button type="button" className="ghost" disabled={git.status === 'loading' || git.status === 'saving'} onClick={() => void confirmReplace(git.dirty, git.status === 'conflict').then((yes) => { if (yes) void git.load() })}>Load latest</button><button type="button" className="ghost" onClick={git.disconnect}>Disconnect</button></>}</div>
-    {open && <Modal title={git.connected ? 'Change Git storage' : 'Connect Git storage'} eyebrow="SETTINGS · STORAGE" wide form onClose={() => setOpen(false)}>
-      <GitConnectionForm git={git} onDone={() => setOpen(false)} onCancel={() => setOpen(false)} />
-    </Modal>}
+// CON-260, GIT-13: the pop-up and the messages of the Git storage row of My settings → Connections. The form starts with
+// the team's data repository (defaultGitRepository) and is filled again each time it opens, from the connection in use
+// then (it changes after the page was shown, e.g. by Switch, GIT-24), so it never offers an earlier repository.
+export const gitTone = (git: GitStorage) => tone[git.status], gitLabel = (git: GitStorage) => git.connected && git.readOnly && git.status === 'synced' ? 'Read only' : label[git.status]
+export function GitStorageDialog({ git, onClose }: { git: GitStorage; onClose: () => void }) {
+  return <Modal title={git.connected ? 'Change Git storage' : 'Connect Git storage'} eyebrow="MY SETTINGS · CONNECTIONS" wide form onClose={onClose}>
+    <GitConnectionForm git={git} onDone={onClose} onCancel={onClose} />
+  </Modal>
+}
+export const loadLatest = (git: GitStorage) => { void confirmReplace(git.dirty, git.status === 'conflict').then((yes) => { if (yes) void git.load() }) }
+export function GitStorageNotices({ git }: { git: GitStorage }) {
+  return <>
     {/* GIT-25, GIT-26: the connection setup not synced (repository unreadable), or first synced from another repository. */}
     {git.viewsAlert && <Notice tone="warning" className="git-views-alert">{git.viewsAlert}</Notice>}
     {git.message && <Notice tone={git.status === 'error' || git.status === 'conflict' ? 'error' : git.status === 'empty' ? 'warning' : 'info'}>{git.message}{git.history && git.connected && <> · <a href={git.history} target="_blank" rel="noreferrer">History in GitHub</a></>}</Notice>}
-  </Panel>
+  </>
 }
 
 // The Git storage connection form (repository, branch, data file — whose folder holds every shared file — and token):

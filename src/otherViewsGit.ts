@@ -44,7 +44,7 @@ export async function readUnassigned(config: GitConfig, token: string, fetchImpl
 }
 export async function readOwnOtherViews(config: GitConfig, token: string, email: string, fetchImpl: Fetch = gitFetch) {
   const path = otherViewsPath(email)
-  if (!path) throw new Error('Set your work email (My settings) to keep your own Other views.')
+  if (!path) throw new Error('Read your work email from your token (My settings) to keep your own Other views.')
   const file = await readTextFile(siblingConfig(config, path), token, fetchImpl)
   return { views: parseOwnOtherViews(file.text, email), sha: file.sha, path }
 }
@@ -52,7 +52,7 @@ export async function readOwnOtherViews(config: GitConfig, token: string, email:
 // CON-120: this person's Other views saved to their file, merged with what is there (removed: the ids taken out).
 export async function saveOwnOtherViewsInGit(config: GitConfig, token: string, email: string, here: AzureConnectionProfileSummary[], removed: string[], message: string, fetchImpl: Fetch = gitFetch): Promise<{ views: OtherView[]; changed: boolean; sha: string | null; path: string }> {
   const path = otherViewsPath(email)
-  if (!path) throw new Error('Set your work email (My settings) to keep your own Other views.')
+  if (!path) throw new Error('Read your work email from your token (My settings) to keep your own Other views.')
   const target = siblingConfig(config, path)
   return withConflictRetry(async () => {
     const file = await readTextFile(target, token, fetchImpl)

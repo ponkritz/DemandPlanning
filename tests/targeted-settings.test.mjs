@@ -1,12 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { alsoUsedBy, canChangeSetting, changeSettingLabel, countedStreams, fixedCountsStream, insightSettings, itemSettingFor, itemSettings, pageSettingLists, settingsCatalogue, settingsEyebrow, settingTitle } from '../src/pageSettings.ts'
+import { alsoUsedBy, canChangeSetting, changeSettingLabel, insightSettings, itemSettingFor, itemSettings, pageSettingLists, settingsCatalogue, settingsEyebrow, settingTitle } from '../src/pageSettings.ts'
 import { applyCapacityPart, capacityPartFields, capacityPartProblem, capacityParts, capacityPartValues, mergeThresholdGroups, settingValueText, thresholdFieldsOf, thresholdProblems, thresholdSave } from '../src/settingSaves.ts'
 import { normalizeCapacitySettings } from '../src/capacity.ts'
 import { defaultInsightThresholds, thresholdFields } from '../src/insightThresholds.ts'
 import { defaultPolicy } from '../src/access.ts'
-import { countStreams } from '../src/releaseSource.ts'
 
 // SET-46…SET-54: targeted settings — the catalogue of shared settings (one definition, one editor each), the item ⚙s
 // per page, who sees which ⚙, and the per-setting saves (a save writes only that setting). Synthetic data only.
@@ -29,7 +28,6 @@ test('SET-47: the catalogue — every setting once, with its name, its shared fi
   assert.deepEqual(rights['Holidays and common activities'], ['capacity.time'])
   assert.deepEqual(rights['Capacity roles'], ['people.capacityRoles'])
   assert.deepEqual(rights['Month locks'], ['capacity.periods'])
-  assert.deepEqual(rights['Release counts'], ['release.counts'])
   assert.deepEqual(rights['Stream mapping'], ['streams.manage', 'streams.options'])
   assert.deepEqual(rights['Release Classification'], ['setup.feature', 'setup.epic'])
   assert.deepEqual(rights['Setup per Epic'], ['setup.feature', 'setup.epic'])
@@ -55,15 +53,14 @@ test('SET-48…SET-51: the item ⚙ of each tile / panel opens the setting behin
   assert.deepEqual(itemSettings.teamcapacity, { deductions: 'deductions', fullCapacity: 'hoursPerDay', holidays: 'sharedTime', pto: 'bucketRules', actual: 'bands',
     health: 'thr:health', forecast: 'thr:forecast', accuracy: 'thr:accuracy', momentum: 'thr:momentum', resilience: 'thr:resilience', unusual: 'thr:unusual', monitor: 'thr:monitor' }, 'CAP-82: the Actual work tile → Utilization bands (with Actuals not completed below); CAP-89: the panels of Team overview’s tabs as there')
   assert.deepEqual(Object.keys(itemSettings), ['activities', 'mywork', 'mydash', 'overview', 'teamcapacity', 'pulse', 'release', 'risks', 'improvements', 'initiatives'], 'no item ⚙ of the removed Planning Overview and Capacity vs Actual (NAV-56)')
-  assert.deepEqual(itemSettings.pulse, { releases: 'counts', pack: 'pack', npra: 'npra' })
-  assert.deepEqual(itemSettings.release, { counts: 'counts' })
+  assert.deepEqual(itemSettings.pulse, { pack: 'pack', npra: 'npra' })
+  assert.deepEqual(itemSettings.release, {})
   // Every item ⚙ of a page opens a setting the page ⚙ lists too (thr:monitor: its two insights) — one click either way.
   for (const [page, items] of Object.entries(itemSettings)) for (const id of Object.values(items)) {
     const listed = id === 'thr:monitor' ? ['thr:persistent', 'thr:concentration'] : [id]
     for (const entry of listed) assert.ok(pageSettingLists[page].includes(entry), `${page}: ${entry} is in the page ⚙ list`)
   }
   assert.equal(changeSettingLabel('deductions'), 'Change Standard deductions')
-  assert.equal(changeSettingLabel('counts', 'DP'), 'Change Release counts of Digital Platform', 'a row of a table names its stream')
   assert.equal(settingTitle('thr:health'), 'Insight thresholds: Plan health')
   assert.equal(settingsEyebrow('Time Writing'), 'SETTINGS · TIME WRITING')
 })
@@ -85,10 +82,6 @@ test('SET-53: an item ⚙ only with a right that changes its setting; none witho
   // An item the page does not have, and a page without settings: nothing.
   assert.equal(itemSettingFor('mywork', 'capacity', toolOwner), null)
   assert.equal(itemSettingFor(null, 'capacity', toolOwner), null)
-  // Release counts exist for CP, DP and IOCC only — on a Release Details page and on a row of Pulse Check.
-  for (const stream of ['CP', 'DP', 'IOCC']) { assert.ok(itemSettingFor('release', 'counts', toolOwner, stream)); assert.ok(itemSettingFor('pulse', 'releases', toolOwner, stream)) }
-  for (const stream of ['Content', 'S&S IT', 'Tool Validations']) { assert.equal(itemSettingFor('release', 'counts', toolOwner, stream), null, stream); assert.equal(itemSettingFor('pulse', 'releases', toolOwner, stream), null, stream) }
-  assert.equal(itemSettingFor('release', 'counts', toolOwner), null, 'a Release Details page needs its stream')
   assert.equal(canChangeSetting('releaseClass', toolOwner, 'release', 'CP'), false)
   assert.equal(canChangeSetting('mapping', only('streams.options'), 'release', 'CP'), true, 'the Epics to match Features in')
 })
@@ -97,7 +90,6 @@ test('SET-46: "Also used by" names the other pages whose list has the setting', 
   assert.equal(alsoUsedBy('deductions', 'activities'), 'Also used by My dashboard, Team overview and Team Capacity.')
   assert.equal(alsoUsedBy('locks', 'activities'), '', 'used on Time Writing only')
   assert.equal(alsoUsedBy('pack', 'pulse'), '')
-  assert.equal(alsoUsedBy('counts', 'pulse'), 'Also used by Team overview, Team Capacity and the Release Details pages.', 'CAP-89: the Delivery tile on Team Capacity too')
   assert.equal(alsoUsedBy('thr:monitor', 'overview'), 'Also used by Team Capacity.', 'CAP-89: the Workload tab shows the panel too')
   assert.equal(alsoUsedBy('absenceEpic', 'mywork'), 'Also used by Time Writing, My dashboard and Team Capacity.')
 })
@@ -175,7 +167,7 @@ test('SET-47: the thresholds of one insight are saved merged with the others', (
 })
 
 test('SET-52: the current value of a setting in short', () => {
-  const context = { settings: saved(), month: '2026-11', stream: 'DP', counts: { DP: { '2026-11': { completed: 3 } } } }
+  const context = { settings: saved(), month: '2026-11', stream: 'DP' }
   assert.equal(settingValueText('deductions', context), 'Travel 4 h · Breaks 6 h · Meetings 8 h')
   assert.equal(settingValueText('hoursPerDay', context), '7.5 h')
   assert.equal(settingValueText('absenceEpic', context), '#4242')
@@ -183,9 +175,6 @@ test('SET-52: the current value of a setting in short', () => {
   assert.equal(settingValueText('npra', context), '12 h per person per month')
   assert.equal(settingValueText('locks', context), 'Plan: last day 2026-11-09 · actuals: 2026-12-03')
   assert.equal(settingValueText('thr:health', context), '80 points · 60 points')
-  assert.equal(settingValueText('counts', context), 'Completed 3 · Supported — entered')
-  assert.equal(settingValueText('counts', { ...context, month: '2026-10' }), 'None entered')
-  assert.equal(settingValueText('counts', { ...context, stream: undefined }), '')
   for (const id of Object.keys(settingsCatalogue)) assert.equal(typeof settingValueText(id, context), 'string', id)
 })
 
@@ -198,18 +187,6 @@ test('SET-54: every ⚙ that opens settings shares one class, drawn with the set
   const source = (file) => readFileSync(new URL(`../src/components/${file}`, import.meta.url), 'utf8')
   assert.equal(source('PageSettings.tsx').match(/className="ghost settings-gear /g).length, 2, 'the item ⚙ and the page ⚙')
   assert.match(source('PiFormSetupPanel.tsx'), /className="ghost settings-gear pir-setup-gear"/, '⚙ PI Review Setup')
-})
-
-test('SET-51: Release counts fixed to a stream without counts show nothing — never the counts of another stream', () => {
-  // One list: the streams with a counts ⚙ are the streams Release counts are kept for (releaseSource.ts).
-  assert.deepEqual([...countedStreams], [...countStreams])
-  for (const stream of countStreams) assert.equal(fixedCountsStream(stream), stream)
-  for (const stream of ['Content', 'S&S IT', 'Tool Validations', 'cp', '', undefined, 'constructor']) assert.equal(fixedCountsStream(stream), null, `${stream}: no editor`)
-  // The editor uses it: fixed to such a stream it renders nothing instead of falling back to the first stream.
-  const source = readFileSync(new URL('../src/components/ReleaseCounts.tsx', import.meta.url), 'utf8')
-  assert.ok(source.includes('if (fixed && !fixedCountsStream(initialStream)) return null'))
-  // A Release Details page's ⚙ passes the month its tiles show, as Pulse Check's Releases does.
-  assert.ok(readFileSync(new URL('../src/components/ReleasePage.tsx', import.meta.url), 'utf8').includes("gear('counts', { month })"))
 })
 
 test('SET-47: the Changes entry of a capacity setting states the value as stored, not rounded', () => {
@@ -236,7 +213,7 @@ test('SET-53: an item ⚙ only for the page’s own items — a name inherited f
 
 test('SET-53: in View as every editor of a ⚙ pop-up is read only — disabled, and its saves write nothing', () => {
   const admin = readFileSync(new URL('../src/pages/AdminPage.tsx', import.meta.url), 'utf8')
-  const popUp = admin.slice(admin.indexOf('  if (only) {'), admin.indexOf('  // SET-42: PI Review setup says in one sentence'))
+  const popUp = admin.slice(admin.indexOf('  if (only) {'), admin.indexOf('  // CAP-120: the page People'))
   assert.ok(popUp.includes('<fieldset disabled={Boolean(only.blocked)} className="plain-fieldset">'))
   // Every way out of the pop-up branch goes through the read-only wrapper; the capacity form takes `blocked` itself.
   const returns = popUp.split('\n').filter((line) => /\breturn\b/.test(line))

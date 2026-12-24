@@ -1,6 +1,6 @@
 // PIR-51…PIR-62 The settings of the PI Review Meeting presentation, kept with the PI Review
 // form setup in Git (pi-review-form.json, `meeting`; schema 2 — a file without them, schema 1, still loads with the
-// defaults below) and edited in Admin → PI Review setup → Meeting presentation by the holders of
+// defaults below) and edited in PI Review → Setup → Meeting presentation by the holders of
 // "PI Review: set up the review form" (others read only):
 // - the release-based streams whose releases and long-running Features the meeting shows (none ticked by default);
 // - "Long-running after (months)" (PIR-85): a number of calendar months per Epic of those streams, and a default for
@@ -606,7 +606,7 @@ export const monthsLabel = (months: number) => `${months} month${months === 1 ? 
 export const oldPiLimitsNote = 'The long-running limits are now in months (default 6): the limits saved in PIs by an earlier version are not used — set them again here if they were set.'
 // PIR-272, PIR-280: the tick's label and help, one text for Edit meeting presentation… and the Conduct PI Meeting pop-up.
 export const groupDividerCountsLabel = 'Show the counts on team dividers'
-export const groupDividerCountsHelp = 'The four counts of the team (In the PI, Created during the PI, Closed, Carried forward) on each team divider, instead of the one count In the PI.'
+export const groupDividerCountsHelp = 'The four counts of the team (In the PI, Created during the PI, Closed, Carried forward) on each team divider, instead of In the PI and Still open.'
 // The values of Edit meeting presentation… as it opens them: the notes about what the file could not use are left out
 // (they are written as shown at the save) and the slide order and hidden slides are complete.
 export function meetingDraftOf(settings: MeetingSettings): MeetingSettings {
@@ -630,7 +630,7 @@ export function meetingSettingsChanges(before: MeetingSettings, after: MeetingSe
   if (before.footer !== after.footer) changes.push('footer')
   if (before.accent !== after.accent || before.titleTheme !== after.titleTheme) changes.push('colours')
   if (JSON.stringify(before.teams) !== JSON.stringify(after.teams) || JSON.stringify(before.general) !== JSON.stringify(after.general) || Boolean(before.teamNotes?.length) !== Boolean(after.teamNotes?.length)) changes.push('teams')
-  // SET-39: the Agenda sentence is set in Edit meeting presentation…, apart from the groups (PI Review setup → Groups).
+  // SET-39: the Agenda sentence is set in Edit meeting presentation…, apart from the groups (PI Review → Setup → Groups).
   if (before.agenda !== after.agenda) changes.push('Agenda sentence')
   if (before.learningsColour !== after.learningsColour || before.strugglesColour !== after.strugglesColour || Boolean(before.colourNotes?.length) !== Boolean(after.colourNotes?.length)) changes.push('discussion colours')
   if (JSON.stringify(before.slideOrder ?? defaultSlideOrder) !== JSON.stringify(after.slideOrder ?? defaultSlideOrder) || JSON.stringify(before.hiddenSlides ?? []) !== JSON.stringify(after.hiddenSlides ?? []) || Boolean(before.slideNotes?.length) !== Boolean(after.slideNotes?.length)) changes.push('slides')

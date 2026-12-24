@@ -1,6 +1,6 @@
 // PIR-110…PIR-118 The PI Review Meeting as a PowerPoint deck (.pptx), in the team's own template.
 //
-// The template is a .pptx uploaded in Admin → PI Review setup → Meeting presentation and kept only in
+// The template is a .pptx uploaded in PI Review → Setup → Meeting presentation and kept only in
 // the private Storage repository (pi-meeting-template.pptx), never in the app — like the Monthly pack's template (PCK-08),
 // with the same zip reader and writer (xlsx.ts), the same size cap and the same shrink on overflow (pptxTemplate.ts).
 // Its FIRST THREE SLIDES are the three layouts (simpler than slide layout names, which PowerPoint users rarely see):

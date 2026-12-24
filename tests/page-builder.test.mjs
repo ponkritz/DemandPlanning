@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addGroup, addPageReason, builtInGroups, emptyLayout, groupReason, groupsForAdding, kindOf, menuGroups, mergeMenuLayoutText, mergeOwners, moveGroup, movePage, moveReason, ownersInput, pageMenuReason, pageRights, pagesOfGroup, parseMenuLayout, placePage, placementOf, readOnlyMenuReason, removeGroup, removeGroupReason, removePlacement, renameGroup, serializeMenuLayout, setGroupSettings } from '../src/menuLayout.ts'
+import { addGroup, addPageReason, builtInGroups, emptyLayout, groupReason, groupsForAdding, kindOf, menuGroups, mergeMenuLayoutText, mergeOwners, moveGroup, movePage, moveReason, pageMenuReason, pageRights, pagesOfGroup, parseMenuLayout, placePage, placementOf, readOnlyMenuReason, removeGroup, removeGroupReason, removePlacement, renameGroup, serializeMenuLayout, setGroupSettings } from '../src/menuLayout.ts'
 import { canManagePages, defaultPolicy, parseAccess, rightsFor, serializeAccess } from '../src/access.ts'
 import { conqPage, emptyPage, parseOnDemandPage, serializeOnDemandPage } from '../src/onDemand.ts'
 import { fileLabel } from '../src/gitWatch.ts'
@@ -55,12 +55,12 @@ test('PGB-03: the menu layout file is validated when read — bad groups, ids, e
 
 test('PGB-02, PGB-04: the menu groups — built-in ones in menu order (Settings not configurable, On-Demand accepting pages by default), then custom ones by their order; pages of a group by order then name (TC-PGB-03)', () => {
   const groups = menuGroups(emptyLayout())
-  assert.deepEqual(groups.map((group) => group.name), ['Data Insights', 'My Work', 'I&D Board', 'Release Details', 'Other views', 'On-Demand', 'Data & governance'])
-  assert.deepEqual(groups.filter((group) => group.acceptsPages).map((group) => group.id), ['on-demand'])
+  assert.deepEqual(groups.map((group) => group.name), ['Data Insights', 'My Work', 'I&D Board', 'Release Details', 'Other views', 'On-Demand', 'Data & governance', 'My Playground'])
+  assert.deepEqual(groups.filter((group) => group.acceptsPages).map((group) => group.id), ['on-demand', 'my-playground'], 'My Playground: everyone’s own pages (PGB-90)')
   assert.equal(builtInGroups.some((group) => group.name === 'Settings'), false)
   let { layout: next, quality } = layout()
   const second = addGroup(next, 'Audits'); next = second.layout
-  assert.deepEqual(menuGroups(next).map((group) => group.name), ['Data Insights', 'My Work', 'I&D Board', 'Release Details', 'Other views', 'On-Demand', 'Quality', 'Audits', 'Data & governance'], 'groups of your own follow On-Demand, as in the menu')
+  assert.deepEqual(menuGroups(next).map((group) => group.name), ['Data Insights', 'My Work', 'I&D Board', 'Release Details', 'Other views', 'On-Demand', 'Quality', 'Audits', 'Data & governance', 'My Playground'], 'groups of your own follow On-Demand, as in the menu')
   next = moveGroup(next, second.id, -1)
   assert.deepEqual(menuGroups(next).map((group) => group.name).slice(6, 8), ['Audits', 'Quality'], 'reordered')
   assert.deepEqual(pagesOfGroup(next, pages, quality).map((page) => page.id), ['supplier-issues'])
@@ -90,7 +90,6 @@ test('PGB-06: groups — a name is required and unique (built-in names too), a b
   assert.equal(menuGroups(removeGroup(emptied, quality, ids)).some((group) => group.id === quality), false)
   const configured = setGroupSettings(next, 'data-insights', { acceptsPages: true, owners: ['A@Example.com'] })
   assert.deepEqual(menuGroups(configured).find((group) => group.id === 'data-insights'), { id: 'data-insights', name: 'Data Insights', builtIn: true, order: 0, acceptsPages: true, owners: ['a@example.com'] })
-  assert.deepEqual(ownersInput('a@example.com, b@example.com\nnope'), { owners: ['a@example.com', 'b@example.com'], invalid: ['nope'] })
 })
 
 test('PGB-08…PGB-11: rights — Tool Owner, group co-owner, page co-owner and nobody for each action; the role-wide On-Demand rights still apply; fail closed (TC-PGB-05)', () => {
@@ -106,8 +105,8 @@ test('PGB-08…PGB-11: rights — Tool Owner, group co-owner, page co-owner and 
   assert.equal(addPageReason(lead, next, quality), '')
   for (const person of [keeper, other]) assert.equal(addPageReason(person, next, quality), 'Only a Tool Owner or a co-owner of the group “Quality” can add pages to it.')
   assert.equal(addPageReason(tool, next, 'data-insights'), '“Data Insights” does not accept added pages. A Tool Owner can turn this on in Admin → Pages & reports → Menu groups & pages.')
-  assert.deepEqual(groupsForAdding(lead, next).map((group) => group.name), ['Quality'])
-  assert.deepEqual(groupsForAdding(other, next), [])
+  assert.deepEqual(groupsForAdding(lead, next).map((group) => group.name), ['Quality', 'My Playground'])
+  assert.deepEqual(groupsForAdding(other, next).map((group) => group.name), ['My Playground'], 'everyone adds pages of their own (PGB-90)')
   // Rename, reorder, remove a page and name its co-owners: Tool Owner and the group co-owner.
   for (const person of [tool, lead]) assert.equal(pageMenuReason(person, next, 'supplier-issues'), '')
   for (const person of [keeper, other]) assert.match(pageMenuReason(person, next, 'supplier-issues'), /Only a Tool Owner or a co-owner of the group “Quality”/)
@@ -221,14 +220,14 @@ test('PGB-15, PGB-16: page names are compared ignoring case, spaces and width fo
   assert.equal(normalPageName('Co​NQ'), 'conq', 'zero-width characters')
   assert.equal(normalPageName('Ｑｕａｌｉｔｙ　Ｄａｓｈ'), 'quality dash', 'an ideographic space')
   const taken = [
-    { key: 'page:snapshots', name: 'Snapshots', group: 'Data & governance' },
+    { key: 'page:health', name: 'Backlog Health', group: 'Data & governance' },
     { key: 'admin:pages', name: 'Pages & menu', group: 'Admin' },
     { key: 'stream:DP', name: 'DP', group: 'Release Details' },
     { key: 'ondemand:conq', name: 'CoNQ', group: 'On-Demand' },
     { key: 'ondemand:audits', name: 'Audits', group: 'Quality' },
   ]
   assert.equal(pageNameError('conq', taken), 'There is already a page named “CoNQ” (in On-Demand). Choose another name.')
-  assert.equal(pageNameError(' SNAPSHOTS ', taken), 'There is already a page named “Snapshots” (in Data & governance). Choose another name.', 'a built-in page')
+  assert.equal(pageNameError(' BACKLOG HEALTH ', taken), 'There is already a page named “Backlog Health” (in Data & governance). Choose another name.', 'a built-in page')
   assert.equal(pageNameClash('dp', taken)?.key, 'stream:DP', 'a release stream')
   assert.equal(pageNameClash('AUDITS', taken)?.group, 'Quality', 'in any group')
   assert.equal(pageNameError('CoNQ', taken, 'ondemand:conq'), '', 'a rename keeping its own name')
@@ -313,9 +312,30 @@ test('PGR-01, PGR-05: the person who adds a page is its first owner; its owners 
   assert.deepEqual(creatorFirst('Ana@Example.com', ['ben@example.com', 'ana@example.com']), ['ana@example.com', 'ben@example.com'])
   assert.deepEqual(creatorFirst('', ['ben@example.com']), ['ben@example.com'])
   const dialogs = readFileSync(new URL('../src/components/PageDialogs.tsx', import.meta.url), 'utf8')
-  assert.match(dialogs, /owners: creatorFirst\(viewer\.email, owners\), \.\.\.contributeFrom\(contribute\)/, 'asked when the page is added')
+  assert.match(dialogs, /owners: mine \? \[\] : addedPageOwners\(viewer\.email, owners\), \.\.\.\(mine \? \{\} : contributeFrom\(contribute\)\)/, 'asked when the page is added (PGR-10)')
   const page = readFileSync(new URL('../src/pages/OnDemandPage.tsx', import.meta.url), 'utf8')
   assert.match(page, /label: 'Page rights…'/, 'on the page, not in People & access')
   assert.match(page, /viewer\.manager \|\| rights\.owner \? ''/, 'its owners and the Tool Owner')
   assert.match(page, /rights\.anyRow \|\| ownRow\(row, me\)/, 'a contributor changes the rows they added')
+})
+
+test('PGR-10: Add page, Edit the page and Page rights name the Owner and the Co-owners — one list in menu-layout.json, the owner first; the person adding a page stays among its owners (TC-PGR-06)', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { addedPageOwners, ownerProblem, ownersChoiceOf, ownersFromChoice } = await import('../src/menuLayout.ts')
+  assert.deepEqual(ownersChoiceOf(['ana@example.com', 'ben@example.com']), { owner: 'ana@example.com', coOwners: ['ben@example.com'] })
+  assert.deepEqual(ownersChoiceOf([]), { owner: '', coOwners: [] })
+  assert.deepEqual(ownersFromChoice({ owner: 'Ben@Example.com', coOwners: ['ana@example.com', 'ben@example.com'] }), ['ben@example.com', 'ana@example.com'], 'the owner first, each once')
+  assert.deepEqual(addedPageOwners('Ana@Example.com', { owner: 'ana@example.com', coOwners: ['cleo@example.com'] }), ['ana@example.com', 'cleo@example.com'], 'by default the person adding the page owns it')
+  assert.deepEqual(addedPageOwners('ana@example.com', { owner: 'ben@example.com', coOwners: [] }), ['ben@example.com', 'ana@example.com'], 'someone else as Owner: the person adding it is a co-owner')
+  assert.deepEqual(addedPageOwners('', { owner: '', coOwners: ['ben@example.com'] }), ['ben@example.com'])
+  assert.match(ownerProblem({ owner: 'Ben Smith', coOwners: [] }), /not a work e-mail/)
+  assert.equal(ownerProblem({ owner: '', coOwners: [] }), '')
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
+  const dialogs = read('../src/components/PageDialogs.tsx')
+  assert.match(dialogs, /useState<OwnersChoice>\(\{ owner: viewer\.email\.trim\(\)\.toLowerCase\(\), coOwners: \[\] \}\)/, 'Add page: the Owner is the person adding it unless they pick someone else')
+  assert.equal((dialogs.match(/<PageOwnersFields /g) ?? []).length, 2, 'Add page and Edit the page')
+  assert.match(dialogs, /<SearchSelect label="Owner"/, 'the Owner is searched among the people')
+  assert.match(dialogs, /<OwnersField label="Co-owners"/)
+  assert.doesNotMatch(dialogs, /label="Page co-owners"/)
+  assert.match(read('../src/components/PageRightsDialog.tsx'), /<PageOwnersFields value=\{owners\} onChange=\{setOwners\} fixedOwner=\{fixedOwner\}/, 'Page rights too')
 })

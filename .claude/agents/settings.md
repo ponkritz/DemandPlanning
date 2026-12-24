@@ -23,7 +23,7 @@ You are the **Settings** specialist of the I&D Quality Demand Planning agent tea
 
 - **Simple English** (`docs/DEVELOPMENT-PROCESS.md` §12): every text you write in `docs/` or README.md uses short sentences (aim ≤ 20 words), common words, one idea per sentence, active voice and the same term for the same thing. Detail (labels, exact texts, layout, formats, algorithms, code names) goes to `docs/TECHNICAL-DESIGN.md` under the requirement's ID.
 - PATs stay in browser / desktop local storage, one per server; a PAT never follows a connection to another server
-  (SM-05); never in app state, backups, Git or SharePoint.
+  (SM-05); never in app state, backups or Git.
 - On-premises connections are read-only; only Time Writing (dev.azure.com) writes.
 - The shared setup in Git is the default for every user; a connection changed locally is kept, and a changed query
   must reach Git ("Save N connections to Git") before others use it. Duplicate connections (same server, project,

@@ -111,16 +111,21 @@ export async function blobSha(text: string): Promise<string> {
 }
 const conflict = () => new GitConflictError('The planning data changed in Git since it was loaded here. Load the latest version, then make your change again.')
 
+// The parts a save writes: all on the first save, then those whose text changed or whose file is missing.
+const partsToWrite = (path: string, next: Record<PlanningPart, string>, base: PlanningBase): PlanningPart[] =>
+  planningParts.map(({ part }) => part).filter((part) => base.mode !== 'split' || base.versions[partPath(path, part)] == null || base.texts[part] !== next[part])
+export const unsavedParts = (path: string, data: PlanningData, base: PlanningBase) => partsToWrite(path, splitPlanning(data), base)
+
 // GIT-43, GIT-44: Save to Git as ONE commit (Git Data API, gitTrees.commitFiles) of the part files to write — every part
 // on the first save (from the single file, or when nothing exists yet), afterwards only the parts whose text changed
 // (and a part file that is missing). The single file is never written. Conflict check at the commit the save is made on:
 // a part to write must still have the version loaded here; on the first save no part file may exist yet (someone else
 // moved first) and the single file must still be the version loaded here. Null when nothing differs.
-export async function writePlanning(config: GitConfig, token: string, data: PlanningData, base: PlanningBase, message: string, fetchImpl: Fetch = gitFetch): Promise<{ commitUrl: string; base: PlanningBase; written: PlanningPart[] } | null> {
+export async function writePlanning(config: GitConfig, token: string, data: PlanningData, base: PlanningBase, message: string | ((written: PlanningPart[]) => string), fetchImpl: Fetch = gitFetch): Promise<{ commitUrl: string; base: PlanningBase; written: PlanningPart[] } | null> {
   assertNotViewingAs()
   const next = splitPlanning(data)
   const folder = setupFolderOf(config.path)
-  const written = planningParts.map(({ part }) => part).filter((part) => base.mode !== 'split' || base.versions[partPath(config.path, part)] == null || base.texts[part] !== next[part])
+  const written = partsToWrite(config.path, next, base)
   if (!written.length) return null
   const result = await commitFiles({ ...config, path: '' }, token, async (commit) => {
     const at = { ...config, branch: commit }
@@ -132,7 +137,7 @@ export async function writePlanning(config: GitConfig, token: string, data: Plan
       if (partPaths(config.path).some((path) => now(path) != null)) throw conflict()
       if ((await fileSha(at, token, fetchImpl)) !== base.singleSha) throw conflict()
     }
-    return { files: Object.fromEntries(written.map((part) => [partPath(config.path, part), next[part]])), message: message.trim() || 'Update planning data' }
+    return { files: Object.fromEntries(written.map((part) => [partPath(config.path, part), next[part]])), message: (typeof message === 'string' ? message : message(written)).trim() || 'Update planning data' }
   }, fetchImpl)
   const versions = { ...base.versions }, texts = { ...base.texts }
   for (const part of written) { versions[partPath(config.path, part)] = await blobSha(next[part]); texts[part] = next[part] }

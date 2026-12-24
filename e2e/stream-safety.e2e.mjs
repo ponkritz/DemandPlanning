@@ -184,9 +184,15 @@ test('TC-TVL-65: a list last merged from another connection — a Tool Owner con
   await use.click()
   const confirm = page.getByRole('dialog', { name: 'Use “Tool Validations” as the Tool List?' })
   assert.match(await text(confirm), /3 new, 0 updated, 0 no longer in the source/)
+  // KB-362: the write to Git is held until the pop-up was seen waiting for it.
+  let release
+  const seen = new Promise((resolve) => { release = resolve })
+  await page.route('https://api.github.com/**/tool-validations.json*', async (route) => { if (route.request().method() === 'PUT') await seen; await route.fallback() })
   await confirm.getByRole('button', { name: 'Use as the Tool List' }).click()
-  await confirm.waitFor({ state: 'detached' })
   await notice.waitFor({ state: 'detached' })
+  await confirm.getByRole('button', { name: 'Saving to Git…' }).waitFor()
+  release()
+  await confirm.waitFor({ state: 'detached' })
   const file = listInGit(gh)
   assert.equal(file.sources[0].ref, 'tvtools'); assert.equal(file.tools.length, 3)
   assert.equal(listWrites(gh), 1, 'one save: the merge and the remembered connection')

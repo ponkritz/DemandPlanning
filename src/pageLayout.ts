@@ -19,9 +19,6 @@ export function normalizePageLayout(value: unknown): PageLayout {
   layout.border = raw.border !== false
   return layout
 }
-export function loadPageLayout(storage: Pick<Storage, 'getItem'> = localStorage): PageLayout {
-  try { return normalizePageLayout(JSON.parse(storage.getItem(pageLayoutKey) ?? 'null')) } catch { return { ...defaultPageLayout } }
-}
 // UI-58: the person's own layout, or null when they have not set one (the team default then applies).
 export function loadOwnPageLayout(storage: Pick<Storage, 'getItem'> = localStorage): PageLayout | null {
   try { const raw = storage.getItem(pageLayoutKey); return raw == null ? null : normalizePageLayout(JSON.parse(raw)) } catch { return null }

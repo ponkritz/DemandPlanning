@@ -158,7 +158,7 @@ test('PIS-07: a source the builder may not see gives the fixed sentence and no r
   assert.equal(noRole.note, insightNotAvailable)
   assert.equal(insightNotAvailable, 'Not available: the person who built this meeting may not see this data.')
   assert.ok(!noRole.chart && !noRole.table && !noRole.kpi && !noRole.counted, 'nothing worked out or kept')
-  for (const problem of ['Connect Git storage (My settings → Servers and PATs) to see x.', 'GitHub said 401 for https://api.github.com/repos/acme/data token=ghp_secret', releasesNotLoaded]) {
+  for (const problem of ['Connect Git storage (My settings → Connections) to see x.', 'GitHub said 401 for https://api.github.com/repos/acme/data token=ghp_secret', releasesNotLoaded]) {
     const insight = insightOf(block(), dataset('tools:master', problem), period, 'PI 26.4')
     assert.equal(insight.note, insightNotRead); assert.ok(!JSON.stringify(insight).includes('ghp_'))
   }

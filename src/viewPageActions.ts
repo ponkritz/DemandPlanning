@@ -16,14 +16,14 @@ export const viewAsBlocked = 'Not while viewing as someone else: View as is read
 export function viewPageActions(viewer: { other: boolean; mine: boolean; viewingAs: boolean }): ViewPageAction[] {
   if (!viewer.other || !viewer.mine) return []
   const blocked = viewer.viewingAs ? viewAsBlocked : ''
-  return [{ key: 'delete-mine', label: 'Delete this view…', danger: true, blocked, title: blocked || 'Delete your own view from this browser or desktop app (as My settings → My views does)' }]
+  return [{ key: 'delete-mine', label: 'Delete this view…', danger: true, blocked, title: blocked || 'Delete your own view from this browser or desktop app (as My settings → My views does while it waits to move to My Playground)' }]
 }
 
 // Why Delete this export… cannot be used now, or '' (fail closed).
 export function exportDeleteBlocked({ viewingAs, isSample, git }: { viewingAs: boolean; isSample: boolean; git?: GitState }) {
   if (viewingAs) return viewAsBlocked
   if (isSample || git?.isSample) return 'Not while the synthetic sample data is loaded.'
-  if (!git?.connected) return 'Connect Git storage (My settings → Servers and PATs) first: the export is saved in Git.'
+  if (!git?.connected) return 'Connect Git storage (My settings → Connections) first: the export is saved in Git.'
   if (git.readOnly) return 'Your Git token is read-only, so the export cannot be deleted from Git.'
   return ''
 }
@@ -34,5 +34,5 @@ export function exportPageActions(viewer: { other: boolean; canImport: boolean; 
 }
 
 // The confirmation shown on the page the app opens after the view or export is gone (Home, or the start page).
-export const myViewDeletedText = (name: string) => `Your view “${name}” was deleted from this browser with its saved data. Your server's PAT is kept; nothing was changed in Azure DevOps or Git. Add a view again in My settings → My views.`
+export const myViewDeletedText = (name: string) => `Your view “${name}” was deleted from this browser with its saved data. Your server's PAT is kept; nothing was changed in Azure DevOps or Git. Add it again as a Table (Query) page in My Playground.`
 export const exportDeletedText = (name: string, deleted: string[]) => `The Windchill export “${name}” was deleted here${deleted.length ? ` and in Git in one commit (${deleted.join(', ')}; the history stays in GitHub)` : '; it had no files in Git'}. Import it again from Release Details → Import Windchill export.`

@@ -217,11 +217,11 @@ test('REC-06: while Risks are off the monthly question is not asked; the PI Revi
   assert.doesNotMatch(usePi, /setup\.risks\.on|\.on\b.*readRisks/, 'Risks off does not stop the meeting from reading the risks')
 })
 
-test('REC-01, REC-06, REC-08, REC-09: the three pages after PI Review, shown only while the kind is on, loaded on demand; the setup section and the page ⚙ (TC-REC-09)', async () => {
+test('REC-01, REC-06, REC-08, REC-09: the three pages after People, shown only while the kind is on, loaded on demand; the setup section and the page ⚙ (TC-REC-09)', async () => {
   const { pages } = await import('../src/pages/registry.ts')
   const insights = pages.filter((page) => page.group === 'Data Insights').map((page) => page.id)
   // PIR-261: the preview PI Review Testing is retired: the three pages follow PI Review again.
-  assert.deepEqual(insights.slice(insights.indexOf('pireview'), insights.indexOf('pireview') + 4), ['pireview', 'risks', 'improvements', 'initiatives'])
+  assert.deepEqual(insights.slice(insights.indexOf('pireview'), insights.indexOf('pireview') + 5), ['pireview', 'people', 'risks', 'improvements', 'initiatives'])
   assert.deepEqual(pages.filter((page) => recordKeys.includes(page.id)).map((page) => page.label), ['Risks', 'Improvements', 'AI Initiatives'])
   const app = appShellSource()
   assert.match(app, /const RecordsPage = lazy\(\(\) => import\('\.\/pages\/RecordsPage'\)/, 'NFR-08: loaded on demand')

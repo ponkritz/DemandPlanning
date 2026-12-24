@@ -73,7 +73,7 @@ test('BKL-63: New Feature on one page, Epic first — no steps or Continue, Canc
 })
 
 test('BKL-64: the Feature section top-down — the Epic setup’s title fields, then the title built from them (hand edits stop the following), Assigned to | Priority, PI → Sprint, Start | Target, the Area line; no State or Area field (TC-BKL-53)', () => {
-  const order = ['aria-label="Parent Epic"', 'className="nf-fields"', 'aria-label="Feature title"', '>Assigned to{assignedTo}', 'aria-label="Priority"', 'id="nf-sprint-label"', 'aria-label="Start date"', 'aria-label="Target date"', 'Created as New, in the Area of the Parent Epic.']
+  const order = ['label="Parent Epic"', 'className="nf-fields"', 'aria-label="Feature title"', '>Assigned to{assignedTo}', 'aria-label="Priority"', 'id="nf-sprint-label"', 'aria-label="Start date"', 'aria-label="Target date"', 'Created as New, in the Area of the Parent Epic.']
   const at = order.map((part) => newForm.indexOf(part))
   assert.ok(at.every((index) => index >= 0), `all parts present: ${order.filter((_, index) => at[index] < 0)}`)
   assert.deepEqual([...at].sort((a, b) => a - b), at, 'in this order')

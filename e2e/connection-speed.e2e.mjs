@@ -89,7 +89,7 @@ test('TC-SPD-06: My settings → Connection speed lists every connection with it
   const tabs = page.getByRole('tablist', { name: 'Sections' })
   let panel = await openSpeed(page)
   const names = await tabs.getByRole('tab').allInnerTexts()
-  assert.equal(names.indexOf('Connection speed'), names.indexOf('Servers and PATs') + 1, 'Connection speed comes after Servers and PATs')
+  assert.equal(names.indexOf('Connection speed'), names.indexOf('Connections') + 1, 'Connection speed comes after Connections')
   await rowOf(panel, 'Team C backlog').waitFor()
   const section = await text(page.locator('.content'))
   assert.match(section, /Only you · This computer/)

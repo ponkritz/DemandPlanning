@@ -238,7 +238,7 @@ export function reviewPostBlock(viewer: ReviewViewer, feature: ReviewFeature): s
   const page = reviewPageBlock(viewer)
   if (page) return page
   if (isReviewLead(viewer)) return ''
-  if (!isFeatureAssignee(viewer, feature) && !isEpicOwner(viewer, feature)) return `Only the Feature’s assignee (${feature.assignedTo.trim() || 'nobody'}), the Product Owner of its Epic or a lead with “PI Review: post the review of a Feature” can post its review${viewer.email ? '' : ' (enter your work email on the Time Writing connection: you are matched by it)'}. An Admin can change this in Admin → People & access → Role rights; the Product Owner is set in Admin → Feature setup → Setup per Epic.`
+  if (!isFeatureAssignee(viewer, feature) && !isEpicOwner(viewer, feature)) return `Only the Feature’s assignee (${feature.assignedTo.trim() || 'nobody'}), the Product Owner of its Epic or a lead with “PI Review: post the review of a Feature” can post its review${viewer.email ? '' : ' (read your work email from your token in My settings: you are matched by it)'}. An Admin can change this in Admin → People & access → Role rights; the Product Owner is set in Admin → Feature setup → Setup per Epic.`
   return viewer.can('work.comment') ? '' : writeBlockedReason(false, ['work.comment'])
 }
 
@@ -506,7 +506,7 @@ export function ownReadBlock(viewer: { isSample: boolean; config: AzureConfig | 
   const page = discussionReadBlock(viewer)
   if (page) return page
   if (viewer.viewingAs) return `Viewing as ${viewer.viewingAs}: your own Features’ Discussions are not read by themselves.`
-  if (!me?.email?.trim() && !me?.name?.trim()) return 'Who you are in Azure DevOps is not known: enter your work email on the Time Writing connection.'
+  if (!me?.email?.trim() && !me?.name?.trim()) return 'Who you are in Azure DevOps is not known: read your work email from your token (My settings).'
   return ''
 }
 // PIR-17: the PI of a Feature (its Iteration Path's PI part), for the Move question's next PI.

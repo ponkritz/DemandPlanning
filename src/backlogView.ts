@@ -1,4 +1,5 @@
 import type { WorkItemNode } from './azureHierarchy'
+import { anyTag, withoutScripts } from './htmlBlocks.ts'
 
 export const backlogColumns = [
   { id: 'order', label: 'Order', width: 60 }, { id: 'id', label: 'ID', width: 80 },
@@ -19,7 +20,7 @@ export function normalizeBacklogColumns(value: unknown): BacklogColumn[] {
 
 export function plainAzureText(value: string) {
   // Render as React text only, never injected HTML. Rich-text source formatting is not executable.
-  return value.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '').replace(/<[^>]*>/g, ' ')
+  return withoutScripts(value).replace(anyTag, ' ')
     .replace(/&(?:amp|lt|gt|quot|apos|nbsp);|&#(?:\d+|x[\da-f]+);/gi, (entity) => {
       const named: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'", '&nbsp;': ' ' }
       if (named[entity.toLowerCase()]) return named[entity.toLowerCase()]

@@ -14,12 +14,9 @@ import { dayText } from './dpMilestoneSprints.ts'
 // The Feature DoD (Definition of Done) is mandatory. It opens the Feature's Description as "Feature DoD: …", where
 // Backlog Health looks for it; these are the defaults per release classification.
 export { featureDoD }
-export const featureDescription = (kind: 'PU' | 'Release') => `Feature DoD: ${featureDoD(kind)}`
 // BKL-51: the field is labelled "Acceptance Criteria (Feature DoD)"; the Description keeps "Feature DoD: …" (read back by
 // splitDoD, hasFeatureDoD and Backlog Health), so Features written before and after the rename read the same.
 export const missingDoDMessage = 'Enter the Acceptance Criteria (Feature DoD): a Feature is not created without it.'
-// The Description sent for a new Feature: the DoD first ("Feature DoD: " added unless typed), then any other text.
-export const releaseClassifications = ['Major', 'Minor', 'MLD', 'Platform Update', 'Service Pack'] as const
 // The New Feature form passes the optional Release Classification ('' when left blank): the line is always written
 // below the Feature DoD, so a blank choice still shows in the Description.
 // lines: the Epic setup's title fields ("Platform : …"), below it.
@@ -99,21 +96,6 @@ export async function updateAzureTimeWritingEffort(config: AzureConfig, pat: str
   const updated = mapAzureWorkItem(response, config)
   if ((planHours != null && updated.originalEstimate !== planHours) || (actualHours != null && updated.completedWork !== actualHours) || (tags && !updated.tags.split(';').some(tag => tag.trim().toLowerCase() === 'ad-hoc'))) throw new Error('Azure DevOps did not confirm the saved fields. Refresh before retrying.')
   return updated
-}
-
-
-export function releaseHierarchyTitles(title: string, kind: 'PU' | 'Release', monthLabel: string) {
-  // BKL-04: the title is free text; a "Program | Service | Release" title names the milestone stories by its service and
-  // release, any other title by the whole title.
-  const clean = title.trim(), parts = clean.split('|').map((part) => part.trim())
-  if (!clean) throw new Error('Enter the Feature title.')
-  const identifier = parts.length === 3 && parts.every(Boolean) ? `${parts[1]} ${parts[2].replace(/^v/i, '')}` : clean
-  return {
-    reviews: (kind === 'PU' ? ['SFV', 'DT', 'IQOQ'] : ['PRD', 'SFV', 'DT', 'IQOQ']).map((milestone) => ({ milestone, title: `${milestone} : Review of Deliverables (${identifier})` })),
-    review: reviewStoryTitle(title),
-    timeWriting: `${title.trim()} - Time Writing`,
-    task: `${monthLabel} | ${title.trim()}`,
-  }
 }
 
 // The month of new month Time Writing Tasks ("November 2026"): the current UTC month (NAV-51).
@@ -549,7 +531,7 @@ export async function addMonthTasks(config: AzureConfig, pat: string, featureId:
 export async function ensureStoryMonthTask(config: AzureConfig, pat: string, storyId: number, assignee: string, monthLabel = utcMonthLabel(), transport: AzureTransport = requestAzure, adhoc = false, defaultHours?: number, rules: EditLockRules = appLockRules, completedWork?: number): Promise<MonthTaskResult> {
   if (!pat.trim()) throw new Error('Enter a Work Items (Read & Write) PAT.')
   const email = assignee.trim().toLowerCase()
-  if (!isAssignee(email)) throw new Error('Choose who the month Task is assigned to (an email), or set your work email (Admin → Streams → Your work email).')
+  if (!isAssignee(email)) throw new Error('Choose who the month Task is assigned to (an email), or read your work email from your token (My settings).')
   const source = await transport({ ...config, pat, operation: 'items', ids: [storyId] }) as { value?: RawItem[] }
   const raw = source.value?.find((item) => item.id === storyId)
   if (!raw || raw.fields['System.WorkItemType'] !== 'User Story') throw new Error(`#${storyId} is not an accessible User Story.`)
@@ -572,7 +554,7 @@ export async function ensureStoryMonthTask(config: AzureConfig, pat: string, sto
 export async function ensureAbsenceStoryMonthTask(config: AzureConfig, pat: string, featureId: number, kind: string, storyTitle: string, typeOf: (story: AzureWorkItem) => string | undefined, assignee: string, monthLabel = utcMonthLabel(), transport: AzureTransport = requestAzure, adhoc = false, rules: EditLockRules = appLockRules, hours: { originalEstimate?: number; completedWork?: number } = {}): Promise<MonthTaskResult> {
   if (!pat.trim()) throw new Error('Enter a Work Items (Read & Write) PAT.')
   const email = assignee.trim().toLowerCase()
-  if (!isAssignee(email)) throw new Error('Choose who the month Task is assigned to (an email), or set your work email (Admin → Streams → Your work email).')
+  if (!isAssignee(email)) throw new Error('Choose who the month Task is assigned to (an email), or read your work email from your token (My settings).')
   if (!storyTitle.trim() || storyTitle.length > 200) throw new Error(`#${featureId}: the story title is empty or too long.`)
   const source = await transport({ ...config, pat, operation: 'items', ids: [featureId] }) as { value?: RawItem[] }
   const raw = source.value?.find((item) => item.id === featureId)
@@ -626,57 +608,6 @@ async function createChildItem(config: AzureConfig, pat: string, parent: AzureWo
   const item = mapAzureWorkItem(raw, config)
   if (item.parentId !== parent.id || item.workItemType !== type || item.title.trim() !== title || (task && adhoc && !hasAdhocTag(item.tags)) || (task && hours.originalEstimate != null && item.originalEstimate !== hours.originalEstimate) || (task && hours.completedWork != null && item.completedWork !== hours.completedWork)) throw new Error(`${type} #${response.id} was created but does not match what was requested (title, parent, ad-hoc tag or hours). Check it in Azure DevOps before retrying.`)
   return item
-}
-
-// The children are assigned to `assignee`, else to whoever the Feature is assigned to; never left blank.
-// hours: the month Task's typed Original Estimate and Completed Work, given to a newly created Task (MON-26: in its create
-// request after the planning lock); an existing month Task takes them through the writer.
-export async function completeReleaseHierarchy(config: AzureConfig, pat: string, featureId: number, kind: 'PU' | 'Release', milestones?: string[], monthLabel = utcMonthLabel(), transport: AzureTransport = requestAzure, storyIterationPath?: string, assignee?: string, reviewStory = true, adhoc = false, hours: { originalEstimate?: number; completedWork?: number } = {}) {
-  const items: AzureWorkItem[] = []
-  try {
-    if (!pat.trim()) throw new Error('Enter a Work Items (Read & Write) PAT.')
-    const source = await transport({ ...config, pat, operation: 'items', ids: [featureId] }) as { value: RawItem[] }
-    const raw = source.value?.find((item) => item.id === featureId)
-    if (!raw || raw.fields['System.WorkItemType'] !== 'Feature') throw new Error('The selected item is not an accessible Feature.')
-    const feature = mapAzureWorkItem(raw, config)
-    items.push(feature)
-    const owner = assignee?.trim() || feature.assignedToEmail || ''
-    if (!isAssignee(owner)) throw new Error('Choose who the User Stories and Task are assigned to (an email); the Feature has no assignee with an email.')
-    const titles = releaseHierarchyTitles(feature.title, kind, monthLabel)
-    const selected = milestones ?? titles.reviews.map((review) => review.milestone)
-    if (selected.some((milestone) => !titles.reviews.some((review) => review.milestone === milestone))) throw new Error('Unsupported milestone selection for this release classification.')
-    const children = await directChildren(config, pat, feature.id, transport)
-    for (const review of titles.reviews.filter((review) => selected.includes(review.milestone))) items.push(await ensureChild(config, pat, feature, 'User Story', review.title, children, owner, transport, storyIterationPath || feature.iterationPath))
-    // The built-in "Review of Deliverables - <Feature>" story (optional, ticked by default): in the Sprint chosen (else the Feature's iteration); an existing one is reused wherever it sits.
-    if (reviewStory) items.push(await ensureChild(config, pat, feature, 'User Story', titles.review, children, owner, transport, storyIterationPath || feature.iterationPath, undefined, undefined, { anyPlace: true }))
-    // BKL-28: the Time Writing story and the month Task by the one rule of every page.
-    const month = await ensureMonthTask(config, pat, feature.id, owner, monthLabel, transport, adhoc, hours.originalEstimate, appLockRules, hours.completedWork)
-    const task = month.status === 'exists' && (hours.originalEstimate != null || hours.completedWork != null) ? await updateAzureTimeWritingEffort(config, pat, month.task.id, hours.originalEstimate, hours.completedWork, false, transport) : month.task
-    items.push(month.story, task)
-    return { feature, items, ...(month.iterationNote ? { iterationNote: month.iterationNote } : {}) }
-  } catch (failure) {
-    throw new HierarchyCreationError(failure instanceof Error ? failure.message : 'Unable to complete the release hierarchy.', items)
-  }
-}
-
-export async function createAzureReleaseHierarchy(config: AzureConfig, pat: string, input: FeatureInput, kind: 'PU' | 'Release', milestones?: string[], monthLabel = utcMonthLabel(), transport: AzureTransport = requestAzure, reviewStory = true, adhoc = false) {
-  const titles = releaseHierarchyTitles(input.title.trim(), kind, monthLabel)
-  if ([...titles.reviews.map((review) => review.title), titles.review, titles.timeWriting, titles.task].some((title) => title.length > 255)) throw new Error('An automatic child title exceeds 255 characters. Shorten the Feature title.')
-  if (milestones?.some((milestone) => !titles.reviews.some((review) => review.milestone === milestone))) throw new Error('Unsupported milestone selection for this release classification.')
-  // MON-25: Completed Work typed for an actuals-locked month is refused before anything is created; MON-26: an Original
-  // Estimate for a planning-locked month is not — the new Task is tagged ad-hoc and created with it.
-  const locked = typedHoursProblem(monthLabel, { originalEstimate: input.taskOriginalEstimate, completedWork: input.taskCompletedWork }, appLockRules)
-  if (locked) throw new Error(locked)
-  const feature = await createAzureFeature(config, pat, input, transport)
-  try {
-    // Initial effort is deliberately saved on the month-named Task, not the User Story.
-    return await completeReleaseHierarchy(config, pat, feature.id, kind, milestones, monthLabel, transport, input.storyIterationPath, input.assignedTo, reviewStory, adhoc, { originalEstimate: input.taskOriginalEstimate, completedWork: input.taskCompletedWork })
-  }
-  catch (failure) {
-    const partial = failure instanceof HierarchyCreationError ? failure.createdItems : []
-    const items = mergeAzureWorkItems([feature], partial)
-    throw new HierarchyCreationError(`Feature #${feature.id} exists. ${failure instanceof Error ? failure.message : 'Child creation stopped.'} Use Complete children on that Feature after checking the source; do not recreate the Feature.`, items)
-  }
 }
 
 // Area Path (BKL-26, BKL-28): User Stories, the Time Writing story and the Task take the Feature's.

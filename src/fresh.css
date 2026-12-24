@@ -193,7 +193,6 @@ td small{color:var(--text-3)}
   main{min-width:0}
   .topbar{position:sticky;top:0;z-index:40;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;min-height:56px;padding:8px 12px}
   .topbar h1{font-size:18px;margin:0;flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .topbar .page-detail,.topbar .clock{display:none}
   .topbar-slot{order:3;flex-basis:100%}
   .topbar-actions{order:4;flex-basis:100%;display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;margin-top:0;padding-bottom:2px;scrollbar-width:none}
   .topbar-actions>*{flex-shrink:0}
@@ -201,7 +200,7 @@ td small{color:var(--text-3)}
   .data-notices{padding:0 12px}
   .panel{padding:14px 12px;margin-bottom:12px;overflow-x:auto}
   .panel-heading{flex-wrap:wrap;gap:8px}
-  .metric-grid,.metric-grid:has(> article:nth-child(5)),.metric-grid:not(.od-kpi-cards,.od-kpi):has(> article:nth-child(7):nth-last-child(-n+2)){grid-template-columns:repeat(2,1fr);gap:8px}
+  .metric-grid,.metric-grid:has(> article:nth-child(5)),.metric-grid:not(.od-kpi-cards,.od-kpi):has(> article:nth-child(7):nth-last-child(-n+2)),.metric-grid:not(.od-kpi-cards,.od-kpi):has(> article:nth-child(6):last-child){grid-template-columns:repeat(2,1fr);gap:8px}
   .dash-cards,.dash-cards-4,.dash-grid-2,.dash-grid-wide,.release-quadrants,.dashboard-grid,.connection-form,.form-row{grid-template-columns:1fr}
   .dash-filters{display:grid;grid-template-columns:1fr 1fr;gap:8px}
   .dash-filters>button{grid-column:1/-1}
@@ -222,7 +221,7 @@ td small{color:var(--text-3)}
   .update-toast{left:12px;right:12px}
 }
 @media(max-width:420px){
-  .metric-grid,.metric-grid:has(> article:nth-child(5)),.metric-grid:not(.od-kpi-cards,.od-kpi):has(> article:nth-child(7):nth-last-child(-n+2)),.dash-filters{grid-template-columns:1fr}
+  .metric-grid,.metric-grid:has(> article:nth-child(5)),.metric-grid:not(.od-kpi-cards,.od-kpi):has(> article:nth-child(7):nth-last-child(-n+2)),.metric-grid:not(.od-kpi-cards,.od-kpi):has(> article:nth-child(6):last-child),.dash-filters{grid-template-columns:1fr}
   .topbar h1{font-size:17px}
 }
 /* Tablets (761–1000px): the narrow icon rail shows icons only — no clipped brand text, group headings or labels; the
@@ -259,12 +258,12 @@ td small{color:var(--text-3)}
 @media (max-width:760px){.shared-time-form{grid-template-columns:1fr}}
 /* Get started guide. */
 .setup-button{white-space:nowrap;font-weight:600;border-color:var(--warning,#b45309);color:var(--warning,#b45309)}
-.setup-guide{display:grid;gap:12px;max-width:680px}.setup-guide>p{margin:0}.setup-guide h3{margin:4px 0 0;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-2)}
+.setup-guide{display:grid;gap:12px;max-width:680px}.setup-guide>p{margin:0}
 .setup-steps{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .setup-step{border:1px solid var(--line);border-radius:var(--radius-sm);padding:10px 12px;background:var(--surface)}.setup-step-done{background:var(--surface-2)}.setup-step-next{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}.setup-step-blocked{opacity:.75}
-.setup-step-head{display:flex;align-items:center;gap:10px}.setup-step-head strong{flex:1}.setup-step-number{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--surface-2);font-size:12px;font-weight:700}.setup-step-done .setup-step-number{background:var(--success-soft);color:var(--success)}
+.setup-step-head{display:flex;align-items:center;gap:10px}.setup-step-head strong{flex:1;min-width:0}.setup-step-where{display:block;font-weight:400;overflow-wrap:anywhere}.setup-step .setup-help,.connection-help{white-space:pre-line}.connection-token{display:grid;gap:6px}.connection-token .server-pat{flex-wrap:nowrap}.connection-token .server-pat input{width:190px}.connections-table>.check{margin:12px 20px}.connection-token .button-row{align-items:center;flex-wrap:wrap}.setup-step-number{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--surface-2);font-size:12px;font-weight:700}.setup-step-done .setup-step-number{background:var(--success-soft);color:var(--success)}
 .setup-step p{margin:8px 0 4px;font-size:13px}.setup-how{margin:4px 0 8px;padding-left:20px;font-size:13px;display:grid;gap:2px}
-.modal form.setup-input{display:grid;grid-template-columns:1fr auto;align-items:end;gap:6px 8px;margin:6px 0 10px}.setup-input label{display:grid;gap:4px;font-size:12px;font-weight:600}.setup-input input{width:100%}.setup-input small,.setup-input .setup-detect,.setup-input .setup-project{grid-column:1/-1}.setup-input .setup-detect{justify-self:start}@media(max-width:560px){.modal form.setup-input{grid-template-columns:1fr}}
+.modal form.setup-input{display:grid;grid-template-columns:1fr auto;align-items:end;gap:6px 8px;margin:6px 0 10px}.setup-input label{display:grid;gap:4px;font-size:12px;font-weight:600}.setup-input input{width:100%}.setup-input small,.setup-input .setup-detect,.setup-input .setup-organization{grid-column:1/-1}.setup-input .setup-detect{justify-self:start}@media(max-width:560px){.modal form.setup-input{grid-template-columns:1fr}}
 @media (max-width:760px){.setup-button{padding:6px 8px;font-size:12px}}
 .modal .shared-time-form{grid-template-columns:1fr 1fr;margin-bottom:0}.modal .shared-time-form .modal-actions{grid-column:1/-1}@media (max-width:760px){.modal .shared-time-form{grid-template-columns:1fr}}
 .item-link{color:var(--link);font-weight:600;text-decoration:none}.item-link:hover{text-decoration:underline}
@@ -435,12 +434,14 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
    running past the panel, and Reset filters stands on the fields' line at its own height. */
 .table-panel>.button-row[role="group"]{flex-wrap:wrap;align-items:flex-end;gap:12px 10px;padding:0 32px;margin-bottom:12px}
 .table-panel>.notice{margin-inline:32px}
+/* CON-260: Connections — a long list of uses wraps, so the token and the actions stay in view; the switch of Get started
+   is on the table's own line; the notices line up with the title and keep the panel's bottom space. */
+.connection-uses{display:block;white-space:normal;min-width:120px;max-width:200px}
+.connections-table td:first-child :is(strong,small){display:block;white-space:normal;overflow-wrap:anywhere;max-width:220px}
+.connections-table .data-table-toolbar{align-items:center}.connections-table .data-table-status .check{margin:0;font-size:12px;color:var(--text)}
+.connections-table>.notice{margin-block:16px 24px}
 /* CON-162: a summary above the table lines up with the panel's title too. */
 .table-panel>.settings-summary{padding:0 32px 8px}
-/* QV-73: a query's summary strip (State / Type / People chips) inside a table panel lines up with the panel's title and
-   toolbar (32px) and follows the heading without a gap of its own; without a heading it keeps the heading's top space. */
-.table-panel .query-view>.view-summary{margin:0 32px 12px}
-.table-panel>.query-view:first-child>.view-summary{margin-top:24px}
 /* More room in table panels — between the rows of controls (N window, filters, Columns / Export),
    above the table, and between panels and the tiles above them. */
 .table-panel .data-table{gap:16px}
@@ -448,7 +449,7 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
 .table-panel .data-table-scroll{margin-top:8px}
 .table-panel{margin-bottom:24px}
 .metric-grid+.table-panel,.metric-grid+.panel,div:has(>.metric-grid)+.table-panel{margin-top:4px}
-@media(max-width:700px){.table-panel .query-view>.view-summary{margin:0 24px 12px}.table-panel>.query-view:first-child>.view-summary{margin-top:16px}.table-panel .panel-heading{padding:16px 24px 12px}.table-panel .data-table>.data-table-toolbar{padding:0 24px}.table-panel .data-table th:first-child,.table-panel .data-table td:first-child{padding-left:24px}.table-panel .data-table th:last-child,.table-panel .data-table td:last-child{padding-right:24px}.table-panel>.write-blocked{padding:0 24px 8px}.table-panel>.button-row[role="group"]{padding:0 24px}.table-panel>.notice{margin-inline:24px}}
+@media(max-width:700px){.table-panel .panel-heading{padding:16px 24px 12px}.table-panel .data-table>.data-table-toolbar{padding:0 24px}.table-panel .data-table th:first-child,.table-panel .data-table td:first-child{padding-left:24px}.table-panel .data-table th:last-child,.table-panel .data-table td:last-child{padding-right:24px}.table-panel>.write-blocked{padding:0 24px 8px}.table-panel>.button-row[role="group"]{padding:0 24px}.table-panel>.notice{margin-inline:24px}}
 .data-table-controls{display:inline-flex;align-items:flex-end;gap:8px;margin-left:auto;flex-wrap:wrap}
 .data-table-button{padding:6px 10px}
 /* KB-241: the density pick list as tall as the Columns and Export buttons beside it (36px, .ghost). */
@@ -458,7 +459,6 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
 .data-table-compact td{padding:5px 10px;font-size:12px}
 .data-table-compact th{padding:7px 10px}
 .data-table-comfortable td{padding:11px 14px}
-.data-table-comfortable th{padding-inline:14px}
 .data-table td.align-right,.data-table th.align-right{text-align:right}
 .data-table td.align-center,.data-table th.align-center{text-align:center}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -591,7 +591,7 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
 @media (max-width:640px){.activities-page .act-top .metric-grid:has(> article){grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* ACT-34: the row of Your activities — its title and actions — is the page's own bar, on the row of the page ⚙. */
 .act-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.act-bar-title{font-size:16px;font-weight:700;color:var(--text)}.act-bar .act-save-top{width:auto;margin:0;padding:9px 18px}
-.setup-step-head button[aria-label^="About"]{margin-left:2px}.setup-link{text-decoration:none;display:inline-flex;align-items:center}.setup-links-edit{border-top:1px solid var(--line);padding-top:8px}.setup-links-edit summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--text-2)}.setup-links-grid{display:grid;gap:8px;margin:8px 0}
+.setup-step-head button[aria-label^="About"]{margin-left:2px}.setup-link{text-decoration:none;display:inline-flex;align-items:center}
 /* BKL-29: the New Feature sections (Feature → DoD → User Stories → Estimates for the month), shown one after another. */
 /* PCK-10: Monthly pack bullets — every bullet with a + below it, typed bullets edited in place. */
 .pack-bullets{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:12.5px}
@@ -705,7 +705,6 @@ label.formula-term{justify-content:flex-start}
 .act-header-tools .act-add-open{width:auto;margin:0;padding:9px 16px;white-space:nowrap}
 .act-add-modal{display:grid;gap:12px}
 /* QV-57: Feature matching Epics — a scrollable list of the board's Epics. */
-.feature-epics-list{max-height:280px;overflow:auto;margin-top:8px}
 /* SET-15: My settings opens from the person's name; SET-16: scope chips. */
 .my-settings-button{display:flex;align-items:center;gap:10px;width:100%;background:transparent;border:1px solid var(--sidebar-line);border-radius:10px;padding:8px 10px;margin-bottom:10px;color:var(--sidebar-text);text-align:left;cursor:pointer}
 .my-settings-button:hover,.my-settings-button.active{background:rgba(255,255,255,.08)}
@@ -723,7 +722,7 @@ label.formula-term{justify-content:flex-start}
 .epic-pattern{display:block;margin:12px 0 6px}
 .epic-pattern input{width:100%}
 .epic-preview{display:flex;flex-direction:column;gap:2px;font-size:13px;padding:8px 12px;border:1px dashed var(--accent-line);border-radius:8px;margin:6px 0 10px}
-.epic-copy{margin:8px 0}.epic-copy-list{display:flex;flex-wrap:wrap;gap:6px 16px;margin:6px 0}
+.epic-copy{margin:8px 0}
 .epic-list-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-bottom:10px}
 .epic-list{display:flex;flex-direction:column;gap:6px}.epic-list-head{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
 .epic-list textarea{width:100%;font-size:13px}
@@ -1219,14 +1218,12 @@ div.chart-grid:not(.od-insights){margin-bottom:18px}
 .my-dash-tile{display:grid;gap:6px;align-content:start;min-width:0}.my-dash-tile>.ghost{justify-self:start;padding:3px 9px}
 /* TVL-08…TVL-12: the Tool Validations expiry and master list toolbars — the window of days, the status (segmented),
    the search and Reset filters on one wrapping row; the three expiry tiles side by side, stacked on a phone. */
-.tool-filter-bar{display:flex;flex-wrap:wrap;gap:12px 10px;align-items:flex-end}
 /* TVL-64: the Tool Validations tables' search as narrow as the one line of controls needs (the global .search is 280 px). */
 .tool-one-line input.search{min-width:0}
 /* TVL-64: the window N is one item of the table's one line of controls, not a line of its own. */
 .tool-expiry-window{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .tool-expiry-window .inline-field{white-space:nowrap}.tool-expiry-window input{width:76px}
 .tool-sources td:last-child button{white-space:nowrap}.tool-sources td:nth-child(3){min-width:220px}
-@media(max-width:700px){.tool-filter-bar .search{min-width:0;flex:1 1 100%}.tool-filter-bar .segmented{flex-wrap:wrap}}
 /* TVL-27, TVL-28: Tool Validations due date highlights — the tinted row with a marker on its first cell, the band pill, the swatch and the legend. */
 tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-child{box-shadow:inset 4px 0 0 var(--hl-red-line)}tbody tr.tvl-hl-orange td{background:var(--hl-orange-bg)}tbody tr.tvl-hl-orange td:first-child{box-shadow:inset 4px 0 0 var(--hl-orange-line)}tbody tr.tvl-hl-amber td{background:var(--hl-amber-bg)}tbody tr.tvl-hl-amber td:first-child{box-shadow:inset 4px 0 0 var(--hl-amber-line)}tbody tr.tvl-hl-yellow td{background:var(--hl-yellow-bg)}tbody tr.tvl-hl-yellow td:first-child{box-shadow:inset 4px 0 0 var(--hl-yellow-line)}tbody tr.tvl-hl-green td{background:var(--hl-green-bg)}tbody tr.tvl-hl-green td:first-child{box-shadow:inset 4px 0 0 var(--hl-green-line)}tbody tr.tvl-hl-blue td{background:var(--hl-blue-bg)}tbody tr.tvl-hl-blue td:first-child{box-shadow:inset 4px 0 0 var(--hl-blue-line)}tbody tr.tvl-hl-purple td{background:var(--hl-purple-bg)}tbody tr.tvl-hl-purple td:first-child{box-shadow:inset 4px 0 0 var(--hl-purple-line)}tbody tr.tvl-hl-grey td{background:var(--hl-grey-bg)}tbody tr.tvl-hl-grey td:first-child{box-shadow:inset 4px 0 0 var(--hl-grey-line)}
 .tvl-band-red{--band-line:var(--hl-red-line);--band-bg:var(--hl-red-bg)}.tvl-band-orange{--band-line:var(--hl-orange-line);--band-bg:var(--hl-orange-bg)}.tvl-band-amber{--band-line:var(--hl-amber-line);--band-bg:var(--hl-amber-bg)}.tvl-band-yellow{--band-line:var(--hl-yellow-line);--band-bg:var(--hl-yellow-bg)}.tvl-band-green{--band-line:var(--hl-green-line);--band-bg:var(--hl-green-bg)}.tvl-band-blue{--band-line:var(--hl-blue-line);--band-bg:var(--hl-blue-bg)}.tvl-band-purple{--band-line:var(--hl-purple-line);--band-bg:var(--hl-purple-bg)}.tvl-band-grey{--band-line:var(--hl-grey-line);--band-bg:var(--hl-grey-bg)}.tvl-band.pill{background:var(--band-bg);color:var(--text);border:1px solid var(--band-line);padding:1px 7px;margin-left:4px;font-size:11px;vertical-align:baseline}.tvl-swatch{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--band-bg);border:2px solid var(--band-line);flex:none}.tvl-legend{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;flex-basis:100%;margin:0;font-size:12px}.tvl-legend-item,.tvl-colour{display:inline-flex;align-items:center;gap:6px}.tool-highlights-edit table,.tool-highlights table{min-width:0}.tool-highlights-edit input{width:96px}.tool-highlights-edit select{min-width:120px}.tvl-highlights-note{margin:10px 0 0;font-size:12px}
@@ -1414,10 +1411,13 @@ tbody tr.tvl-hl-red td{background:var(--hl-red-bg)}tbody tr.tvl-hl-red td:first-
 .data-table-one-line select{font-size:12px}
 .data-table-one-line .data-table-controls{gap:6px;flex-wrap:nowrap}
 .data-table-one-line .wrap-toggle{margin-top:0;gap:4px}
+/* QV-132: a stream's table — the DP bulk actions may wrap, so no control is squeezed; the count line stays small. */
+.query-view .data-table-one-line .data-table-controls{flex-wrap:wrap;justify-content:flex-end}
+.query-view .data-table-one-line .data-table-controls>:is(.muted,select){flex:none;font-size:12px}
 /* UI-38: a panel scrolls its
    overflow (.table-panel; .panel on small screens), which would cut off an open filter list, person list or actions menu at the
    panel's edge when the table is short or empty. While one is open the panel lets it out, over what follows. */
-.panel:has(.multi-list,.person-options,.view-actions-menu){overflow:visible}
+.panel:has(.multi-list,.person-options,.view-actions-menu),.azure-table:has(.multi-list,.person-options){overflow:visible}
 .data-table .data-table-filters th{padding:4px 6px;background:var(--surface-2)}
 .data-table-filters input,.data-table-filters select{width:100%;min-width:60px;padding:3px 6px;font-size:12px}
 .data-table-group td{background:var(--surface-2);font-weight:600;vertical-align:middle}
@@ -1512,6 +1512,8 @@ input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-w
 .metric-pair-part+.metric-pair-part{border-left:1px solid var(--line);padding-left:12px}
 .metric-pair-part small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* UI-39 (KB-249): in a pop-up's field row the person picker fills its column and never runs into the next field. */
+/* UI-85: in New Feature and Epics to match, both short pop-ups, the open list makes the pop-up taller instead of being cut off. */
+.nf-form .search-select .person-options,.modal .feature-epics .multi-list{position:static;margin-top:4px;box-shadow:none}.nf-form .search-select:has(.person-options) .search-select-caret{top:18px}
 .modal label .person-picker{display:block;min-width:0}.modal label .person-picker input{min-width:0;width:100%}
 
 /* TOUR-05…TOUR-07, UI-STANDARDS §4c: the guided tour — a layer that takes every click, the highlighted element (the rest
@@ -1529,8 +1531,6 @@ input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-w
 
 /* RSK-02, RSK-08: the Record risk pop-up — one block per risk, the suggestions' last line, the list of all risks */
 .risk-form{display:grid;gap:12px;min-width:0}.risk-blocks{display:grid;gap:12px;min-width:0;align-content:start}
-.modal-full>.risk-popup>.risk-form{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}.modal-full>.risk-popup>.risk-form>*{flex:none}.modal-full>.risk-popup>.risk-form>.modal-scroll{flex:1 1 auto;min-height:0;overflow:auto}
-.risk-popup .overview-tabs{margin-bottom:4px}.risk-popup .backlog-tab.active{color:var(--text);border-bottom-color:var(--accent);font-weight:600}
 .risk-blocks>*{width:100%;max-width:820px}
 .risk-block{display:grid;gap:8px;min-width:0;margin:0;border:1px solid var(--line);border-radius:10px;padding:12px 14px}.risk-block.plain-fieldset{border:0;padding:0}
 .risk-block legend{font-size:12px;font-weight:600;color:var(--text);padding:0 6px}.risk-block>label{display:grid;gap:4px}.risk-block textarea{width:100%;resize:vertical}
@@ -1582,12 +1582,12 @@ input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-w
    primary buttons — is --control-height (36 px) tall, border-box, and its label never wraps, so the row lines up on one
    line (bottoms aligned; a label above a field, or beside it, does not change that); the row wraps onto a further line only
    when it must. Not in pop-ups, drawers or table cells (one-column forms, §3). One rule — a new row joins the list below. */
-:where(.filter-bar,.pir-filters,.people-filters,.tool-filter-bar,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) :is(select,input:not([type="checkbox"],[type="radio"],[type="range"],[type="color"],[type="file"],[type="hidden"]),.multi-button,.segmented,button:not(.segmented button,.info-button,[role="menuitem"],.data-table-filter-note button)):not(:is(.modal,.drawer,[role="dialog"],table,.multi-list,.view-actions-menu,[role="menu"],[role="listbox"],[role="tooltip"]) *){box-sizing:border-box;height:var(--control-height);min-height:var(--control-height)}
-:where(.filter-bar,.pir-filters,.people-filters,.tool-filter-bar,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) :is(button,.segmented label):not(.info-button,[role="menuitem"]){white-space:nowrap}
-:where(.filter-bar,.pir-filters,.people-filters,.tool-filter-bar,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) .segmented{align-items:stretch}
-:where(.filter-bar,.pir-filters,.people-filters,.tool-filter-bar,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) .danger-button{margin-top:0}
-:where(.filter-bar,.pir-filters,.people-filters,.tool-filter-bar,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) .segmented>:is(button,label){display:inline-flex;align-items:center;padding-block:0}
-:where(.filter-bar,.pir-filters,.people-filters,.tool-filter-bar,.dash-filters,.data-table-toolbar,.data-table-group-bar,.page-bar,.data-table-controls,.query-toolbar,.team-filter,.home-head-actions,.backlog-toolbar-actions)>:is(.check,.record-count,.muted){display:inline-flex;align-items:center;min-height:var(--control-height);margin:0}
+:where(.filter-bar,.pir-filters,.people-filters,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) :is(select,input:not([type="checkbox"],[type="radio"],[type="range"],[type="color"],[type="file"],[type="hidden"]),.multi-button,.segmented,button:not(.segmented button,.info-button,[role="menuitem"],.data-table-filter-note button)):not(:is(.modal,.drawer,[role="dialog"],table,.multi-list,.view-actions-menu,[role="menu"],[role="listbox"],[role="tooltip"]) *){box-sizing:border-box;height:var(--control-height);min-height:var(--control-height)}
+:where(.filter-bar,.pir-filters,.people-filters,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) :is(button,.segmented label):not(.info-button,[role="menuitem"]){white-space:nowrap}
+:where(.filter-bar,.pir-filters,.people-filters,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) .segmented{align-items:stretch}
+:where(.filter-bar,.pir-filters,.people-filters,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) .danger-button{margin-top:0}
+:where(.filter-bar,.pir-filters,.people-filters,.tool-expiry-window,.dash-filters,.compact-filters,.page-bar,.page-actions,.view-source-bar,.release-controls,.pulse-period,.data-table-toolbar,.data-table-filter-line,.data-table-group-bar,.panel-heading .button-row,.button-row,.backlog-toolbar,.backlog-toolbar-actions,.query-toolbar,.tree-controls,.team-filter,.home-head-actions,.inline-form,.naming-row,.form-row,.connection-form,.connection-actions,.standard-hours) .segmented>:is(button,label){display:inline-flex;align-items:center;padding-block:0}
+:where(.filter-bar,.pir-filters,.people-filters,.dash-filters,.data-table-toolbar,.data-table-group-bar,.page-bar,.data-table-controls,.query-toolbar,.team-filter,.home-head-actions,.backlog-toolbar-actions)>:is(.check,.record-count,.muted){display:inline-flex;align-items:center;min-height:var(--control-height);margin:0}
 /* UI-43: a table's cells and headings on one line. Body cells are vertically centred, headings sit on the bottom line of the
    heading row with their ⓘ beside the label (never on a line of its own); the buttons of a row's Actions column are one
    height (--row-action-height, 28 px), centred on the row, side by side without wrapping. */
@@ -1648,7 +1648,6 @@ input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-w
 .metric-grid[data-size="roomy"]{gap:20px}.metric-grid[data-size="roomy"] article{padding:22px 24px}
 /* UI-52: Design defaults — the page's actions, the fixed rules, the preview's screen choice and the page-layout sample. */
 .design-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px}
-.design-page .settings-sections{flex-wrap:wrap;overflow:visible;row-gap:6px}
 .design-width-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}@media(max-width:560px){.design-width-row{grid-template-columns:1fr}}
 .design-rules{margin:0;padding-left:18px;display:grid;gap:6px;font-size:13px;color:var(--text-2)}
 .design-preview-window{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface-2);block-size:120px;display:flex;box-sizing:border-box}

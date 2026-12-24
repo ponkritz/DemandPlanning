@@ -1,4 +1,4 @@
-import { compileFormula, formulaCell, formulaContext, formulaFromStored, formulaResultType, formulaToStored, localToday, maxFormulaLength, sameName, type Evaluated, type FormulaColumn, type FormulaContext, type FormulaRow, type ResultType } from './onDemandFormula.ts'
+import { compileFormula, formulaCell, formulaContext, formulaResultType, formulaToStored, localToday, maxFormulaLength, sameName, type Evaluated, type FormulaColumn, type FormulaContext, type FormulaRow, type LookupPages, type ResultType } from './onDemandFormula.ts'
 import { mergeKeyed, type Merge } from './gitSaveQueue.ts'
 import { textProblem } from './secretText.ts'
 
@@ -127,7 +127,7 @@ export interface FormulaTableModel<T> {
 }
 const noSetups: FormulaSetup[] = []
 // QFC-14: one FormulaRow per row (built once), the formulas compiled once, each cell evaluated once (memo of the context).
-export function formulaTable<T extends object>(raw: RawColumn<T>[], rows: T[], setups: FormulaSetup[] = noSetups, today = localToday()): FormulaTableModel<T> {
+export function formulaTable<T extends object>(raw: RawColumn<T>[], rows: T[], setups: FormulaSetup[] = noSetups, today = localToday(), lookups?: LookupPages): FormulaTableModel<T> {
   const types = raw.map((column) => column.type ?? inferType((function* () { for (const row of rows) yield column.value(row) })()))
   const base: FormulaColumn[] = raw.map((column, index) => ({ id: column.id, name: column.name, type: types[index] }))
   const cache = new WeakMap<T, FormulaRow>()
@@ -145,8 +145,8 @@ export function formulaTable<T extends object>(raw: RawColumn<T>[], rows: T[], s
     return made
   }
   const columns = engineColumns(base, setups)
-  const context = { ...formulaContext(columns, today), maxText: maxResultText }
-  const problems = setupProblems(base, setups, columns, true)
+  const context = { ...formulaContext(columns, today, lookups), maxText: maxResultText }
+  const problems = setupProblems(base, setups, columns, true, lookups)
   const clashes = new Set(setups.filter((_, index) => nameClash(base, setups, index)).map((setup) => setup.id))
   const byId = new Map(setups.map((setup) => [setup.id, columns.find((column) => column.id === engineId(setup.id))!]))
   return {
@@ -170,12 +170,12 @@ function nameClash(base: FormulaColumn[], setups: FormulaSetup[], index: number,
   if (setups.slice(0, index).some((other) => sameName(other.name, setup.name))) return `“${setup.name}” is also the name of another Formula column — rename one of them.`
   return ''
 }
-function setupProblems(base: FormulaColumn[], setups: FormulaSetup[], columns: FormulaColumn[], later = false): Map<string, string> {
+function setupProblems(base: FormulaColumn[], setups: FormulaSetup[], columns: FormulaColumn[], later = false, lookups?: LookupPages): Map<string, string> {
   const problems = new Map<string, string>()
   setups.forEach((setup, index) => {
     const clash = nameClash(base, setups, index, later)
     if (clash) { problems.set(setup.id, clash); return }
-    const compiled = compileFormula(setup.formula, columns, columns[base.length + index].id)
+    const compiled = compileFormula(setup.formula, columns, columns[base.length + index].id, lookups)
     if (!compiled.ok) problems.set(setup.id, compiled.error)
   })
   return problems
@@ -189,9 +189,9 @@ export function secretProblem(setup: FormulaSetup): string {
 }
 // QFC-09: the first reason a set of Formula columns cannot be saved, '' when it can: a name that is empty, longer than 60
 // characters or a clash; a description longer than 200; more than 10 columns; a formula that is not valid.
-export function setupError(base: FormulaColumn[], setups: FormulaSetup[]): string {
+export function setupError(base: FormulaColumn[], setups: FormulaSetup[], lookups?: LookupPages): string {
   if (setups.length > maxColumns) return `A table has at most ${maxColumns} Formula columns.`
-  const columns = engineColumns(base, setups), problems = setupProblems(base, setups, columns)
+  const columns = engineColumns(base, setups), problems = setupProblems(base, setups, columns, false, lookups)
   for (const setup of setups) {
     const name = setup.name.trim().replace(/\s+/g, ' ')
     if (!name) return 'Every Formula column needs a name.'
@@ -213,15 +213,4 @@ export function removalProblem(base: FormulaColumn[], setups: FormulaSetup[], id
   const columns = engineColumns(base, setups)
   const users = setups.filter((setup) => setup.id !== id && formulaToStored(setup.formula, columns).includes(`{${engineId(id)}}`))
   return users.length ? `“${gone.name}” is used by ${users.map((setup) => `“${setup.name}”`).join(', ')}: change that formula first.` : ''
-}
-// The formulas as the editor shows them ([Column name]) and as kept ({column id}).
-export const formulaForEditor = (setup: FormulaSetup, columns: FormulaColumn[]) => formulaFromStored(setup.formula, columns)
-export const formulaForFile = (text: string, columns: FormulaColumn[]) => formulaToStored(text, columns)
-
-// ---- sorting (QFC-11) ----
-// By the result's kind: a number as a number, a date or text as text; "—" (no value) last, in either direction.
-export function compareResults(a: Evaluated, b: Evaluated, desc: boolean): number {
-  if (!a.value || !b.value) return a.value ? -1 : b.value ? 1 : 0
-  const result = a.value.type === 'number' && b.value.type === 'number' ? a.value.value - b.value.value : String(a.value.value).localeCompare(String(b.value.value), undefined, { numeric: true, sensitivity: 'base' })
-  return desc ? -result : result
 }

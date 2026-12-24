@@ -64,5 +64,5 @@ test('TC-UI-38: UI-42 the Admin section highlight — one token --section-alt in
   const admin = read('src/pages/AdminPage.tsx')
   assert.match(admin, /<Page alternatePanels=\{tab !== 'my' && tab !== 'look'\}/, 'the Admin menu pages, not My settings or Look & feel')
   const pages = (dir) => readdirSync(fileURLToPath(new URL(`../${dir}`, import.meta.url))).filter((name) => /\.tsx$/.test(name)).map((name) => `${dir}/${name}`)
-  assert.deepEqual([...pages('src/pages'), ...pages('src/components')].filter((path) => read(path).includes('alternatePanels=')), ['src/pages/AdminPage.tsx'])
+  assert.deepEqual([...pages('src/pages'), ...pages('src/components')].filter((path) => read(path).includes('alternatePanels=')), ['src/pages/AdminPage.tsx', 'src/pages/PiReviewPage.tsx'], 'SET-80: also PI Review → Setup')
 })

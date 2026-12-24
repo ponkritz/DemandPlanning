@@ -984,10 +984,7 @@ ${slide.kind === 'title' ? '' : `${footerOf(at)}\n`}</section>`
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${publishCsp(scriptHash, styleHash)}">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<meta name="generator" content="Demand Planning Hub — PI Review Meeting">
-<title>${text(title)} · ${text(meeting.builtAt)}</title>
+${meetingMetas}<title>${text(title)} · ${text(meeting.builtAt)}</title>
 <style>${style}</style>
 </head>
 <body>
@@ -1017,7 +1014,7 @@ export const meetingStageStyle = (fileStyle: string) => `.stage{all:initial;disp
 // (a meta refresh, a link): no element of navigatingTags, no attribute of navigatingAttributes, no meta element but the
 // five of the head. The app writes none of them (every text is escaped, pictures are data: URIs in the style sheet).
 const navigatingTags = /^<(?:a|area|base|link|iframe|frame|frameset|object|embed|form|img|image|picture|video|audio|source|track|portal|use|applet)\b/i
-const navigatingAttributes = /\s(?:href|xlink:href|src|srcset|srcdoc|action|formaction|data|ping|poster|background)\s*=/i
+const navigatingAttributes = /[\s"'/](?:href|xlink:href|src|srcset|srcdoc|action|formaction|data|ping|poster|background)\s*=/i
 // PIR-47: the navigation script of earlier released versions, by the exact hash of its inline script, so meetings saved by
 // them still open from the app after the script changed. Only known-good scripts of this app are listed (each computed
 // from the meetingScript of its release, never taken from a file); a file with any other hash is still only downloaded.
@@ -1025,10 +1022,14 @@ export const earlierMeetingScriptHashes: readonly string[] = [
   // v14.25.0 … v14.30.1 (the same script at each of those release tags): before the overview made the slides inert (KB-229).
   '4saxr07XuBR7TtP1dns47VFKKXtLEdlAR+I7Ypvs1QI=',
 ]
+const meetingMetas = `<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="referrer" content="no-referrer">\n<meta name="generator" content="Demand Planning Hub — PI Review Meeting">\n`
 export async function isMeetingHtml(html: string): Promise<boolean> {
   const hashes = [await sha256Base64(inlineScript(meetingScript)), ...earlierMeetingScriptHashes]
   const head = hashes.map((hash) => `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-${hash}'; style-src 'sha256-`).find((entry) => html.startsWith(entry))
   if (!head || !/^[A-Za-z0-9+/]{43}='; img-src data:; base-uri 'none'; form-action 'none'">\n/.test(html.slice(head.length))) return false
+  // PT-21: the other three meta elements exactly as the app writes them, so none can be a refresh in disguise (an entity
+  // in http-equiv, a ">" inside quotes).
+  if (!html.slice(html.indexOf('\n', head.length) + 1).startsWith(meetingMetas)) return false
   // The tags with their quoted values emptied (an escaped text in an aria-label is not an attribute).
   const tags = (html.match(/<[A-Za-z][^>]*>/g) ?? []).map((tag) => ({ tag, bare: tag.replace(/"[^"]*"|'[^']*'/g, '""') }))
   const metas = tags.filter(({ bare }) => /^<meta\b/i.test(bare))
@@ -1043,7 +1044,7 @@ export function meetingSaveBlock(state: MeetingSaveState): string {
   if (state.viewingAs) return `Viewing as ${state.viewingAs}: the meeting is downloaded only, not saved to Git.`
   if (state.rolesMissing) return 'The roles file is not loaded yet: the meeting is downloaded only, not saved to Git.'
   if (state.isSample) return 'Synthetic sample data is loaded: the meeting is downloaded only, not saved to Git.'
-  if (!state.connected) return 'Git storage is not connected (My settings → Servers and PATs): the meeting is downloaded only.'
+  if (!state.connected) return 'Git storage is not connected (My settings → Connections): the meeting is downloaded only.'
   if (state.readOnly) return 'Your Git token can read but not save: the meeting is downloaded only.'
   return ''
 }

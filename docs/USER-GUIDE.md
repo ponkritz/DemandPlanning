@@ -16,13 +16,14 @@ The clips have no sound. Every clip repeats steps that are written out in full n
 6. [Daily work](#daily-work)
 7. [Reports](#reports)
 8. [Release Details](#release-details)
-9. [On-Demand pages](#on-demand-pages)
-10. [Insights: charts, KPI cards and narratives](#insights-charts-kpi-cards-and-narratives)
-11. [On-Demand Dashboards](#on-demand-dashboards)
-12. [Sharing: PDF and interactive HTML](#sharing-pdf-and-interactive-html)
-13. [Admin](#admin)
-14. [Troubleshooting and FAQ](#troubleshooting-and-faq)
-15. [About this guide](#about-this-guide)
+9. [My Playground](#my-playground)
+10. [On-Demand pages](#on-demand-pages)
+11. [Insights: charts, KPI cards and narratives](#insights-charts-kpi-cards-and-narratives)
+12. [On-Demand Dashboards](#on-demand-dashboards)
+13. [Sharing: PDF and interactive HTML](#sharing-pdf-and-interactive-html)
+14. [Admin](#admin)
+15. [Troubleshooting and FAQ](#troubleshooting-and-faq)
+16. [About this guide](#about-this-guide)
 
 ## Before you start
 
@@ -32,7 +33,7 @@ I&D Quality Demand Planning brings the team's demand, capacity and releases into
 
 ### Three things to know
 
-- **Your tokens stay with you.** Your Azure DevOps PAT and your GitHub token are kept only in your browser or desktop app. They are never saved to Git, to a backup or to SharePoint, and nobody else gets them.
+- **Your tokens stay with you.** Your Azure DevOps PAT and your GitHub token are kept only in your browser or desktop app. They are never saved to Git or to a backup, and nobody else gets them.
 - **Writes go to the cloud only.** The app writes work items only to Azure DevOps in the cloud (dev.azure.com). The on-premises Azure DevOps Server is always read only.
 - **What you see depends on your role.** Your roles decide which pages you see and which buttons work. A greyed-out button always says why.
 
@@ -72,32 +73,48 @@ The first time the app opens, before anything is set up, a short **guided tour**
 
 A new user sees **Get started**, a short list of what to set up, in order. Each step shows whether it is done, and you can fill in what it needs right there.
 
-![The Get started pop-up with its four steps](user-guide/images/get-started.png)
+![The Get started pop-up with its steps](user-guide/images/get-started.png)
 
-1. **Connect Git storage.** Paste your GitHub token and press **Connect**. This brings in the team's connections, Feature setup, holidays and roles.
-2. **Azure DevOps token (PAT)** of the Time Writing connection: paste it and press **Save PAT**.
-3. **Your work email.** **Detect from my token** reads your email from a work item assigned to, created or changed by you; confirm it with **Save email**.
+1. **Git storage.** Paste your GitHub token and press **Connect**. This brings in the team's connections, Feature setup, holidays and roles.
+2. **Azure DevOps · Time Writing.** Paste your token and press **Save PAT**. The app reads your work email from it in the same step. If it finds no work item of yours, press **Try again** once one is assigned to you. Git storage not connected yet? Type your organization (the name after dev.azure.com/) as well; the token is used as soon as the connection arrives.
+3. **The other servers** (*Optional*): one token each, for the pages that read them.
 4. **Fetch data** with **Fetch now**.
 
-To enter the Azure DevOps PAT before Git, enter your Azure DevOps project URL with the PAT. After Git loads the matching connection, choose **Detect from my token** and check the email before saving.
+Your team sets the names, the order and the help text of the connections. **Create a token** opens the page where the token is made; **ⓘ Info** explains each step.
 
-Each step has **ⓘ Info**; a step waits until the one above it is done (*After the step above*). The optional steps under them (such as **Region and role**) can be done later.
+The pop-up opens by itself while a required step is open, until you tick *Don't show again automatically*. The **Setup** button in the top bar opens it again at any time.
 
-The pop-up opens by itself while a required step is open, until you tick *Don't show again automatically*. The **Setup · n/4** button in the top bar opens it again at any time.
+### Name the connections and explain how to get access
+
+One table lists every place that needs a token: the Git storage (GIT) and each Azure DevOps server (ADO). Get started shows the same rows in the same order.
+
+1. Open **My settings → Connections**.
+2. Press **Edit…** on a row: give it the name your team uses, the token page and short instructions. They become the help text in Get started.
+3. **＋ Add connection…** adds a server; **↑** and **↓** set the order.
+4. Press **Save to Git**: everyone gets the list at their next start.
+
+Never write a token in the list: each person enters their own.
 
 ### Connect Azure DevOps: one PAT per server
 
 Your Azure DevOps personal access token (PAT) is entered once per **server** and used by every connection on that server.
 
 1. Click your initial at the top right and choose **My settings**.
-2. Open **Servers and PATs**.
-3. Paste the PAT of each server you use, and save. **＋ Add server** adds another server with its own PAT.
+2. Open **Connections**.
+3. Paste the token of each server you use in **Your token**, and save. **＋ Add connection…** adds another server.
+4. When a server's address changes, the Tool Owner chooses **Edit…** in its row and enters the new address and its token. Every connection on it follows, for everyone.
 
 ![My settings: your work email, servers and PATs, your own views](user-guide/images/my-settings.png)
 
 - The PAT stays on this computer, in this browser or desktop app. It is never saved to Git or to a backup. Each person uses their own.
 - The Time Writing PAT needs **Work Items (Read & Write)** to save hours and create work, and **Project and Team (Read)** to read the team.
 - The on-premises server is read only: its PAT only needs read access.
+- **Edit…** on a server with a stream's connection is for those who may change streams; everyone else gets the new address from Git at the next start and enters their own PAT.
+- **Mandatory or Optional** (in Edit…): a mandatory server is a required step of Get started.
+- **Get started opens by itself** can be switched off for everyone below the table. A new computer still shows it until its Git storage is connected.
+- **⋯** holds Fetch, Move up / down, Remove token and Remove.
+- **Table (Query)** pages keep their own server address: change it on the page.
+- With a PAT saved, the on-premises streams are fetched when the app opens, in the browser too. Without VPN you see the data saved to Git.
 
 ### See how fast connections, Git storage and pages are
 
@@ -151,7 +168,7 @@ It shows "Not read on this computer yet." until the app has started once with Gi
 - Nothing is measured while the guided tour runs, when you leave the page before it is on screen, or while the window is hidden.
 - Pages and Git storage have no class and no override.
 
-Everything in the three tables stays on this computer, in this browser or desktop app: IDs, times and numbers only (the ID of an On-Demand page is made from its name). It is never saved to Git, a backup, a snapshot or SharePoint, and never sent anywhere. The figures belong to this computer and its network: the same connection or page can be slow here and fast on another computer.
+Everything in the three tables stays on this computer, in this browser or desktop app: IDs, times and numbers only (the ID of an On-Demand page is made from its name). It is never saved to Git, a backup or a snapshot, and never sent anywhere. The figures belong to this computer and its network: the same connection or page can be slow here and fast on another computer.
 
 An admin changes the three thresholds in **Admin → Capacity & time → Thresholds → Connection speed**.
 
@@ -161,10 +178,10 @@ After you save a single item on My Tasks, Sprint check or Time Writing, the app 
 
 What the team shares lives in a private GitHub repository: the planning data, the connection setup, roles, On-Demand pages, dashboards and the menu.
 
-1. Open **My settings → Servers and PATs**. **Git storage** is under the Azure DevOps servers (or use step 1 of Get started).
+1. Open **My settings → Connections**. **Git storage** is the GIT row (or use step 1 of Get started).
 2. The form starts with the team's repository and branch. Add your **GitHub token** and connect.
 
-![My settings → Servers and PATs (Git storage)](user-guide/images/git-storage.png)
+![My settings → Connections (Git storage)](user-guide/images/git-storage.png)
 
 - Use a **fine-grained GitHub token** for that one repository: **Contents: Read-only** if you only read, **Read and write** if you save (for example rows, charts or people).
 - With a read-only token the app shows the shared data, but saving buttons are greyed out with the reason.
@@ -177,7 +194,7 @@ What the team shares lives in a private GitHub repository: the planning data, th
 The app recognises you by **your work email**, as Azure DevOps shows it. It finds your work on My Tasks [Board], drives your Time Writing prompts and your roles, and is assigned to the Features you create.
 
 1. Open **My settings → Your work email** (click your initial at the top right, or your name at the bottom of the menu).
-2. Type your email, or use **Detect from my token**, and save.
+2. The email read from your token is shown. It cannot be typed; **Read again from my token** reads it again.
 
 The email stays on your computer: it is not part of the shared setup, so updates, a sync from Git or a change to a connection never change it.
 
@@ -220,16 +237,16 @@ On a phone the menu is behind **☰** at the top left; it closes when you choose
 
 ### The top bar
 
-![The top bar: Setup · n/4, ↻ Refresh, the month and your initial outlined](user-guide/images/qs-top-bar.png)
+![The top bar: Setup · n/3, ↻ Refresh, the month and your initial outlined](user-guide/images/qs-top-bar.png)
 
 - The **page title** (hover it for what the page is for).
-- **Setup · n/4** while Get started has open steps.
+- **Setup · n/3** while Get started has open steps.
 - **⟳ n running** while background jobs run (see below).
 - The **data status** chip with **↻ Refresh**, which fetches every connection again.
 - The **month** for pages that show one month.
 - The **theme** button: **Auto → Light → Dark**.
 - **Ask the app**: ask how to do something, where to find it or what the app can do (below).
-- Your **profile** (your initial): My settings, Look & feel, Classic / Tile view, View as… (Admins), Search settings (**Ctrl K**, **⌘ K** on a Mac), Customize menu, **Take the tour** and **User guide**.
+- Your **profile** (your initial): My settings, Look & feel, Classic / Tile view, View as… (Admins), Search pages and settings (**Ctrl K**, **⌘ K** on a Mac), Customize menu, **Take the tour** and **User guide**.
 
 ### Ask the app
 
@@ -258,6 +275,12 @@ In **Ask the app**, choose **Admin settings** and expand **Pages & reports**, or
 **Concept answers** [HLP-17]
 
 Ask “concept of Time Writing”, “what is Pulse Check”, “how does Tool Validations work” or “explain streams”. The answer is that area's concept from [Concepts](#concepts): a heading, one sentence, short bullets with a bold term each and a closing sentence. **Go to … →** opens a page it names, and **Open in the User guide →** opens the concept here. A page name alone, such as “Pulse Check”, still opens the page.
+
+**Compare, other words and related concepts** [HLP-18…HLP-20]
+
+- **Compare:** ask for the difference between two pages or terms, or type them with “vs” between them. Both answers show together.
+- **Other words:** common abbreviations, synonyms and small typing errors work. **Read as: …** above an answer shows how a misspelled question was read.
+- **Related concepts:** choose one under an answer to ask about it next.
 
 **Search the documents**
 
@@ -312,11 +335,11 @@ Your app roles are set in **Admin → People & access**. Someone with several ro
 | Tool Owner | everything | everything, including the stream mapping, the menu groups (Pages & reports) and building On-Demand Dashboards |
 | Admin | everything | everything except the stream mapping, the menu groups and building dashboards |
 | Product Owner | My dashboard, the QMS-0025 backlog, Backlog Health, Release Details, Documentation, On-Demand | work items (also bulk create and for others), export, Monthly pack text, publish report pages as interactive HTML |
-| People Manager | My dashboard, team insights, My Work, the QMS-0025 backlog, Release Details, Snapshots, Documentation, On-Demand | the same as Product Owner except publishing report pages, plus posting PI reviews and conducting the PI Review meeting |
+| People Manager | My dashboard, team insights, My Work, the QMS-0025 backlog, Release Details, Documentation, On-Demand | the same as Product Owner except publishing report pages, plus posting PI reviews and conducting the PI Review meeting |
 | Scrum Master | My dashboard, team insights, My Work, the QMS-0025 backlog, Backlog Health, Release Details, Documentation, On-Demand | work items (also for others), export, the shared Feature setup, the PI Review setup, conducting the PI Review meeting, publish report pages as interactive HTML |
 | Team Member | My dashboard, My Work, the QMS-0025 backlog, Release Details, Documentation, On-Demand | their own work items, export |
 
-*Team insights* are Team overview, Team Capacity, Pulse Check, PI Review and the KPI tracker. The right *Publish report pages as interactive HTML* (Tool Owner, Admin, Product Owner and Scrum Master to start with) publishes Team Capacity, Team overview, the KPI tracker, the Release pages, Snapshots and Backlog Health as a file (see [Publish interactive HTML](#publish-interactive-html)).
+*Team insights* are Team overview, Team Capacity, Pulse Check and PI Review. The right *Publish report pages as interactive HTML* (Tool Owner, Admin, Product Owner and Scrum Master to start with) publishes Team Capacity, Team overview, the Release pages and Backlog Health as a file (see [Publish interactive HTML](#publish-interactive-html)).
 
 These are the starting rights. Your team may have changed them in **Role rights** (see [People & access](#people--access)).
 
@@ -358,7 +381,7 @@ View as is read only: nothing is saved to Azure DevOps or Git while it is on. Re
 
 ## Concepts
 
-Each main area of the app in short: what it is, its main terms and why it works that way. Ask **Ask the app** for "concept of Time Writing", "what is Pulse Check" or "how does Tool Validations work" to get one of these as the answer [HLP-17].
+Each main area and core term of the app in short: what it is, its main points and why it works that way. **Ask the app** gives one of these when you ask what an area or a term is [HLP-17].
 
 ### Time Writing concept
 
@@ -366,26 +389,23 @@ Each main area of the app in short: what it is, its main terms and why it works 
 
 - **Feature:** the piece of work you spend time on, under an Epic of the backlog.
 - **Time Writing User Story:** created with every Feature; it holds the Feature's month Tasks.
-- **Monthly Task:** one Task per month with hours: its Original Estimate is your Plan and its Completed Work your Actual.
-- **Monthly view:** the page shows one month: your activities, your Capacity, Planned and Actual hours, and the last day to update.
-- **Planning and Actuals:** after the plan's last day (by default the 5th) only Actual can change; after the actuals' last day (by default the 4th of the next month) the month is locked (Admin → Capacity & time → Month locks).
-- **Ad-hoc work:** a Task you add after the plan's last day is marked Ad-hoc, and Team Capacity shows its hours apart.
-- **Bulk actions:** Add all takes every suggested missing item at once; Close Features and Close Tasks close your own open work after one confirmation.
+- **Monthly Task:** one Task per month with hours, under that story.
+- **Planned and Actual hours:** the Task's Original Estimate is your Plan and its Completed Work your Actual.
+- **Suggested missing items:** Features without a Task this month; Add or Add all puts them in your list.
+- **Close Features and Close Tasks:** close your own open work after one confirmation.
 
-So the plan and the actual hours of everyone sit in one place in Azure DevOps, and capacity and the reports read them from there.
+So the plan and the actual hours of everyone sit in one place, and capacity and the reports read them from there.
 
 ### Pulse Check concept
 
 **Pulse Check** is the team's look back at a period: the releases each stream completed or supported, and how the month went.
 
-- **Period:** Month, Quarter, Half-year, Year, PI or Date range; a PI counts its months (each month whose 15th day is inside the PI).
-- **Month tabs:** Releases · last month, Last month, Ongoing activities, Current month releases and Monthly pack.
-- **Completed and Supported:** each stream counts its releases by its own rule, and a release counts once in a period.
-- **Counted releases:** this table lists every release behind the numbers; use Group by Stream or Filter by column to check one.
-- **Streams not counted:** the streams you tick stay on the page, greyed, and are left out of the counts.
-- **YoY charts:** with Period set to Year, two line charts set this year beside last year, per month and cumulative.
-- **Download (Excel):** one sheet of releases per period and a Summary built with Excel formulas over those rows, with In the app and Matches.
-- **IEN from Epics:** IEN (Capabilities) can count the Features of chosen Epics instead of, or with, its Windchill exports; each Feature is one Completed release in its Closed Date month, the same on My dashboard, the Monthly pack and PI Review.
+- **Period:** Month, Quarter, Half-year, Year, PI or Date range.
+- **Month tabs:** Releases of last month, Last month, Ongoing activities, Current month releases and Monthly pack.
+- **Counts:** each stream counts its releases by its own rule, and a release counts once in a period.
+- **YoY charts:** line charts set the period beside the one before it or the same period last year.
+- **Download (Excel):** the releases behind the period and a Summary built from them with Excel formulas.
+- **IEN from Epics:** IEN (Capabilities) can count the Features of chosen Epics instead of, or with, its Windchill exports.
 
 So every number can be traced to the releases behind it, on the page and in Excel.
 
@@ -393,14 +413,11 @@ So every number can be traced to the releases behind it, on the page and in Exce
 
 Release Details has one Release page per stream, filled from the stream's sources and counted by its own release rule.
 
-- **Stream mapping:** Admin → Streams → Stream mapping (Tool Owner) maps each stream to its server, project and query, and to the Epics its Features are matched in.
-- **Sources:** each source has a role, for example Digital Platform's Stream query, Clinical Platform's Release tree and Names, or Tool Validations' Tool List and Validation Documents.
-- **Windchill exports:** Service Platform (key S&S IT) and IEN (Capabilities) (key ECP) read a Windchill search exported to CSV, with **Import Windchill export**.
-- **Custom streams:** ＋ Add stream… adds a stream marked Added by the Tool Owner, with its own Release page, Pulse Check line and Monthly pack.
-- **Auto-load from Git:** the Stream mapping, the Windchill exports and the added streams load from Git by themselves at start, every 5 minutes and when you open a stream page.
-- **Removed exports:** Remove this export… takes an export off your app for good, and Delete this export… removes it from Git for everyone.
-- **Release page:** the source bar with Show: Selected month / PI / Date range / All months, the counts Releases, Completed and Supported, and the tabs Releases and Source data.
-- **IEN Pulse Check source:** in Admin → Streams → Stream mapping, the Tool Owner sets IEN's Pulse Check source to Windchill exports (the default), Epics, or Epics and Windchill; a Feature under a chosen Epic counts as one Completed release in its Closed Date month, on Pulse Check, My dashboard, the Monthly pack and PI Review.
+- **Stream:** a product line or kind of work whose releases the team follows, such as Digital Platform.
+- **Stream mapping:** Admin → Streams → Stream mapping (Tool Owner) maps each stream to its server, project, query and Epics.
+- **Sources:** an Azure DevOps query or a Windchill export; a stream can have more than one, each with a role.
+- **Release page:** the source bar, the counts Releases, Completed and Supported, and the tabs Releases and Source data.
+- **Added stream:** ＋ Add stream… gives a new stream its own Release page, Pulse Check line and Monthly pack line.
 
 So each stream is set up once for the team, and every page counts its releases the same way as **Pulse Check**.
 
@@ -410,39 +427,34 @@ So each stream is set up once for the team, and every page counts its releases t
 
 - **Capacity:** working days × hours per day, less leave, the public holidays of the region and the standard deductions (Admin → Capacity & time → Capacity).
 - **Planned and actual:** planned work is the Original Estimate of the month Tasks, actual work their Completed Work.
-- **Plan status and Actual status:** Planning not completed (or Actuals not completed), Overloaded, Balanced, Capacity or No capacity.
-- **Utilization bands:** Overloaded above, Has capacity below, Planning not completed below and Actuals not completed below (50 % by default) set these statuses.
-- **Ad-hoc:** Ad-hoc plan (h) and Ad-hoc actual (h) are the hours of Tasks added after the month's planning lock.
-- **Who is listed:** everyone in the team for the month, without people marked Not part of the team, roles not counted and people not employed in the month.
-- **Tabs:** Team members first, then Team overview's Workload, Streams, Plan quality, Old Calculation and Definitions.
-- **Period:** Show: Selected month / PI / Date range; over a PI or a date range every figure is the sum of its whole months, and a month only partly in a date range is left out.
+- **Plan status and Actual status:** Planning (or Actuals) not completed, Overloaded, Balanced, Capacity or No capacity.
+- **Who is listed:** everyone in the team for the month, also members who have not written time yet.
+- **Tabs:** Team members first, then Workload, Streams, Plan quality, Old Calculation and Definitions.
 
-So the team sees at once who has room and who is overloaded, from the same hours everyone writes in **Time Writing**.
+So the team sees who has room and who is overloaded, from the same hours everyone writes in **Time Writing**.
 
 ### PI Review concept
 
-**PI Review** shows the Features of a PI and what was discussed on them in Azure DevOps; you write your own reviews on **My PI Review**.
+**PI Review** shows the Features of a PI and what was discussed on them in Azure DevOps, for the whole team.
 
-- **Features:** the started Features of the chosen PI (the current PI first), with filters for Epic, State, Assigned to and Review.
+- **Features:** the started Features of the chosen PI, with filters for Epic, State, Assigned to and Review.
 - **Discussion:** click a Feature to read its comments; ↻ Read all Discussions reads every Feature's.
-- **Review comment:** a comment headed "Feature Review for PI 26.4" counts, split into Struggles, Learnings and Move to Next PI.
-- **Review form:** Review… posts the review as a new comment; the Scrum Master or the Tool Owner sets its fields in Admin → PI Review setup → Review form.
-- **Summary:** this tab shows the review completion of the PI per person.
-- **Meeting:** Conduct PI Meeting builds the PI Review meeting from the reviews, and a copy is kept in Git.
-- **Move to next PI:** after the meeting, Features whose review says Move to next PI: Yes can be moved with their open User Stories.
+- **Review comment:** a comment headed "Feature Review for" the PI counts, split into Struggles, Learnings and Move to Next PI.
+- **Summary:** the review completion of the PI per person.
+- **Meeting:** Conduct PI Meeting builds the presentation from the reviews; a copy is kept in Git.
+- **Move to next PI:** after the meeting, Features whose review says so can be moved with their open User Stories.
 
-So every Feature of a PI gets one review in Azure DevOps, and the meeting is built from those reviews.
+So every Feature gets one review in Azure DevOps, written on **My PI Review**, and the meeting is built from those reviews.
 
 ### Tool Validations concept
 
 Tool Validations, a Release Details page, keeps the team's master list of validated tools and shows which validations are due.
 
-- **Expiry list:** opens first, on Overdue: the tools overdue, due soon or without a due date; All shows every tool.
+- **Expiry list:** opens first: the tools overdue, due soon or without a due date.
 - **Master list:** every tool the team has validated, kept in Git; a tool gone from its source stays, marked Not in source now.
-- **Sources:** tools come from the sources only: the Tool List [TFS] query and the sources added under Setup → Sources.
+- **Sources:** the Tool List [TFS] query and the sources added under Setup → Sources; tools are not typed into the list itself.
 - **Due date:** the source's due date, or the validation date plus the validity period (24 months by default).
-- **Setup:** Columns, Sources, Tabs, Team settings and Due date highlights, changed by the Tool Owner and the list's co-owners.
-- **Queries:** Admin → Streams → Stream mapping holds the Tool List and Validation Documents queries and the Completion date.
+- **Queries:** Admin → Streams → Stream mapping holds the Tool List and Validation Documents queries.
 
 So no validation runs out unseen, and the month's Completed and Supported tools are the same numbers as on **Pulse Check**.
 
@@ -453,9 +465,8 @@ So no validation runs out unseen, and the month's Completed and Supported tools 
 - **In older Sprints:** open work whose Sprint has ended.
 - **Features without DoD:** Features whose Description does not mention a DoD.
 - **Unassigned:** open work nobody is assigned to.
-- **Filters and Export:** each tab has Column options, sorting and filters for State, Iteration Path and person; Export all lists writes all three into one file.
-- **Fix Time Writing titles:** finds Time Writing stories and Tasks still named after an old Feature title and renames the ones you tick.
-- **Sprint check:** moves your own User Stories from past Sprints to the current one.
+- **Export all lists:** writes the three lists into one file.
+- **Fix Time Writing titles:** renames Time Writing stories and Tasks still named after an old Feature title.
 
 So the backlog stays clean, and the capacity and the reports built on it stay right.
 
@@ -463,26 +474,23 @@ So the backlog stays clean, and the capacity and the reports built on it stay ri
 
 Feature setup holds, per Epic, how a new Feature is built; bulk creation makes a Feature for many releases at once.
 
-- **New Feature:** every page creates a Feature with the same form: Parent Epic, title fields, Acceptance Criteria (Feature DoD), User Stories and Time Writing months.
-- **Setup per Epic:** Admin → Feature setup → Setup per Epic shows an Epic's setup in four sections: Fields & title, Definition of Done, User Stories and Estimate.
+- **New Feature:** every page creates a Feature with the same form, starting with its Parent Epic.
+- **Setup per Epic:** Admin → Feature setup → Setup per Epic has four sections: Fields & title, Definition of Done, User Stories and Estimate.
 - **All Epics:** the defaults; an Epic without its own setup uses them.
-- **Use my own version (only me):** edits your personal copy of an Epic's setup.
-- **User Story templates:** the team's shared templates and My templates (Admin → Feature setup → User Story templates).
-- **Bulk creation:** Create Features on a Release page creates a Feature for each ticked release under the stream's bulk creation Epic (Admin → Streams → Bulk creation).
-- **Release Classification:** detected from the release number by the rules in the bulk Epic's Setup per Epic.
+- **Use my own version (only me):** your personal copy of an Epic's setup.
+- **User Story templates:** the team's shared templates and My templates, which only you see.
+- **Create Features:** on a Release page, creates a Feature for each ticked release.
 
 So every Feature of an Epic gets the same title, DoD, stories and month Tasks, whoever creates it.
 
 ### Git storage and shared setup concept
 
-What the team shares lives in a private GitHub repository: the planning data, the connection setup, roles, On-Demand pages, dashboards and the menu.
+What the team shares lives in a private GitHub repository: the planning data, the connections, roles, On-Demand pages, dashboards and the menu.
 
-- **Git storage:** set in My settings → Servers and PATs, with the team's repository, its branch and your GitHub token.
-- **GitHub token:** a fine-grained token for that one repository, read-only to view and read and write to save; it stays in your browser.
+- **Git storage:** the GIT row of My settings → Connections, with the team's repository, its branch and your GitHub token.
 - **One file per part:** the planning data is kept as one file per part in the folder setup/.
-- **Connection presets:** the team's pre-filled connections come from connection-presets.json in Git, saved with Save connections as presets… (Admin → Streams → Stream mapping).
-- **Default connection setup:** at start the app adds the shared connections you do not have yet; connections you changed stay as they are.
 - **Load everything from Git:** loads all shared data at once and lists what was loaded (Admin → Data & history).
+- **Newer data in Git:** a notice on a page whose shared data someone else has saved; Load the newer data reads it.
 - **Read only until the roles are loaded:** until the roles file is read from Git, nobody can change anything.
 
 So everyone works from the same setup, and no PAT or GitHub token is ever saved to Git.
@@ -491,15 +499,603 @@ So everyone works from the same setup, and no PAT or GitHub token is ever saved 
 
 Your app roles decide which pages you see and which buttons work, and they are kept in Git for the whole team.
 
-- **Roles:** Tool Owner, Admin, Product Owner, People Manager, Scrum Master and Team Member; everyone without a role gets Everyone else.
+- **Tool Owner, Admin, Product Owner, People Manager, Scrum Master and Team Member:** the roles; everyone without one gets Everyone else.
 - **Highest access applies:** a person with several roles gets the most any of them allows; a Deny counts only when no other role allows the right.
-- **People:** Admin → People & access → People sets each person's app access roles, region and role.
-- **Role rights:** Admin → People & access → Role rights is a matrix of Allow, Deny or Not set per role, and Check access says why.
-- **Greyed-out buttons:** a button you may not use is greyed out, with a reason line next to it.
-- **View as:** an Admin can see the app as a person or a role, read only, to check what they see.
-- **Your own tokens:** what you can read or change is still decided by your own Azure DevOps PAT and GitHub token.
+- **People & access:** Admin → People & access → People sets each person's roles, region and team role.
+- **Role rights:** Admin → People & access → Role rights is a matrix of Allow, Deny or Not set; Check access says why.
+- **Greyed-out buttons:** a button you may not use is greyed out, with the reason next to it.
+- **View as:** an Admin can see the app as a person or a role, read only.
 
 So each person sees what their role needs, and the team changes the rights in one place.
+
+### People concept
+
+**People** lists the people of the team: the same list and editor as Admin → People & access → People.
+
+- **Region and role:** used in the capacity of each person.
+- **Reports to:** the reporting line, shown in the Team tree.
+- **Start and leave dates:** the months a person counts in.
+- **Access role:** what the person may see and change.
+
+So who holds *Edit people* keeps the team up to date without opening Admin.
+
+### Home and menu concept
+
+**Home** is the start page: one tile per area of the app, and each tile opens its pages.
+
+- **Tiles:** you see only the areas and pages your roles may open.
+- **Search:** the box at the top filters tiles, pages and their tabs as you type.
+- **Menu:** the pages in groups on the left; click a heading to fold it.
+- **Customize menu:** pins or hides pages in your own menu and can put a page's button on Home.
+- **Classic view:** opens the app on My dashboard instead of Home.
+
+So every page is one or two clicks away, and you see only what you can use.
+
+### Team overview concept
+
+**Team overview** shows the team at a glance for a period and a group of people.
+
+- **Headline tiles:** Utilization, Overload and headroom, Plan accuracy, Plan health, Delivery and Forecast; a click opens the tab behind it.
+- **Period:** Year, Quarter and Month; nothing ticked means the current year.
+- **Filters:** Region, Role, Team member, Stream and Product Owner.
+- **Definitions:** the tab with every formula and threshold.
+- **Moving:** most of its tabs are also on Team Capacity; a later version removes this page.
+
+So a lead sees where the team is over or under its capacity over a longer period, not only one month as on **Team Capacity**.
+
+### Risks, Improvements and AI Initiatives concept
+
+**Risks**, **Improvements** and **AI Initiatives** are three shared lists of what the team recorded, each a page of its own.
+
+- **Risk:** something that may go wrong; it is open until someone closes it.
+- **Improvement:** a scope for improvement someone saw.
+- **AI Initiative:** a use of AI: its tool, how far it is and what it brings.
+- **Record:** Record Risk, Record Improvement and Record AI Initiative on Home open the form.
+- **Your own entries:** you change, close or remove your own; anyone's only with the right to, or as co-owner of the page.
+- **Fields:** set per list in Admin → Pages & reports → Risks, improvements, AI initiatives.
+
+So what people notice in their daily work is kept in one place, with who recorded it and its history.
+
+### My dashboard concept
+
+**My dashboard** is your own month: your hours against your capacity, your open work and your releases.
+
+- **Default blocks:** My hours, My open work, and My streams and releases.
+- **Your own blocks:** up to 20 charts, tiles, tables or narratives over the data the app has loaded.
+- **Only your rows:** a block of your own shows the rows assigned to you; a source that names no person is marked Team-wide.
+- **Tabs:** up to 8 of your own beside Overview.
+- **Customize:** shows, hides, moves and sizes the blocks.
+
+So you see your own work first, in a layout only you see and change.
+
+### My Tasks [Board] concept
+
+**My Tasks [Board]** lists your open Azure DevOps items: Features, User Stories, Bugs and Tasks.
+
+- **Edit:** changes an item in place and saves it to Azure DevOps.
+- **Close:** lists what would close and closes what you tick.
+- **Person:** shows someone else's board when your role allows it.
+- **Leave:** not listed here; plan it on Time Writing. Training is listed.
+
+So all your open work is in one list, and nothing is closed by accident.
+
+### Backlogs and QMS-0025 concept
+
+**Backlogs** shows the Time Writing backlog (QMS-0025) as a tree: Epic → Feature → User Story → Task.
+
+- **Filters:** Assigned to (you, by default), State and more; Reset filters clears them.
+- **Row actions:** Edit, Close, ＋ Feature, ＋ User Story, ＋ Task and ＋ Time Writing Task, as your role allows.
+- **Source details:** every fetched work item with its fields.
+- **Not shown:** items in the state Removed.
+
+So you see where a piece of work belongs, while **My Tasks [Board]** shows only what is yours to do.
+
+### Sprint check concept
+
+**Sprint check** tidies up your work between Sprints.
+
+- **Find current Sprint:** works out today's PI and Sprint from the team's iteration dates.
+- **Move to current PI + Sprint:** lists your User Stories still in a past Sprint and moves them after you confirm.
+- **State checks:** Features and User Stories whose state does not match their children.
+- **Time Writing items:** never counted as work here; open ones without a Sprint can be moved to the current one.
+
+So work left behind in a past Sprint is not lost, and states stay true.
+
+### My PI Review concept
+
+**My PI Review** lists the Features assigned to you in a PI and whether you have reviewed each one.
+
+- **Review…:** fills in the review form and posts it as a comment on the Feature in Azure DevOps.
+- **Edit review…:** replaces your own review comment.
+- **Update review for several:** tick two or more Features and write their reviews in one table.
+- **My Epics:** a Product Owner also sees the Features of their Epics.
+- **Reminder:** a pop-up says how many reviews are left before the PI closes.
+
+So you write your reviews here, and **PI Review** shows everyone's for the meeting.
+
+### Monthly pack concept
+
+The Monthly pack, a tab of **Pulse Check**, prepares the two slides of the monthly call for the month before the header month.
+
+- **Slides:** the 2x2 and the Performance Pulse.
+- **Generated lines:** releases, utilisation, the year-on-year change and the KPI rows come from the app's data.
+- **Your text:** the other bullets are typed; Save to Git shows them to the team.
+- **Download .pptx:** both slides as PowerPoint; Copy takes one box or slide.
+- **Setup:** Admin → Pages & reports → Monthly pack sets what feeds each line.
+
+So the slides start from the same numbers as **Pulse Check**, and only the story is written by hand.
+
+### Import Windchill export concept
+
+**Import Windchill export** turns a Windchill search saved as a CSV file into a Release page.
+
+- **Export file:** a CSV file saved from Windchill; the app never writes to Windchill.
+- **Releases:** read from the Location folders, or else from the document names.
+- **Upload latest export…:** replaces the data with a newer file; the page keeps its name and setup.
+- **Shared:** the import is saved to Git, so the team sees it.
+- **Remove or Delete:** Remove this export… takes it off your app; Delete this export… removes it from Git for everyone.
+
+So releases that are not in Azure DevOps are counted on **Pulse Check** as well.
+
+### Release streams concept
+
+Every release stream has a full name in the app and a short key from earlier versions, which still works in connection names.
+
+- **Digital Platform (DP):** from its release query, by the dates of its milestones.
+- **Clinical Platform (CP):** from its release tree, by the signed documents under each release.
+- **Interoperability (IOCC):** from the titles of its signed documents.
+- **Content / Model Releases:** Azure DevOps releases, and model releases from the Service Platform export.
+- **Service Platform (S&S IT) and IEN (Capabilities) (ECP):** from their Windchill exports; IEN also from Epics.
+- **BRITE:** planned; it counts nothing yet.
+
+So a stream is the same everywhere: one name, one source in Admin → Streams → Stream mapping, one rule.
+
+### Completed and Supported concept
+
+Completed means a release was finished in the period; Supported means the team worked on a step of it in the period.
+
+- **Digital Platform:** Completed when its DT milestone is Done; Supported when DT, SFV, PRD or RPE is Done.
+- **Clinical Platform:** Completed when its main Release Notes are signed by QA/QE; Supported when any of its documents is.
+- **Interoperability:** Completed when its Release Notes or Verification Report is signed; Supported also when its Release Plan is.
+- **Tool Validations:** Completed on the tool's completion date; Supported when one of its documents has a Quality signature.
+- **Once each:** a release counts once, however many documents or milestones it has.
+
+So **Pulse Check** shows both the results of a period and the work on releases that are not finished yet.
+
+### Counted releases concept
+
+Counted releases is the table on **Pulse Check** with every release behind the Completed and Supported numbers.
+
+- **Counted as:** says Completed or Supported for each row.
+- **Group by and Filter by column:** narrow the table to one stream or release to check a number.
+- **Streams not counted:** the streams you tick stay on the page, greyed, and are left out of the counts.
+- **Entered by an Admin:** a count typed earlier for a month without data; it has no release behind it.
+
+So a number nobody expects can be checked release by release.
+
+### Feature matching concept
+
+Feature matching finds the Feature on the QMS-0025 board (our backlog) that belongs to a release, for example a Digital Platform release; the column QMS-0025 match shows which releases are matched and how sure the match is.
+
+- **Match %:** the release name counts for 60 % and its version for 40 %.
+- **Threshold:** a match counts from 80 % by default; below it the closest item is only shown.
+- **Epics to match:** the Epics searched for a stream, set in Admin → Streams → Stream mapping.
+- **Time Writing Feature:** the matched Feature with its planned and booked hours.
+- **Create Feature:** offered on a release without a match.
+
+So the hours written on a Feature can be shown next to its release, without linking them by hand.
+
+### Epic for created Features concept
+
+The bulk creation Epic of a stream is the Epic under which Create Features puts the new Features.
+
+- **Shared Epic:** one per stream, set in Admin → Streams → Bulk creation.
+- **My Epic:** your own choice, in the column Mine of the same table; it wins.
+- **Setup used:** the Feature setup of that Epic gives the title, DoD, User Stories and estimate.
+- **Create Features is off:** while no Epic is mapped, the button is disabled and says why.
+- **Existing Features:** a release with an exact (100 %) match on the board cannot be ticked again.
+
+So new Features of a stream always land in the right place, with the right setup.
+
+### Digital Platform milestone Sprints concept
+
+The app can keep the Sprint and State of the milestone User Stories of Digital Platform releases for you.
+
+- **PRD, SFV and DT:** when the milestone is Done, its User Story moves to the Sprint of the done day and closes.
+- **IQOQ:** its stories only move; you verify and close them yourself.
+- **Off by default:** until a permitted role switches it on in Admin → Streams → Bulk creation, it is a preview and writes nothing.
+- **Once a day:** it runs when a person with the needed rights opens the app.
+- **No guessing:** a release without one clear Feature and story is skipped, with the reason.
+
+So the backlog follows the milestones, without anyone closing stories by hand.
+
+### Utilization concept
+
+Utilization is how much of the available hours is used: the hours that count ÷ the available hours × 100.
+
+- **Available hours:** the working hours of the month less leave, holidays and the standard deductions.
+- **Hours that count:** project work, training, other NPRA and common activities.
+- **Planned or actual:** worked out from the Original Estimate or from the Completed Work.
+- **Overloaded:** above 100 % by default; Has capacity: below 80 %; between them Balanced.
+- **Utilization bands:** these limits, set in Admin → Capacity & time → Capacity.
+
+So people with different working days and leave can be compared fairly, on **Team Capacity** and every report.
+
+### Calculation profiles concept
+
+A calculation profile says which hours count as utilized and what comes off the capacity.
+
+- **v1 — Old Calculation:** counts every hour, leave included.
+- **v2 — Current:** takes leave and holidays off the capacity.
+- **v3 — Current with standard deductions:** also takes travel, breaks and meetings off; the default.
+- **Your own profile:** an Admin can add profiles and choose the default (Make default).
+- **Formula:** shown as a sentence and changed by ticking terms, in Admin → Capacity & time → Calculation profiles.
+
+So one formula, which everyone can read, stands behind every utilization figure.
+
+### Hour classification and NPRA concept
+
+Hour classification puts each month Task in a bucket: project work, absence, training, other NPRA or common activities.
+
+- **NPRA:** non-project related activities, such as town halls and internal meetings.
+- **Bucket rules:** the words and tags that decide the bucket, in Admin → Capacity & time → Hour classification.
+- **Absence:** public holidays, PTO, Sick Leave, Unplanned Leave and other leave.
+- **Holidays and common activities:** hours that count for a region or for everyone.
+- **NPRA maximum:** the hours a person may book on NPRA before it is flagged.
+
+So hours are grouped the same way for everyone, and only the right ones count as project work.
+
+### Periods and month locks concept
+
+Each month has a last day for the plan and a last day for the actuals; after it, the hours are locked.
+
+- **Plan lock:** by default after the 5th of the month; then only Actual can change.
+- **Actuals lock:** by default after the 4th of the next month; then the month is locked.
+- **Month locks:** the days, and locking a month early, are set in Admin → Capacity & time → Month locks.
+- **Everywhere:** the lock holds on every page that writes month hours.
+- **Selected month:** the month in the top bar, for the pages that show one month.
+
+So a report made after the lock keeps its numbers, and everyone knows until when **Time Writing** is open.
+
+### Ad-hoc work concept
+
+Ad-hoc work is a month Task added after the plan's last day, so it was not in the plan.
+
+- **Ad-hoc mark:** the app marks the Task by itself on Time Writing.
+- **Ad-hoc plan (h):** the planned hours of these Tasks, as a number and a share.
+- **Ad-hoc actual (h):** the hours booked on them.
+- **Plan lock:** its day is set in Admin → Capacity & time → Month locks.
+
+So **Team Capacity** shows how much work came in after planning.
+
+### Hours per User Story concept
+
+A Feature can track hours per User Story instead of on one Time Writing story.
+
+- **Default:** a Feature's month Tasks sit under its Time Writing User Story.
+- **Per User Story:** each person's month Task goes under the User Story they work on.
+- **New Feature:** tick Track hours per User Story in the form.
+- **Existing Feature or whole Epic:** switched on in Admin → Feature setup → Hours per User Story.
+- **Totals:** the Feature's hours, capacity and utilization stay the same.
+
+So a team that wants to see the hours of each story can, and the others keep one Task a month.
+
+### Definition of Done concept
+
+The Definition of Done (DoD) says what must be true before a Feature is finished; it is the Feature's Acceptance Criteria.
+
+- **Required:** a new Feature cannot be created without it.
+- **Where it is kept:** at the top of the Feature's Description in Azure DevOps.
+- **Default text:** per Epic, in Admin → Feature setup → Setup per Epic.
+- **Check:** Features whose Description does not mention a DoD are listed.
+
+So everyone knows when a Feature is done, and **Backlog Health** finds the ones where it is missing.
+
+### PI and Sprint concept
+
+A PI is a planning period made of several Sprints; both come from the team's iterations in Azure DevOps.
+
+- **Current PI and Sprint:** found from today's date and the iteration dates.
+- **Between Sprints:** the last Sprint that ended is used, at most 30 days back.
+- **PI as a period:** counts the months whose 15th day is inside the PI.
+- **New work:** a Feature gets a PI, its User Stories a Sprint.
+
+So work, reviews and reports use the same dates; move late work with **Sprint check**.
+
+### PO & Team mapping concept
+
+PO & Team mapping is the Admin page that says who owns each Epic and who reports to whom.
+
+- **PO:** the Product Owner of an Epic, one per Epic.
+- **Product Owners:** the list of Epics with their Product Owner, in Admin → PO & Team mapping → Product Owners.
+- **Team members:** the reporting lines, in Admin → PO & Team mapping → Team members.
+- **Used for:** the Product Owner filter of Team overview and My Epics on My PI Review.
+
+So a Product Owner finds the Features of their own Epics on **My PI Review**.
+
+### PI Review setup concept
+
+PI Review setup is the last tab of **PI Review**, Setup: everything the PI reviews and their meeting share.
+
+- **Dates and reminders:** the meeting dates and when people are reminded (PI Review → Setup → Dates and reminders).
+- **Review form:** the fields of the review and their headings in the comment.
+- **Meeting presentation:** the flow and the slides of the meeting.
+- **Teams:** the order in which the teams present, and their Epics.
+- **PowerPoint template:** the team's own slide template.
+
+So everyone fills in the same form, and the meeting of **PI Review** looks the same each time.
+
+### Capacity & time concept
+
+Capacity & time is the Admin page that sets how capacity is worked out and when hours are locked.
+
+- **Capacity:** the standard deductions, funded hours per day, utilization bands and the roles that count.
+- **Calculation profiles:** which hours count and what comes off the capacity.
+- **Hour classification:** the bucket rules, holidays and common activities.
+- **Thresholds:** the limits of the insights on Team overview.
+- **Month locks:** the last days for plan and actuals (Admin → Capacity & time → Month locks).
+
+So a change is made once and shows on every page that uses hours, such as **Team Capacity**.
+
+### Pages & reports concept
+
+Pages & reports is the Admin page for the menu, the added pages and what the team reads on every page.
+
+- **Menu groups & pages:** adds, hides, orders and deletes pages and groups (Admin → Pages & reports → Menu groups & pages).
+- **Monthly pack:** what feeds each line of the two slides.
+- **Broadcasts:** the notices at the top of every page.
+- **App address:** where the app lives, for when it moves.
+- **Records:** the lists of risks, improvements and AI initiatives, and their fields.
+
+So a Tool Owner can shape the app for the team without a new version of it.
+
+### Broadcasts concept
+
+A broadcast is a notice at the top of every page, for the whole team or for some roles.
+
+- **Message:** plain text of up to 300 characters, as Info or Warning.
+- **Days:** shown from its start date for 1 to 30 days (7 by default), then gone by itself.
+- **Audience:** the roles that see it; empty means everyone.
+- **Links:** up to three buttons to a page of the app or a web address.
+- **Task:** assign it to people; the list shows who marked it done.
+
+So news reaches the team where they work; it is added in Admin → Pages & reports → Broadcasts, by default by an Admin or the Tool Owner.
+
+### On-Demand pages concept
+
+**On-Demand** pages are tables the team sets up itself, without a new version of the app.
+
+- **CoNQ:** Cost of Non-Quality, the page that is there from the start.
+- **Page types:** Table (Build your own), Table (Query), Insights or Dashboard.
+- **Columns:** text, numbers, currencies, dates, drop-downs and formulas, set by the page's owners.
+- **Rows:** each has an ID and a History; every save goes to Git at once.
+- **Row lock:** on a page kept as row files, only one person edits a row at a time.
+- **Live and Sample:** Sample shows 50 made-up rows, only to you.
+
+So a team that needs a list of its own has it the same day, shared and with its history.
+
+### On-Demand Dashboards concept
+
+An On-Demand Dashboard is a read-only page of tiles, charts and tables over one or more data sources.
+
+- **Data sources:** On-Demand table pages, the Time Writing hours and Azure DevOps queries.
+- **Blocks:** KPI tiles, charts, tables and narratives, added by the Tool Owner and the page's co-owners.
+- **Filter row:** a period and filters; your choice is yours and changes nothing for others.
+- **Rows behind a bar:** click it to list them.
+
+So several **On-Demand** tables can be read on one page, the same for everyone; **My dashboard** is only yours.
+
+### Insights concept
+
+Insights is the tab of a table page with charts, KPI cards, tables and narratives built from that page's rows.
+
+- **Chart:** bar, line, pie or Pareto; Table shows the numbers behind it.
+- **KPI card:** one number: a count, a sum or an average.
+- **Narrative:** a few sentences worked out from the rows by rules, without AI.
+- **Filter row:** narrows every chart of the tab, only for you.
+- **Who changes it:** the page's owners; everyone else reads it.
+
+So the numbers and the rows they come from stay on one page; a dashboard joins several, such as on **On-Demand**.
+
+### Formula columns concept
+
+A formula column is computed for each row from its other columns, as in Excel; nobody types its values.
+
+- **Formula:** a column is written as [Column name], for example a date plus a number of days.
+- **Where:** On-Demand tables, and the Source data and Releases tables.
+- **Look up:** XLOOKUP or VLOOKUP takes a value from an On-Demand page.
+- **No value:** a row that cannot be computed shows — and says why.
+- **Never written back:** it does not change Azure DevOps or the query.
+
+So a due date or a difference is always right when its row changes, on **On-Demand** and on the Release pages.
+
+### Co-owners and page rights concept
+
+Every added page has an owner and co-owners, who look after it instead of the Tool Owner.
+
+- **Owner:** the person who added the page.
+- **Co-owner:** sets up the page with the owner: its columns, insights and tabs, and any row.
+- **Group co-owner:** looks after all pages of a menu group.
+- **Contributors:** add rows and change the rows they added; everyone who sees the page, unless the owners say otherwise.
+- **Page rights…:** where the owners set this, in the page's ⋯ menu.
+
+So a team runs its own **On-Demand** page, and the Tool Owner only sets up the groups in Admin → Pages & reports → Menu groups & pages.
+
+### View for everyone concept
+
+A view for everyone is how a table or a page's filters look the first time a person opens it.
+
+- **Save view for everyone:** in Column options of a table, or beside a page's filters.
+- **What it holds:** the columns, their order and widths, the density and the sort.
+- **Your own view:** wins as soon as you change the table yourself.
+- **Use the view for everyone:** goes back to the shared one.
+- **Who may save it:** the Tool Owner, the Admin and anyone with the right for table, chart and page defaults.
+
+So a new colleague starts with a useful table; sizes and formats for all tables are in Admin → Design defaults → Tables.
+
+### Design defaults concept
+
+Design defaults is the Admin page with the team's shared look of pages, tables, charts and pop-ups.
+
+- **A tab per component:** from Page layout to UI defaults.
+- **Edit…:** changes a tab's values with a preview; Save shares them with everyone.
+- **Fixed rules:** what cannot be changed, listed on each tab.
+- **Look & feel:** your own margins, theme and zoom, in your profile menu; your choice wins for you.
+
+So every page looks alike; the page margins, for example, are in Admin → Design defaults → Page layout.
+
+### PDF and interactive HTML concept
+
+These are the two ways to share a page with someone who does not have the app.
+
+- **PDF:** Export PDF… prints the chosen charts of an Insights tab or a dashboard.
+- **Interactive HTML:** one file that opens in any browser, offline, with filters and tables.
+- **What is in it:** only the rows that pass your filters; anyone who gets the file can read them.
+- **Hours:** published as totals without names, unless you choose otherwise.
+- **Report pages:** for example Team Capacity and the Release pages, as interactive HTML with the right for it.
+
+So a colleague can read the figures of **Team Capacity** or a dashboard without an account.
+
+### Backup and restore concept
+
+Backup and restore saves the data of this browser to a file, and brings it back (Admin → Data & history → Backup and restore).
+
+- **Export current JSON backup:** downloads the data; it never holds a PAT.
+- **Restore:** replaces the data in this browser with a backup; Azure DevOps is not changed.
+- **Retry browser save:** saves again when the browser could not.
+- **Yours only:** a backup is only where you save it.
+
+So a backup brings back this browser's data; to keep a page as it is today, publish it as interactive HTML.
+
+### Git history concept
+
+Git history lists every save to the team's Git storage (Admin → Data & history → Git history).
+
+- **Change:** what was saved, newest first; **Commit** opens it on GitHub.
+- **Owner and Email:** the person who saved it in the app; for a change made outside the app, the author of the commit.
+- **Details:** each setting the save changed; — for older saves and saves of other files.
+- **Owner filter:** starts at My changes; Everyone shows all.
+- **File:** shows only one kind of data, for example the roles or the stream mapping.
+- **Read 100 older changes:** goes further back; the page reads 100 at a time.
+
+So you can see who changed what, and when; nothing is changed there. You need the right Shared setup in Git.
+
+### Data & history concept
+
+Data & history is the Admin page for shared data that is not part of a stream or a page.
+
+- **Other views:** your own read-only views of Azure DevOps queries, and the starter views per role.
+- **Connections in Git:** the shared connections and data in Git storage.
+- **Historical hours:** hours from before Time Writing, imported from Excel; they count for the months before the cut-off.
+- **Git history:** every save to Git storage, with what it changed and by whom (Admin → Data & history → Git history).
+- **Backup and restore:** the data of this browser as a file, and back.
+- **Demo data:** loads the synthetic sample.
+
+So older data stays usable, and every change to the setup can be traced.
+
+### Background jobs concept
+
+Long actions, such as a save of **Time Writing** or to Git, run as background jobs while you keep working.
+
+- **⟳ n running:** in the top bar while they run; click it for the progress.
+- **Result:** ✓ done, or ⚠ with what failed and what was still saved.
+- **Fetch results:** the results of a refresh are listed here too.
+- **Not kept:** the list is empty again after you reload the page; closing while a job runs asks first.
+
+So you never wait for a save, and a failure is not missed.
+
+### Data refresh concept
+
+A refresh reads your connections from Azure DevOps again, with your own PAT.
+
+- **↻ Refresh:** in the top bar; it fetches every connection.
+- **Data status:** the chip beside it shows how many items are loaded and how old they are.
+- **When a fetch fails:** the data loaded before is kept, and the error is shown.
+- **After a save:** a single changed item is updated on the page without a full refresh.
+- **Only reading:** a refresh does not write to Azure DevOps.
+
+So you decide when the figures are read again; the connections are listed in Admin → Streams → Stream mapping.
+
+### Connections and presets concept
+
+A connection tells the app where to read: a server, a project and a team or query, with a role.
+
+- **Time Writing connection:** the only one the app writes to, and only on dev.azure.com.
+- **Stream connections:** read only; one or more per release stream.
+- **Connection preset:** a pre-filled connection of the team, read from Git, so Set up fills it in for you.
+- **PAT:** never part of a connection in Git; each person adds their own per server.
+
+So a new colleague only adds a PAT; the Tool Owner looks after the rest in Admin → Streams → Stream mapping.
+
+### PAT and GitHub token concept
+
+A PAT opens Azure DevOps for you; a GitHub token opens the team's shared data in Git. You need both.
+
+- **PAT (personal access token):** one per Azure DevOps server; for Time Writing it needs Work Items (Read & Write).
+- **GitHub token:** a fine-grained token for the one repository; read only to view, read and write to save.
+- **Where they are:** in this browser or desktop app only, never in Git or a backup.
+- **Where to enter them:** My settings → Connections.
+- **Expired:** a 401 or 403 error means the token must be replaced.
+
+So the app can never do more than you may; which servers need a PAT is listed in Admin → Streams → Stream mapping.
+
+### Synthetic sample concept
+
+The synthetic sample is a set of made-up data to look around with before anything is connected.
+
+- **Load synthetic sample:** on a page without data, or in Admin → Data & history → Demo data.
+- **Banner:** every page says that sample data is shown.
+- **Nothing is written:** saves to Azure DevOps and Git are refused.
+- **↻ Refresh:** fetches your real data and replaces the sample.
+
+So you can try every page, also **Time Writing**, without touching real work.
+
+### Desktop app concept
+
+The desktop app is the same app as in the browser, installed on Windows or macOS.
+
+- **⬇ Desktop app:** at the bottom left of a page in the browser; it offers the download for your computer.
+- **Updates:** it checks for a newer version at start and every four hours; Update now installs it.
+- **Your data:** kept in your user profile on this computer, as are your tokens.
+- **On-premises servers:** it reads them itself on the company network, also where a server refuses requests from a browser.
+
+So on-premises data works there even when the browser is blocked; what changed per version is under **Documentation**.
+
+### Documentation concept
+
+**Documentation** holds the project documents of the version you use, listed on the left in groups.
+
+- **User guide:** how to do each task, with pictures.
+- **Quick start:** the first steps on two pages.
+- **Requirements and tests:** what the app must do and how it is checked.
+- **Version history:** every version with its date, changes and author.
+- **Open in Documentation →:** the link of Ask the app to the section an answer comes from.
+
+So what you read always matches the app you have open.
+
+### Ask the app concept
+
+Ask the app, in the top bar, answers questions from the documents of the version you use.
+
+- **Offline:** nothing you type leaves your computer, and no AI model is used.
+- **By words:** it finds passages by their words; it knows the team's abbreviations and small typing errors.
+- **Concepts:** ask what something is to get its concept.
+- **Comparisons:** ask for the difference between two things to see both.
+- **App actions:** opens pages and forms your role may use.
+
+So you find a step without reading the whole User guide; read the full text on **Documentation**.
+
+### Admin and My settings concept
+
+Admin holds the setup the team shares; My settings holds your own.
+
+- **Overview:** what is left to set up and which shared changes are not in Git yet.
+- **Settings on a page:** the ⚙ of a page lists the settings it uses.
+- **Search pages and settings:** finds any page, tab, document or setting by name (Ctrl K).
+- **Whom it affects:** a chip on each section says so: you, this computer or everyone.
+- **My settings:** your work email, servers and PATs, Git storage and your own views, from your profile menu.
+
+So a shared setting is changed once, by the people allowed to; the changes are listed in Admin → Data & history → Git history.
 
 ## Daily work
 
@@ -588,7 +1184,7 @@ For User Stories you write often, keep templates of your own — any role can, a
 2. **＋ New template…**: a title (placeholders such as {feature} allowed), a description (optional) and, if you like, the Epics and Release Classification values it is for. **Save**. **Edit…** changes one; **Remove…** asks first.
 3. In **New User Story** (＋ User Story on a Feature) or **Your own User Story** on New Feature, choose **Start from a template**: the shared templates come first, yours under **Mine**. The title ({feature} becomes the Feature's title) and description are filled in; change them as you need, then Save.
 
-Your templates are kept in **this browser** under your work email (My settings): only you see them, they are not in Git, a backup or SharePoint, and another browser or computer does not have them. A PAT or token typed into a template is refused. While viewing as someone else no personal templates are shown.
+Your templates are kept in **this browser** under your work email (My settings): only you see them, they are not in Git or a backup, and another browser or computer does not have them. A PAT or token typed into a template is refused. While viewing as someone else no personal templates are shown.
 
 ### Create a Feature
 
@@ -679,14 +1275,14 @@ The data sources are what the app has already loaded:
 - **Completed releases per stream per month** — each stream's Completed releases in each month up to this one, as Pulse Check's Month tabs count them, with **Counted in Pulse Check** (Yes / No, from your own Streams not counted). A line chart by Month, split by Stream, with **Running total** is Pulse Check's Year chart.
 - **Pulse Check · Counted releases** — the rows of Pulse Check's **Counted releases** table, month by month over the dashboard's period. Over a quarter or a year it is the sum of the months: use **Distinct count** of **Release key** to count a release once. Also offered in PI Review → Summary's Insights.
 - **Capacity and utilization** — Team overview's figures per person and month.
-- **The On-Demand table pages**, the **Time Writing hours**, the **KPI tracker** values, the **historical hours** and each **Windchill export**.
+- **The On-Demand table pages**, the **Time Writing hours**, the **historical hours** and each **Windchill export**.
 - **Azure DevOps queries** — each Release Details stream's query, the Tool Validations Tool List and Validation Documents queries and your own My views, with all their columns, as last fetched.
 
 QE Mapping is no longer a source: a block you made over it earlier stays, says "This block’s data source (QE Mapping) was removed." and offers **Remove block…**.
 
 **Only your rows.** Every block on My dashboard shows only the rows **assigned to you**, matched by your work email or name. A source that names no person shows all its rows, with the line **Team-wide: this source has no Assigned To**.
 
-A source your role may not see is offered as "(not available)", and a block over it says "Not available for your role." A source whose data is not loaded yet offers the action that loads it (for example **Load the KPI tracker**).
+A source your role may not see is offered as "(not available)", and a block over it says "Not available for your role." A source whose data is not loaded yet offers the action that loads it (for example **Load the historical hours**).
 
 **Tabs of your own**
 
@@ -854,13 +1450,13 @@ The Feature then shows **Struggles** "the test rig arrived two Sprints late", **
 
 The Discussions are read with your own PAT (Work Items, Read) and kept only until you reload the page. Tagging struggles and learnings in the app, saving them to Git and recording the Move to next PI decision come in later releases.
 
-**PI Review starts from 21 September 2026.** PI Review and My PI Review offer only PIs that had not ended by that date, and ignore older comments. The Scrum Master or the Tool Owner can move the date on **Admin → PI Review setup → Review form** (see below).
+**PI Review starts from 21 September 2026.** PI Review and My PI Review offer only PIs that had not ended by that date, and ignore older comments. The Scrum Master or the Tool Owner can move the date on **PI Review → Setup → Review form** (see below).
 
-**The PI review reminder.** When a PI is about to close (by default 10 days before its end) and you still have Features **Not reviewed**, a pop-up says how many are left. **Later** closes it until you open the app again; **Open My PI Review** opens your Features. A notice stays at the top of every page until your last review is written. The Scrum Master or the Tool Owner sets the number of days on **Admin → PI Review setup → Dates and reminders**.
+**The PI review reminder.** When a PI is about to close (by default 10 days before its end) and you still have Features **Not reviewed**, a pop-up says how many are left. **Later** closes it until you open the app again; **Open My PI Review** opens your Features. A notice stays at the top of every page until your last review is written. The Scrum Master or the Tool Owner sets the number of days on **PI Review → Setup → Dates and reminders**.
 **The Summary tab.** **Summary** shows the review completion of the PI per person. Filter it by **Person** and **Review**, or use **Reset filters**. The table, the tiles and the charts follow the filters. The app does not remember the filters.
-**The PI review reminder.** When a PI is about to close (by default 10 days before its end) and you still have Features **Not reviewed**, a pop-up says how many are left. **Later** closes it until you open the app again; **Open My PI Review** opens your Features. A notice stays at the top of every page until your last review is written. The Scrum Master or the Tool Owner sets the number of days (1–60) on **Admin → PI Review setup → Review start → Review reminder**.
+**The PI review reminder.** When a PI is about to close (by default 10 days before its end) and you still have Features **Not reviewed**, a pop-up says how many are left. **Later** closes it until you open the app again; **Open My PI Review** opens your Features. A notice stays at the top of every page until your last review is written. The Scrum Master or the Tool Owner sets the number of days (1–60) on **PI Review → Setup → Review start → Review reminder**.
 
-**The PI Review meeting and moving Features to the next PI.** The Scrum Master or the Tool Owner enters each PI's meeting date on **Admin → PI Review setup → Dates and reminders** → **Edit meeting dates…** → **Save to Git**. The reminder then runs until the day before the meeting. From the day after the meeting, a pop-up **Move N Features to PI X** offers your Features whose review says **Move to next PI: Yes**. **Move N Features** moves each Feature and its open User Stories to that PI. Nothing moves until you click it. You need the right "Move to another Sprint or PI" and a connection on dev.azure.com.
+**The PI Review meeting and moving Features to the next PI.** The Scrum Master or the Tool Owner enters each PI's meeting date on **PI Review → Setup → Dates and reminders** → **Edit meeting dates…** → **Save to Git**. The reminder then runs until the day before the meeting. From the day after the meeting, a pop-up **Move N Features to PI X** offers your Features whose review says **Move to next PI: Yes**. **Move N Features** moves each Feature and its open User Stories to that PI. Nothing moves until you click it. You need the right "Move to another Sprint or PI" and a connection on dev.azure.com.
 
 **The review completion pop-up (Scrum Masters, Admins and Tool Owners).** On the last 3 working days before a PI's PI Review meeting, the pop-up shows the review completion, for example **Review completion for PI 26.4: 68%**, and who has not reviewed yet. **Open PI Review** opens PI Review → **Summary**; **Close** closes it until the next day. It comes once a day. When every Feature is reviewed, it says so once.
 
@@ -924,7 +1520,7 @@ The slides, in this order: the **title**, the **Summary**, one slide per Feature
 
 **The executive slides** follow the Summary: **Executive summary**, **Review completion per Epic**, **PI-over-PI trend**, **Repeat carry-overs**, **Topics for discussion**, **Releases in the PI**, **Hours per Epic** with **Utilization**, **Trends, peaks and spikes** and **Long-running Features**. A value the app cannot work out shows **—** with the reason. While presenting, click a column header to sort a table.
 
-**Set up the presentation** (Scrum Master, Tool Owner): **Admin → PI Review setup → Meeting presentation → Edit meeting presentation…**. Set the title slide, the footer, the team name, the colour, the Epic order and the settings of the executive slides. Under **Releases per team** choose the streams of each team. Under **Per-Epic slides** add a slide for an Epic with **＋ Add Per-Epic slide…**. **Save to Git**: every meeting built afterwards uses it. The teams are set in **Admin → PI Review setup → Teams → Edit teams…**. IDs: PIR-284, PIR-285, PIR-290, PIR-291.
+**Set up the presentation** (Scrum Master, Tool Owner): **PI Review → Setup → Meeting presentation → Edit meeting presentation…**. Set the title slide, the footer, the team name, the colour, the Epic order and the settings of the executive slides. Under **Releases per team** choose the streams of each team. Under **Per-Epic slides** add a slide for an Epic with **＋ Add Per-Epic slide…**. **Save to Git**: every meeting built afterwards uses it. The teams are set in **PI Review → Setup → Teams → Edit teams…**. IDs: PIR-284, PIR-285, PIR-290, PIR-291.
 
 **The Feature slide of the team's PowerPoint template** (PIR-196, PIR-197). Slide 3 of the template is the Feature slide. It can use the placeholders of the **Template placeholders** table, such as **{FeatureDescription}**, **{DefinitionOfDone}**, **{ExpectedStatusAtPIClosure}** and **{ReasonForNotCompletingFeature}**. On the title slide, **{ScrumMaster}** names the people with the Scrum Master role. Upload the template, then use **PI Review → Download .pptx**.
 
@@ -961,7 +1557,7 @@ The whole meeting has **question → action slides**, each right after its topic
 
 **The team's PowerPoint template** (Scrum Master, Tool Owner)
 
-1. Open **Admin → PI Review setup → PowerPoint template**.
+1. Open **PI Review → Setup → PowerPoint template**.
 2. Choose **Upload template…** and pick the .pptx. Its first three slides are the Title, the person divider and the Feature slide; with more than three slides, its last slide is the closing slide. **Download built-in template** gives the built-in layout as a start.
 3. Read the **Template check**. For each template slide it lists the text boxes, table cells, paragraphs with text, the **Placeholders recognised** and the **Unknown placeholders**. A slide without text is named in a warning.
 
@@ -971,7 +1567,7 @@ The template is kept in the Git data repository, never in the app. **Replace tem
 
 The fields of the review form are a shared setup: when the review changes, the Scrum Master or the Tool Owner changes the form in the app, and everyone's next review uses it.
 
-1. **Open it.** **Admin → PI Review setup → Review form**, or the **⚙** button at the top right of **My PI Review** or **PI Review**. You need the right "PI Review: set up the review form" (Scrum Master and Tool Owner by default). You see each field of the form in use. Without a setup in Git it says *The built-in form*.
+1. **Open it.** **PI Review → Setup → Review form**, or the **⚙** button at the top right of **My PI Review** or **PI Review**. You need the right "PI Review: set up the review form" (Scrum Master and Tool Owner by default). You see each field of the form in use. Without a setup in Git it says *The built-in form*.
 2. **Edit form…** opens the editor. For each field set the **Name**, **Type**, **Required**, the **Heading in the comment**, the **Default**, a **Help text** and the options. **＋ Add field** adds one (at most 15). **Use the built-in form** starts again. The **Comment preview** shows the result.
 3. **Move to next PI** keeps its behaviour, so its name, type and options are locked. You can change its heading, default and help. **{REVIEWED PI}** in a heading is where the reviewed PI is written.
 4. **Save to Git.** The form is checked first: a heading that is empty, used twice, or already read as another field (for example "Issues" or "What went wrong" is read as Struggles, so older reviews would land in the wrong column) is refused, and a review written with every field must read back exactly. The result is in **Background jobs** ("PI Review form · Save to Git").
@@ -1051,13 +1647,9 @@ Each tab has its own **Column options**, sorting by a column heading, filters fo
 
 Once a kind's fields are saved, its file has a newer format: everyone needs this version of the app to record or read that kind (KNOWN-ISSUES LIM-486).
 
-**Co-owners of a page** [REC-29…REC-31]. The Tool Owner names the co-owners of **Risks**, **Improvements** or **AI Initiatives**: on the page, open **⋯ → Co-owners…**, tick the people and choose **Save to Git**. A co-owner changes, closes, reopens, removes and moves **anyone's** entry on that page and sets up its Insights, as the people with the right in Role rights do. Everyone who sees the page still records their own entries.
+**Co-owners of a page** [REC-29…REC-31]. The Tool Owner names the co-owners of **Risks**, **Improvements** or **AI Initiatives**: on the page, open **⋯ → Page rights…**, tick the people under **Co-owners** and choose **Save to Git**. The pop-up is the one of an added page: the Owner is the Tool Owner, and everyone who sees the page contributes. A co-owner may open it too and name more co-owners [PGR-11]. A co-owner changes, closes, reopens, removes and moves **anyone's** entry on that page and sets up its Insights, as the people with the right in Role rights do. Everyone who sees the page still records their own entries.
 
 **An entry and its History** [REC-32…REC-35]. Click a row (or press Enter on it) to open the entry on the right: who recorded it and when, every field, and its **History** — each saved change with who made it, when, and each field's old and new value, newest first, as on an On-Demand page. **Edit** opens Change…; **Remove …** removes it. The History is kept in Git beside the entries (for example `risks/risks-history.json`); changes made before this version have none (LIM-791).
-
-### KPI tracker
-
-The **KPI tracker** (from the Team Insights tile on Home) shows the team's KPI workbook from SharePoint, read only. The desktop app reads it live; everyone else sees the copy kept in Git.
 
 ## Release Details
 
@@ -1098,16 +1690,27 @@ Every Release page looks the same, top to bottom:
 - New Features are titled with the release name (and number) only, e.g. "Model X 1.0"; Features already titled "Content | …" still match at 100 %.
 - When the Service Platform export is not imported, or none of its documents is in the group folders, the page says so above the table.
 
+**Several sources under one stream.** A stream read from Azure DevOps can count releases from more than its own connection — for example Content / Model Releases from its Azure DevOps query **and** a Windchill export or a file uploaded by hand.
+
+- The Tool Owner opens **Admin → Streams → Stream mapping**, the stream's **⋯** → **Further sources…**. **＋ Add source**, then for each source its **Kind** — **Azure DevOps** (a connection, with the **Release rule** its documents are named by), **Windchill** (an imported export) or **Manual upload** (a CSV file uploaded on **Release Details → Import Windchill export**; only a file counts) — and its name. **Save**. Each source is then a row under the stream: **Found**, or **Not found** with why (a source not found counts nothing).
+- The stream's own connection or export stays its first source; a stream without further sources counts as before.
+- **The counts are added up**: Completed (and Supported, where the stream counts Supported Releases) are the sum over the sources, on Pulse Check, in Download (Excel), the Monthly pack, My dashboard and PI Review.
+- **A release counts once**: a release already found in an earlier source of the stream — the same name and release number, "v2.0.0" being "2.0" — is not counted again.
+- **Where each release came from**: the Counted releases table and Download (Excel) name the **Source**; the workbook adds **Source type** (Azure DevOps, Windchill, Manual upload).
+- The stream's menu entry and Release page open its first source; open a further source as before — a connection as its own view, an export or upload under Release Details.
+- A source that another stream also reads is marked "also counted under …": both streams count it, and All streams counts it twice.
+
 **The QE of each release: the QE page** (Digital Platform and Interoperability). The Digital Platform table's **QE** column and the QE pre-filled on each row of Create Features come from an **On-Demand Table page** — the team's **Resource Mapping** page, or any other. Set it once per bulk Epic (roles allowed to edit the shared Feature setup): **Admin → Feature setup → Setup per Epic → the Digital Platform or Interoperability bulk Epic**, under User Stories:
 
 1. **QE from page** — the page named *Resource Mapping* is already chosen ("Default: …"); pick another page if needed.
 2. **Column with the Platform / Product** — the column that names the product (Digital Platform: the release's PsName, else its Program; Interoperability: the release name).
 3. **Column with the QE** — a Text or Dropdown column; with a built-in list, the person's name as the list shows it now.
-4. **Save to Git**.
+4. **Column with the Possible QE** (Digital Platform, optional) — fills the table's **Possible QEs** column. Not set: that column stays empty.
+5. **Save to Git**.
 
 The columns are remembered by their id, so renaming a column on the page keeps the setup. A row whose product is not on the page says *"no QE on the QE page for this product"*; pick the person in its drop-down and it is created. If the setup still shows *"The old QE Mapping columns (…) need choosing again on the QE page."*, it was set up for the removed QE Mapping: choose the page and its columns again.
 
-*DPF-02, EPS-09*
+*DPF-02, DPF-03, EPS-09*
 
 #### Digital Platform milestone Sprints
 
@@ -1165,6 +1768,13 @@ What a formula can use:
 
 Examples: `=[Closed Date] - [Created Date]` (days from creation to closing), `=IF([State] = "Closed", "Done", "Open")`, `=[Booked (h)] - [Planned (h)]` on Releases, `=EDATE([Approved], 12)`.
 
+**Look up a value in an On-Demand page** (QFC-19), such as the QE in *Resource Mapping*:
+
+- `=XLOOKUP([PsName], "Resource Mapping", "Platform", "QE", "")` — finds PsName in the page's column *Platform* and gives *QE*; the last part is shown when it is not found (leave it out for **—**).
+- `=VLOOKUP([PsName], "Resource Mapping", 2, FALSE)` — finds PsName in the page's **first** column and gives its column 2 (or `"QE"` instead of the number).
+
+Write the page and its columns in double quotes, as they are named. The whole value must be the same; upper and lower case and extra spaces do not matter. With several rows, the first one counts. After a rename, correct the formula: a warning names what is missing. They work the same in the Formula columns of On-Demand pages.
+
 A row that cannot be computed shows **—**; point at it to see why. An invalid formula or a duplicate name is refused. A formula whose column was removed shows a warning.
 
 The column can be **sorted**, searched and **exported**. It is not a field in Insights or the dashboards (LIM-588). An older app version does not show it (LIM-587).
@@ -1190,8 +1800,8 @@ The **Tool Validations** page has these tabs:
 - **Master list** — every tool, with the team's **columns**, filters, **Filter by column**, **Group by**, **Column options** and **Export** (TVL-64). Tools come from the sources only. Next to Tool and Version: **ID**, **Used by**, **Validated**, **Type** and **Current Month Status** (**Completed**, **Supported**, both, or empty).
 - **Tool List [TFS]** — two sub tabs: **Table** (opens first) shows the Tool Validations query's rows, with every column the query selects, in its order — before a fetch it says to fetch the query with **↻** —, and **Source** shows what the query reads and its mapping and merge state.
 - **Validation Documents [TFS]** — only when Tool Validations reads two queries (see *Tool Validations from two queries* below): every signed document, with the same two sub tabs **Table** and **Source** (the Signed documents query it reads, its rows and when fetched).
-- **One tab for each other source** — every source added under **Setup → Sources** has its own tab, named after it. Inside, a switch chooses the view. For a **Tool List** source (an Azure DevOps query, a Windchill export or a manual list) it reads **Preview before merge · Source**: **Preview before merge** shows its rows as the app reads them, each **Merged** or **Not merged yet**, with **Merge into master list…** to merge them now; **Source** shows its mapping, with **Edit mapping…**, **Merge into master list…** and **Remove…**. A **Validation Documents** source never merges: its switch reads **Table · Source** (TVL-88).
-- **Working Page** — a manual list whose table page is one of your team's tabs has that page on a tab of its own, **Working Page**, right after the source's tab: enter the rows there, then check them on the source's **Preview before merge**. With more than one such list the tabs read **Working Page · {source}** (TVL-87).
+- **One tab for each other source** — every source added under **Setup → Sources** has its own tab, named after it. Inside, a switch chooses the view. For a **Tool List** source (an Azure DevOps query, a Windchill export or a manual list) it reads **Preview before merge · Source Mapping**: **Preview before merge** shows its rows as the app reads them, each **Merged** or **Not merged yet**, with **Merge into master list…** to merge them now; **Source Mapping** shows its mapping, with **Edit mapping…**, **Merge into master list…** and **Remove…**. A **Validation Documents** source never merges: its switch reads **Table · Source** (TVL-88).
+- **Working Page** — a manual list whose table page is one of your team's tabs has that page as the first view of its own tab: **Working Page · Preview before merge · Source Mapping**. Enter the rows on Working Page, then check them on Preview before merge (TVL-87).
 - **Your team's own tabs** — tabs the Tool Owner and the list's co-owners add under **Setup → Tabs**: a Table, a Table + Insights or an On-Demand Dashboard, in the order they set.
 - **Setup** — last: **Columns** (**＋ Add column…**, and per column **←**, **→**, **Edit…** and **Remove**), **Sources** (**＋ Add source…**, and per source **Edit mapping…**, **Merge into master list…** and **Remove**), **Tabs** (**＋ Add tab…**, and per tab **←**, **→**, **Rename…** and **Remove…**), **Team settings** (**Edit…**) and **Due date highlights** (**Edit…**). Everyone sees it; those who may not change it see the buttons greyed out with the reason.
 
@@ -1270,6 +1880,18 @@ Pulse Check (with its year-over-year cumulative chart) and the Monthly pack show
 
 A list saved before this version has no remembered connection yet: it is merged by itself as long as the fetched data still holds every tool of the list; otherwise the same notice asks a Tool Owner or co-owner to check it.
 
+## My Playground
+
+**My Playground** is a menu group of pages of your own: only you see them — not the Tool Owner, not someone viewing the app as you. Everyone has it.
+
+1. In the menu, under **My Playground**, choose **＋ Add page** (or the group's **⋯**).
+2. Tick the page type: **Table (Build your own)** (you can **Start from a file**) or **Table (Query)** (an Azure DevOps query read with your own PAT), with **Insights** if you want charts. A Dashboard is not offered here.
+3. Enter a name and choose **Add page**. The page opens; set it up as any On-Demand page.
+
+Your pages are saved to your own file in Git (`my-playground/<your work email>.json`), so they are there on every computer. You need Git storage that can be written (My settings → Connections) and your work email. Everyone with access to the Git repository can open that file in GitHub: keep confidential data out of it (LIM-800).
+
+**Your My views moved here.** On your first start of this version, each of your own views (the old My settings → My views) became a Table (Query) page in My Playground with the same name and query. A view that cannot move yet (no Git storage, no work email) waits in My settings → My views, which says why; it moves at the next start. *PGB-90…PGB-97*
+
 ## On-Demand pages
 
 On-Demand pages are tables the team sets up itself, without a new release of the app. **CoNQ** (Cost of Non-Quality) is there from the start; the Tool Owner and the pages' co-owners add more (see [Pages & reports](#pages--reports)). Each page has a **Data** tab (the table) and, for *Table + Insights* pages, an **Insights** tab (charts).
@@ -1333,6 +1955,7 @@ A column of the type **Formula** (in **Set up columns…**, OND-145) is computed
 | Year, month, day of a date | `=YEAR([Due])`, `=MONTH([Due])`, `=DAY([Due])` | numbers |
 | A date from three numbers | `=DATE([Year], [Month], 1)` | a date |
 | Whole months, years or days between | `=DATEDIF([Start], [End], "M")` (also `"Y"`, `"D"`) | a number |
+| A value from another page | `=XLOOKUP([Product], "Resource Mapping", "Platform", "QE", "")` | what that column holds (OND-201) |
 | Overdue? | `=IF(EDATE([Validation date], [Frequency (months)]) < TODAY(), "Overdue", "OK")` | text |
 
 Like Excel, `EDATE` keeps a month-end inside the month, and `DATE` refuses an impossible date. A row with an empty date or number shows **"—"**; point at it to see why. The months and numbers must be Number or Currency columns (OND-152).
@@ -1494,9 +2117,11 @@ Use Sample to try charts and filters before the real rows are there.
 
 ![CoNQ in Sample](user-guide/images/sample-mode.png)
 
-### Save view for everyone
+### Column options: show, hide and move columns
 
 Every table has **Column options** (UI-76): the button opens one pop-up, the same on every table — tick columns on or off, move them with ↑ ↓ or by dragging a row, **Show all**, **Reset defaults** (or **Reset to the view for everyone**), then **Apply** (**Cancel** changes nothing). On the table itself, drag a heading's edge to resize, choose **Wrap text** (the table then takes the full width of its panel and long text wraps at its column's width; a column you dragged keeps its width) and **Compact / Comfortable**, and click a heading to sort. What you change is **your own view**, kept in your browser.
+
+### Save view for everyone
 
 The Tool Owner (and anyone with the right *Table, chart and page defaults*, such as the Admin) can make a table look the same **the first time** for everyone:
 
@@ -1729,7 +2354,7 @@ Every column of the query is a field. Each viewer reads a saved query with **the
 
 #### Publish a report page
 
-**Team Capacity**, **Team overview**, the **KPI tracker**, each stream's **Release page**, **Snapshots** and **Backlog Health** have **Publish interactive HTML…** in their page actions. You need the right *Publish report pages as interactive HTML* (Tool Owner, Admin, Product Owner and Scrum Master to start with) and the page itself.
+**Team Capacity**, **Team overview**, each stream's **Release page** and **Backlog Health** have **Publish interactive HTML…** in their page actions. You need the right *Publish report pages as interactive HTML* (Tool Owner, Admin, Product Owner and Scrum Master to start with) and the page itself.
 
 1. Set the page's filters. The file holds the KPI tiles and the tables as you see them, with their Total rows; charts are not redrawn.
 2. Choose **Publish interactive HTML…**.
@@ -1741,17 +2366,17 @@ A report page is published now only: it has no schedule. The pop-up shows the es
 
 ## Admin
 
-The **Admin** group holds the shared setup in nine pages, in this order: **Overview**, **Streams**, **Feature setup**, **PO & Team mapping**, **PI Review setup**, **People & access**, **Capacity & time**, **Pages & reports** and **Data & history**. You see a page when your roles hold a right for one of its sections. Each section has a chip that says whom a change affects. Admin opens on the Overview.
+The **Admin** group holds the shared setup in nine pages, in this order: **Overview**, **Streams**, **Feature setup**, **PO & Team mapping**, **People & access**, **Capacity & time**, **Pages & reports**, **Design defaults** and **Data & history**. You see a page when your roles hold a right for one of its sections. Each section has a chip that says whom a change affects. Admin opens on the Overview.
 
-**Where the former pages went.** Search settings finds a setting by its former name too, and a page you had open before opens in its new place. The list of old and new places is in the Technical design. *SET-26…SET-29*
+**Where the former pages went.** Search pages and settings finds a setting by its former name too, and a page you had open before opens in its new place. The list of old and new places is in the Technical design. *SET-26…SET-29*
 
 **Confirmations.** Before the app removes, resets, discards or writes something on one click, it asks in its own pop-up, never in a browser box: the question, what will happen, then **Cancel** and the action named after what it does (for example **Remove server**, **Discard changes**). Cancel, × and Escape leave everything as it was; a click beside the pop-up does not close it; Enter takes the action. *UI-84*
 
 **Closing a pop-up with changes.** When you have typed, ticked or chosen something in a pop-up or a drawer, × and Escape (and a click beside a drawer) ask **Discard your changes?** first: **Keep editing** takes you back with everything as you left it, **Discard changes** closes it without saving. Nothing changed, or **Cancel**: it closes at once. A search box or a table's filters inside a pop-up are not changes.
 **Filter rows.** The filters of a table or dashboard stand on one line; a table's row also holds **Group by** (see [Group by and Filter by column](#group-by-and-filter-by-column)). When they do not all fit, **▾ More filters (n)** at the end shows the rest (**Fewer filters** puts them away again); **Reset filters** is always in view. **▾** (*Fold the filters*) at the start folds the whole row to one button — **▸ Filters · 2 in use** tells you how many filters are set — and the row stays folded the next time you open the page on this computer. A filter that is a plain drop-down (such as PI) is not counted in "in use".
 
-**When the app has moved.** A yellow line at the top says **This app has moved to …**. Open the link and use the new address from now on. In the desktop app, accept **"Take this app's updates from github.com/…?"** only if your team told you the app has moved. (Tool Owner: set the new address in Admin → Pages & reports → **App address**.)
-**Who changes a page.** If you add an On-Demand page, you are its owner. Name co-owners and choose **who contributes**: everyone who sees the page (the default), only the people you name, or only the owners. Contributors add rows and change the rows they added. Owners set these rights in the page's ⋯ → **Page rights…**. Set your work e-mail in My settings, so the app knows which rows you added.
+**When the app has moved.** A yellow line at the top says **This app has moved to …**. Open the link and use the new address from now on. In the desktop app, accept **"Take this app's updates from github.com/…?"** only if your team told you the app has moved. (Tool Owner: set the new address in Admin → Pages & reports → **App address**; all steps of a move are in [Moving the app](MOVE-GUIDE.md).)
+**Who changes a page.** If you add an On-Demand page, you are its **Owner** — or pick someone else as the Owner, and you stay a co-owner [PGR-10]. Name **Co-owners** (they have the same rights as the owner) and choose **who contributes**: everyone who sees the page (the default), only the people you name, or only the owners. Contributors add rows and change the rows they added. Owners set these rights in the page's ⋯ → **Page rights…**. Set your work e-mail in My settings, so the app knows which rows you added.
 
 **Settings on the page.** When a number depends on a shared setting, a small orange **⚙** sits after its name — *Change <setting>* — if your role may change it. It opens **only that one setting** in a pop-up, with the same editor as in Admin. The pop-up says where else the setting is used and has **Open in Admin →**.
 
@@ -1762,22 +2387,22 @@ The pages with settings also have a **⚙** at the top right, named *Settings fo
 | Time Writing | Standard deductions, Funded hours per day, Team Holidays and Training Epic, Calculation profiles, Hour classification, Holidays and common activities, Month locks, Setup per Epic, User Story templates (the shared ones; My templates stay in Admin) |
 | My Tasks [Board] | Team Holidays and Training Epic, Setup per Epic, User Story templates |
 | My dashboard | Standard deductions, Funded hours per day, Utilization bands, Calculation profiles, Hour classification, Holidays and common activities, Team Holidays and Training Epic |
-| Team overview | Utilization bands, Standard deductions, Funded hours per day, Calculation profiles, Capacity roles, Hour classification, Holidays and common activities, the thresholds of each of the eight insights, Release counts |
-| Team Capacity | Standard deductions, Funded hours per day, Holidays and common activities, Hour classification, Capacity roles, Team Holidays and Training Epic, Utilization bands, Calculation profiles, the thresholds of each of Team overview’s insights, Release counts |
-| Pulse Check | Release counts, Monthly pack setup, Calculation profiles, NPRA maximum |
-| A Release Details page (Digital Platform, Clinical Platform, Interoperability, Content / Model Releases, …) | That stream's row of Stream mapping, its Release counts (Clinical Platform, Digital Platform, Interoperability) and its Release Classification — Setup per Epic of the stream's bulk creation Epic (Digital Platform, Interoperability, Content), where the Release Classification field and its rules are under Fields & title |
+| Team overview | Utilization bands, Standard deductions, Funded hours per day, Calculation profiles, Capacity roles, Hour classification, Holidays and common activities, the thresholds of each of the eight insights |
+| Team Capacity | Standard deductions, Funded hours per day, Holidays and common activities, Hour classification, Capacity roles, Team Holidays and Training Epic, Utilization bands, Calculation profiles, the thresholds of each of Team overview’s insights |
+| Pulse Check | Monthly pack setup, Calculation profiles, NPRA maximum |
+| A Release Details page (Digital Platform, Clinical Platform, Interoperability, Content / Model Releases, …) | That stream's row of Stream mapping and its Release Classification — Setup per Epic of the stream's bulk creation Epic (Digital Platform, Interoperability, Content), where the Release Classification field and its rules are under Fields & title |
 
 You see only the settings you may change; a Team Member sees no ⚙. In View as, the pop-up is read only. The ⚙ is not printed or exported. *SET-46…SET-54*
 
-### Overview and Search settings
+### Overview and Search pages and settings
 
-**Admin → Overview** lists what is left to set up (with a link to each setting), the shared changes not yet saved to Git (with **Save to Git**) and, for those allowed *Shared setup in Git*, the latest changes. **Search settings** (**Ctrl K**) finds any setting by name.
+**Admin → Overview** lists what is left to set up (with a link to each setting), the shared changes not yet saved to Git (with **Save to Git**) and, for those allowed *Shared setup in Git*, the latest changes. **Search pages and settings** (**Ctrl K**) finds any setting by name.
 
 ![Admin → Overview](user-guide/images/admin-overview.png)
 
 ### Pages & reports
 
-**Admin → Pages & reports → Menu groups & pages** (Tool Owner) lists every menu group and every added page.
+**Admin → Pages & reports → Menu groups & pages** (Tool Owner) lists every menu group and every added page. **My Playground** is listed as a built-in group: move it with ↑ ↓ and rename it with **Edit**; it cannot be removed, and its pages are private ("Private pages: only each person sees theirs").
 
 ![Admin → Pages & reports → Menu groups & pages](user-guide/images/pages-menu.png)
 
@@ -1886,7 +2511,7 @@ The reporting lines (the **Team tree**) are in **Admin → PO & Team mapping →
 **How to add a stream (Tool Owner).**
 1. Open **Admin → Streams → Stream mapping** and click **＋ Add stream…**.
 2. Type the **Name**. Choose the **Source** (an Azure DevOps query, or a Windchill export) and the **Release rule**.
-3. Under **Epics to match Features in**, tick the Epics. The list shows the Epics of the fetched Time Writing data and of the Epic setup. For an Epic that is not in the list, type its ID under **Other Epic IDs**. Tick none to search the whole board.
+3. Under **Epics to match Features in**, tick the Epics. The list shows the Epics of the fetched Time Writing data and of the Epic setup. For an Epic that is not in the list, type its ID under **More options → Other Epic IDs**. Tick none to search the whole board.
 4. Click **Add stream**. The stream is saved to Git at once.
 5. On the new stream's row, click **Add query** (or import its Windchill export) to fill its Release page.
 
@@ -1908,12 +2533,12 @@ The result is in **Background jobs**. The button is disabled, with the reason un
 3. Type the name of the new stream. It starts as "<name> (copy)".
 4. Read what is copied, and the warning. Click **Duplicate stream**.
 5. On the copy's row, click **Choose…** under **Epics to match**. Choose the copy's own Epics. The copy's row looks like Digital Platform's: **Edit…** and **Remove…** are in its **⋯**. Its QMS-0025 match column searches only these Epics.
-6. Open **Bulk creation** (the next tab). Type the copy's own Epic ID on its row and click **Save to Git**. **Create Features** and **Create Feature** on the copy use this Epic, never Digital Platform's.
+6. Open **Bulk creation** (the next tab). Choose the copy's own Epic on its row and click **Save to Git**. **Create Features** and **Create Feature** on the copy use this Epic, never Digital Platform's.
 7. On the same tab the copy has its own **bulk creation dates** and its own **milestone Sprints**. Its milestone Sprints start **Off** (a preview only); a Tool Owner turns them on with **Edit automatic updates…**. Digital Platform's own settings do not change.
 
 The copy gets the release rule, the Feature matching and the Epics of the stream. A copy of Digital Platform counts like Digital Platform: its Release query, by the milestone dates. For an Azure DevOps stream the copy also gets its own connection with the same server, project and query, and the Formula columns of its tables. **Both streams read the same data**, so Pulse Check counts these releases twice until you change the copy's query (Edit on its source row). Tick the copy in the Monthly pack or the PI Review Meeting only once its sources are its own. Clinical Platform cannot be duplicated. See LIM-736.
 
-**Stream mapping** shows each stream's **Epics to match**. **Bulk creation** holds the Epic each stream creates its Features under; map each one the team uses and **Save to Git**. **Release counts** holds the release counts.
+**Stream mapping** shows each stream's **Epics to match**. **Bulk creation** holds the Epic each stream creates its Features under; map each one the team uses and **Save to Git**, or set your own under **Mine**.
 
 Your own read-only views are in **My settings → My views**: they appear under **Other views** in your menu only, and never change a stream.
 
@@ -1968,9 +2593,9 @@ The **Historical hours** (hours from before Time Writing, from Excel) are in **A
 
 ### Data & history
 
-**Git storage** is in **My settings → Servers and PATs**. **Admin → Data & history** has **Other views**, **Connections in Git**, **Historical hours**, **Changes** and **Demo data**.
+**Git storage** is in **My settings → Connections**. **Admin → Data & history** has **Other views**, **Connections in Git**, **Historical hours**, **Git history**, **Backup and restore** and **Demo data**.
 
-**Starter views for your role.** Your admin can set up views that everyone with your role starts with. At your next start they are copied into **My settings → My views**. They are yours: delete or keep them. You need your work email set.
+**Starter views for your role.** Your admin can set up views that everyone with your role starts with. At your next start each becomes a page of your own in **My Playground** (a Table (Query) page). It is yours: delete or keep it. You need your work email set and Git storage connected.
 
 **Starter views per role (admins).** In **Admin → Data & history → Other views → Starter views per role** choose **＋ Add starter view**, enter a name, choose a server, enter the project and a WIQL query, tick the access roles and choose **Save to Git**. **Edit** changes it for people who get it for the first time; **Remove…** stops it reaching anyone new (copies already made stay). *SET-21…SET-25*
 
@@ -2017,17 +2642,25 @@ The notice is then gone. Someone still on an older app version that shows QE Map
 
 ### Look & feel
 
-**Look & feel** (profile menu) has the tabs **Page layout**, **Theme and zoom** and **Start view and menu**; they are yours, on this computer. Until you change a margin or the border, Page layout shows **Team default**: the margins an Admin set in **Admin → Design defaults → Page layout**. Change a value and it becomes **Your own layout**; **Use the team default** goes back.
+**Look & feel** (profile menu) has the tabs **Page layout**, **Theme and zoom**, **Start view and menu** and **Tabs and filters**; they are yours, on this computer. **Remember my tabs and filters** (on at first) opens a page on the tab, period and filters you used last; switched off, every visit starts fresh. Until you change a margin or the border, Page layout shows **Team default**: the margins an Admin set in **Admin → Design defaults → Page layout**. Change a value and it becomes **Your own layout**; **Use the team default** goes back.
 
 The team's shared design is the Admin page **Design defaults** (after Pages & reports). It has a tab for each kind of component, from Page layout to UI defaults. A tab with values shows them as a summary. **Edit…** opens them with a preview; **Save** shares them with everyone. **How it looks** shows the saved values on samples. Each tab also lists its **Fixed rules**, and **Read § n in Documentation →** opens the UI standards. **Alternating row colours** (Tables → Edit…) tints every second row. **Reset to the built-in defaults…** asks first. What you change for yourself still wins.
 
 ![Look & feel](user-guide/images/look-and-feel.png)
 
-### Changes
+### Git history
 
-**Admin → Data & history → Changes** lists the changes to the shared setup; filter by area and text.
+**Admin → Data & history → Git history** lists every save to Git storage with its details, owner and email. It opens on your own changes; the ones not yet saved are on top.
 
-![Admin → Data & history → Changes](user-guide/images/history.png)
+1. For the changes of others, choose **Owner** → **Everyone** or a name.
+2. Choose a **File**, or type in the search.
+3. Choose the **Commit** to see the change on GitHub.
+
+### Back up and restore your data
+
+1. Open **Admin → Data & history → Backup and restore**.
+2. Choose **Export current JSON backup** and keep the file.
+3. To restore, choose the file, tick the box and choose **Restore this backup**.
 
 ### Save view for everyone (tables)
 
@@ -2035,9 +2668,9 @@ Tool Owners and Admins set how tables and page filters look the first time for e
 
 ## Troubleshooting and FAQ
 
-**"Could not fetch from Azure DevOps" or a 401 / 403 error.** Your PAT is missing, wrong, expired or lacks a scope. Get started opens by itself with the reason: paste a new PAT for that server in **My settings → Servers and PATs** and press **Fetch now**. The Time Writing PAT needs Work Items (Read & Write) and Project and Team (Read).
+**"Could not fetch from Azure DevOps" or a 401 / 403 error.** Your PAT is missing, wrong, expired or lacks a scope. Get started opens by itself with the reason: paste a new PAT for that server in **My settings → Connections** and press **Fetch now**. The Time Writing PAT needs Work Items (Read & Write) and Project and Team (Read).
 
-**Every button is greyed out and a notice says the app is read only.** The roles have not been loaded. Connect Git storage (**My settings → Servers and PATs**) with your GitHub token. If the repository has no roles yet, **Set up roles**.
+**Every button is greyed out and a notice says the app is read only.** The roles have not been loaded. Connect Git storage (**My settings → Connections**) with your GitHub token. If the repository has no roles yet, **Set up roles**.
 
 **A button is greyed out.** Read the line next to it: it names the missing right, the missing Git storage, a read-only token or the sample data. Ask an Admin to change your role if needed.
 
@@ -2069,7 +2702,7 @@ The desktop app checks for a newer build at start and every four hours. **Update
 
 What changed in each version is in **Documentation → Version history** and in [RELEASE-NOTES.md](RELEASE-NOTES.md). IDs of the recent changes: PIS-13, PIS-14…PIS-18, PIS-19, PIR-234…PIR-238, PIR-275…PIR-278, PIR-297, BRD-01…BRD-12, BRD-13…BRD-20, CON-156…CON-158.
 
-This guide is `docs/USER-GUIDE.md`, bundled with every build and shown first on **Data & governance → Documentation** (also **User guide** in the profile menu). The **Version history** tab on the same page, right before Release notes, lists every version of the app with its date, kind of change and changes, newest first; filter it by **Kind**, search it or export it. The PR column lists each pull request recorded for a release. Author shows the GitHub accounts that merged its pull requests; a blank means the merger could not be verified. Search and Export include the author. Its pictures are in `docs/user-guide/images/` and its clips in `docs/user-guide/media/`.
+This guide is `docs/USER-GUIDE.md`, bundled with every build and shown first on **Data & governance → Documentation** (also **User guide** in the profile menu). The **Version history** tab on the same page, right before Release notes, lists every version of the app with its date, kind of change and changes, newest first; filter it by **Kind**, search it or export it. Its pictures are in `docs/user-guide/images/` and its clips in `docs/user-guide/media/`.
 
 ![This guide on the Documentation page](user-guide/images/documentation.png)
 

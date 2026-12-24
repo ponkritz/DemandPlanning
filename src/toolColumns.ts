@@ -61,7 +61,6 @@ export const startingColumns = (): ColumnDef[] => [
   { id: 'notes', name: 'Notes', type: 'text', field: 'notes', hidden: true },
   { id: 'added', name: 'Added in', type: 'calculated', calculated: 'added', hidden: true },
 ]
-export const isStartingSet = (columns: ColumnDef[]) => JSON.stringify(columns) === JSON.stringify(startingColumns())
 
 // One key order for the file (a small diff in Git).
 export const normalColumn = (c: ColumnDef): ColumnDef => ({ id: c.id, name: c.name, type: c.type, ...(c.calculated ? { calculated: c.calculated } : {}), ...(c.field ? { field: c.field } : {}), ...(c.values ? { values: c.values } : {}), ...(c.aliases ? { aliases: c.aliases } : {}), ...(c.hidden ? { hidden: true } : {}) })

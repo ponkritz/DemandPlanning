@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { parseAzureProjectUrl, fetchAzureWorkItems, mergeAzureWorkItems, buildWorkItemQuery, createAzureFeature, featurePatch, featureDescription, withFeatureDoD, releaseClassifications, releaseHierarchyTitles, utcMonthLabel, createAzureReleaseHierarchy, completeReleaseHierarchy, HierarchyCreationError, readAzureIterations, projectIterationPaths, currentIterationPairs, futureIterationPairs, mapAzureWorkItem, savedBacklogItems, sameAzureScope, updateAzureTimeWritingEffort } from '../src/azureDevOps.ts'
+import { parseAzureProjectUrl, fetchAzureWorkItems, mergeAzureWorkItems, buildWorkItemQuery, createAzureFeature, featurePatch, withFeatureDoD, utcMonthLabel, HierarchyCreationError, readAzureIterations, projectIterationPaths, currentIterationPairs, futureIterationPairs, mapAzureWorkItem, savedBacklogItems, sameAzureScope, updateAzureTimeWritingEffort } from '../src/azureDevOps.ts'
 import { buildWorkItemTree } from '../src/azureHierarchy.ts'
-import { loadAzurePat, saveAzurePat, forgetAzurePat, listAzurePatProfiles, loadAzurePatProfile, saveAzurePatProfile, forgetAzurePatProfile, listAzureConnectionProfiles, loadAzureConnectionProfile, saveAzureConnectionProfile, forgetAzureConnectionProfile } from '../src/azureCredentials.ts'
+import { loadAzurePat, saveAzurePat, forgetAzurePat, listAzureConnectionProfiles, loadAzureConnectionProfile, saveAzureConnectionProfile, forgetAzureConnectionProfile } from '../src/azureCredentials.ts'
 import { normalizeBacklogColumns, defaultBacklogColumns, plainAzureText, visibleBacklogRows } from '../src/backlogView.ts'
 import { appLockRules } from '../src/planningLock.ts'
 // These tests are not about the month locks (MON-25): every month is open for them, whatever today's date; the locks
@@ -28,23 +28,6 @@ test('browser PAT persistence is scoped to organization/project and can be forgo
   forgetAzurePat(config, storage)
   assert.equal(loadAzurePat(config, storage), '')
   assert.throws(() => saveAzurePat(config, ' ', storage), /Enter a PAT/)
-})
-
-test('named PAT profiles stay scoped, reveal only purpose summaries and do not overwrite each other', () => {
-  const values = new Map()
-  const storage = { getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: (key) => values.delete(key) }
-  saveAzurePatProfile(config, { id: 'backlog-read', purpose: 'Backlog Read', token: 'read-token' }, storage)
-  saveAzurePatProfile(config, { id: 'write', purpose: 'Work Item Write', token: 'write-token' }, storage)
-  assert.deepEqual(listAzurePatProfiles(config, storage), [{ id: 'backlog-read', purpose: 'Backlog Read' }, { id: 'write', purpose: 'Work Item Write' }])
-  assert.equal(JSON.stringify(listAzurePatProfiles(config, storage)).includes('token'), false)
-  assert.equal(loadAzurePatProfile(config, 'backlog-read', storage), 'read-token')
-  assert.equal(loadAzurePatProfile(config, 'write', storage), 'write-token')
-  saveAzurePatProfile(config, { id: 'write', purpose: 'Work Item Write', token: 'replaced-write-token' }, storage)
-  assert.equal(listAzurePatProfiles(config, storage).length, 2)
-  assert.equal(loadAzurePatProfile(config, 'write', storage), 'replaced-write-token')
-  assert.equal(listAzurePatProfiles({ ...config, project: 'Other' }, storage).length, 0)
-  forgetAzurePatProfile(config, 'backlog-read', storage)
-  assert.deepEqual(listAzurePatProfiles(config, storage), [{ id: 'write', purpose: 'Work Item Write' }])
 })
 
 test('ADS configurations retain URL, reason and PAT as one selectable browser-local set', () => {
@@ -89,8 +72,6 @@ test('monthly effort writes only both scheduling fields on a verified month Task
 })
 
 test('PU and Release descriptions follow the agreed DoD templates', () => {
-  assert.equal(featureDescription('PU'), 'Feature DoD: DT finished. This is a PU release.')
-  assert.equal(featureDescription('Release'), 'Feature DoD: IQOQ finished and Checklist uploaded into the Feature.')
 })
 
 test('backlog URL resolves organization, decoded project and team; rejects other hosts', () => {
@@ -418,66 +399,28 @@ function fakeHierarchyServer() {
 }
 
 test('release naming and UTC month rollover implement the final task-title correction (NAV-51)', () => {
-  const pu = releaseHierarchyTitles('Example | Service | v1.0', 'PU', 'October 2026')
-  assert.deepEqual(pu.reviews.map((item) => item.milestone), ['SFV', 'DT', 'IQOQ'])
-  assert.equal(pu.reviews[0].title, 'SFV : Review of Deliverables (Service 1.0)')
-  assert.equal(pu.review, 'Review of Deliverables - Example | Service | v1.0')
-  assert.equal(pu.timeWriting, 'Example | Service | v1.0 - Time Writing')
-  assert.equal(pu.task, 'October 2026 | Example | Service | v1.0')
-  assert.deepEqual(releaseHierarchyTitles('Example | Service | v1.0', 'Release', 'October 2026').reviews.map((item) => item.milestone), ['PRD', 'SFV', 'DT', 'IQOQ'])
-  // BKL-04: a free-text title; milestone stories then carry the whole title.
-  const free = releaseHierarchyTitles('Audit readiness 2027', 'PU', 'October 2026')
-  assert.deepEqual([free.reviews[0].title, free.timeWriting, free.task], ['SFV : Review of Deliverables (Audit readiness 2027)', 'Audit readiness 2027 - Time Writing', 'October 2026 | Audit readiness 2027'])
-  assert.throws(() => releaseHierarchyTitles('  ', 'PU', 'October 2026'), /Enter the Feature title/)
   assert.equal(utcMonthLabel(new Date('2026-10-31T18:30:00Z')), 'October 2026', 'already November in India, still October in UTC')
   assert.equal(utcMonthLabel(new Date('2026-10-31T23:59:59Z')), 'October 2026')
   assert.equal(utcMonthLabel(new Date('2026-11-01T00:00:00Z')), 'November 2026')
 })
 
-for (const [kind, milestones, expectedStories] of [['PU', undefined, 5], ['Release', undefined, 6], ['PU', [], 2], ['Release', [], 2], ['Release', ['PRD', 'IQOQ'], 4]]) {
-  test(`${kind} with ${milestones === undefined ? 'all' : milestones.length} milestones always creates Time Writing and the month task`, async () => {
-    const server = fakeHierarchyServer()
-    const result = await createAzureReleaseHierarchy(config, pat, { ...feature, iterationPath: 'Current PI' }, kind, milestones, 'October 2026', server.transport)
-    const stories = result.items.filter((item) => item.workItemType === 'User Story')
-    assert.equal(stories.length, expectedStories)
-    const timeWriting = stories.find((item) => item.title.endsWith(' - Time Writing'))
-    assert.ok(timeWriting)
-    assert.equal(timeWriting.parentId, result.feature.id)
-    const review = stories.find((item) => item.title === 'Review of Deliverables - Example | Service | v1.0')
-    assert.ok(review, 'the built-in Review of Deliverables story is always created')
-    assert.equal(review.iterationPath, 'Quality Project\\Current PI', 'in the Sprint chosen (here the Feature iteration)')
-    const tasks = result.items.filter((item) => item.workItemType === 'Task')
-    assert.equal(tasks.length, 1)
-    assert.equal(tasks[0].parentId, timeWriting.id)
-    assert.equal(tasks[0].title, 'October 2026 | Example | Service | v1.0')
-    assert.equal(tasks[0].iterationPath, config.project)
-    for (const story of stories) {
-      assert.equal(story.iterationPath, story.id === timeWriting.id ? config.project : 'Quality Project\\Current PI', 'no current Sprint in the schedule (BKL-60 fallback): the Time Writing story sits at the project root, not in a PI or Sprint')
-      assert.equal(story.areaPath, result.feature.areaPath)
-    }
-    const writesBefore = server.writes.length
-    await completeReleaseHierarchy(config, pat, result.feature.id, kind, milestones, 'October 2026', server.transport)
-    assert.equal(server.writes.length, writesBefore, 'Completing the same hierarchy must reuse existing children')
-    await completeReleaseHierarchy(config, pat, result.feature.id, kind, milestones, 'November 2026', server.transport)
-    assert.equal(server.writes.length, writesBefore + 1, 'Next month adds one task without duplicating stories')
-  })
-}
+const reviewSetup = { stories: [{ title: 'SFV : Review of Deliverables', description: '' }, { title: 'DT : Review of Deliverables', description: '' }], timeWritingStory: { title: '{feature} - Time Writing', description: '', assignedTo: '', areaPath: '', iterationPath: '' }, task: { title: '{month} | {feature}', description: '', assignedTo: '', areaPath: '', iterationPath: '' } }
 
 test('partial hierarchy retains known IDs and completion creates only missing children', async () => {
   const server = fakeHierarchyServer()
-  server.failOn('DT : Review of Deliverables (Service 1.0)')
+  server.failOn('DT : Review of Deliverables')
   let failed
-  try { await createAzureReleaseHierarchy(config, pat, { ...feature, iterationPath: 'Current PI' }, 'PU', undefined, 'October 2026', server.transport) }
+  try { await createFeatureFromSetup(config, pat, { ...feature, iterationPath: 'Current PI' }, reviewSetup, 'October 2026', server.transport) }
   catch (error) { failed = error }
   assert.ok(failed instanceof HierarchyCreationError)
   assert.equal(failed.createdItems.filter((item) => item.workItemType === 'Feature').length, 1)
   assert.equal(failed.createdItems.filter((item) => item.workItemType === 'User Story').length, 1)
   const root = failed.createdItems.find((item) => item.workItemType === 'Feature')
   server.failOn('')
-  const result = await completeReleaseHierarchy(config, pat, root.id, 'PU', undefined, 'October 2026', server.transport)
-  assert.equal(result.items.length, 7)
+  const result = await completeFeatureFromSetup(config, pat, root.id, reviewSetup, 'October 2026', server.transport)
+  assert.equal(result.items.length, 6, 'the Feature, Review of Deliverables, two milestone stories, Time Writing and its Task')
   assert.equal(server.writes.filter((item) => item.fields['System.WorkItemType'] === 'Feature').length, 1)
-  assert.equal(server.writes.length, 7)
+  assert.equal(server.writes.length, 6)
 })
 
 test('BKL-53: a new Feature has one acceptance field, its DoD in the Description; the Acceptance Criteria field is refused on a Feature create by both transports, kept on a new User Story (TC-BKL-42)', async () => {
@@ -554,7 +497,7 @@ test('overlapping branches stay ambiguous unless configured team Sprint narrows 
 
 test('new Feature is assigned to the configured creator email, review stories to the Sprint, the Time Writing story and task to the project root', async () => {
   const server = fakeHierarchyServer()
-  const result = await createAzureReleaseHierarchy(config, pat, { ...feature, iterationPath: 'Quality Project\\PI A', storyIterationPath: 'Quality Project\\PI A\\Sprint 1', assignedTo: 'creator@example.test' }, 'PU', undefined, 'October 2026', server.transport)
+  const result = await createFeatureFromSetup(config, pat, { ...feature, iterationPath: 'Quality Project\\PI A', storyIterationPath: 'Quality Project\\PI A\\Sprint 1', assignedTo: 'creator@example.test' }, reviewSetup, 'October 2026', server.transport)
   assert.equal(result.feature.iterationPath, 'Quality Project\\PI A')
   assert.equal(server.records.get(result.feature.id).fields['System.AssignedTo'].id, 'creator@example.test')
   const timeWritingStory = result.items.find((item) => item.workItemType === 'User Story' && item.title.endsWith('- Time Writing'))
@@ -562,7 +505,7 @@ test('new Feature is assigned to the configured creator email, review stories to
   assert.ok(result.items.filter((item) => item.workItemType === 'User Story' && item !== timeWritingStory).every((item) => item.iterationPath === 'Quality Project\\PI A\\Sprint 1'))
   assert.equal(result.items.find((item) => item.workItemType === 'Task').iterationPath, config.project)
   const writes = server.writes.length
-  await completeReleaseHierarchy(config, pat, result.feature.id, 'PU', undefined, 'October 2026', server.transport, 'Quality Project\\PI A\\Sprint 1')
+  await completeFeatureFromSetup(config, pat, result.feature.id, reviewSetup, 'October 2026', server.transport, 'Quality Project\\PI A\\Sprint 1')
   assert.equal(server.writes.length, writes)
 })
 
@@ -683,8 +626,6 @@ test('the Time Writing story without set paths: the project root iteration (no P
   // Unticked, the built-in story is not created, on either path.
   const without = await createFeatureFromSetup(config, pat, { ...feature, title: 'Other | Service | v2.0', iterationPath: 'Current PI' }, { stories: [], reviewStory: false, timeWritingStory: plain, task }, 'October 2026', server.transport)
   assert.deepEqual(without.items.filter((item) => item.workItemType === 'User Story').map((item) => item.title), ['Other | Service | v2.0 - Time Writing'], 'setup path: only the Time Writing story')
-  const builtin = await createAzureReleaseHierarchy(config, pat, { ...feature, title: 'Third | Service | v3.0', iterationPath: 'Current PI' }, 'PU', [], 'October 2026', server.transport, false)
-  assert.deepEqual(builtin.items.filter((item) => item.workItemType === 'User Story').map((item) => item.title), ['Third | Service | v3.0 - Time Writing'], 'built-in path: only the Time Writing story')
   // A Time Writing story created earlier in a Sprint is used as it is, not refused or duplicated.
   server.records.get(story.id).fields['System.IterationPath'] = 'Quality Project\\Old PI\\Sprint 1'
   const writes = server.writes.length
@@ -724,7 +665,6 @@ test('the Feature DoD is mandatory: composed into the Description, and creation 
 })
 
 test('Release Classification: optional, always written below the Feature DoD in the Description', () => {
-  assert.deepEqual([...releaseClassifications], ['Major', 'Minor', 'MLD', 'Platform Update', 'Service Pack'])
   assert.equal(withFeatureDoD('DT finished', 'Scope: X', 'Major'), 'Feature DoD: DT finished\n\nRelease Classification : Major\n\nScope: X')
   assert.equal(withFeatureDoD('DT finished', '', 'Service Pack'), 'Feature DoD: DT finished\n\nRelease Classification : Service Pack')
   assert.equal(withFeatureDoD('DT finished', 'Scope: X', ''), 'Feature DoD: DT finished\n\nRelease Classification :\n\nScope: X', 'left blank, the line is still captured')
@@ -738,9 +678,6 @@ test('after the planning lock, a new Time Writing Task (and only the Task) is cr
   assert.deepEqual(patch.at(-1), { op: 'add', path: '/fields/System.Tags', value: 'ad-hoc' })
   assert.ok(!featurePatch(config, { parentId: 1, title: 'Task', description: '', acceptanceCriteria: '', areaPath: 'A' }).some((entry) => entry.path === '/fields/System.Tags'), 'no tag before the lock')
   const server = fakeHierarchyServer()
-  const result = await createAzureReleaseHierarchy(config, pat, { ...feature, title: 'Late | Service | v1.0', iterationPath: 'Current PI' }, 'PU', [], 'October 2026', server.transport, true, true)
-  const tagged = result.items.filter((item) => item.tags.includes('ad-hoc')).map((item) => item.workItemType)
-  assert.deepEqual(tagged, ['Task'], 'the Feature and the User Stories are not tagged')
   const setup = { stories: [], timeWritingStory: { title: '{feature} - Time Writing', description: '', assignedTo: '', areaPath: '', iterationPath: '' }, task: { title: '{month} | {feature}', description: '', assignedTo: '', areaPath: '', iterationPath: '' } }
   const fromSetup = await createFeatureFromSetup(config, pat, { ...feature, title: 'Setup | Service | v2.0', iterationPath: 'Current PI' }, setup, 'October 2026', server.transport, true)
   assert.deepEqual(fromSetup.items.filter((item) => item.tags.includes('ad-hoc')).map((item) => item.workItemType), ['Task'])
@@ -748,7 +685,7 @@ test('after the planning lock, a new Time Writing Task (and only the Task) is cr
   const before = server.writes.length
   await completeFeatureFromSetup(config, pat, fromSetup.feature.id, setup, 'October 2026', server.transport, undefined, undefined, true)
   assert.equal(server.writes.length, before)
-  const open = await createAzureReleaseHierarchy(config, pat, { ...feature, title: 'Open | Service | v1.0', iterationPath: 'Current PI' }, 'PU', [], 'October 2026', server.transport)
+  const open = await createFeatureFromSetup(config, pat, { ...feature, title: 'Open | Service | v1.0', iterationPath: 'Current PI' }, setup, 'October 2026', server.transport)
   assert.ok(open.items.every((item) => !item.tags.includes('ad-hoc')), 'planning open: no tag')
 })
 

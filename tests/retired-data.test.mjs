@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { deleteFileAt, fileSha, readTextFile } from '../src/gitStorage.ts'
 import { isRetiredFile, staleQeLine, retiredCopyName, retiredDeleteBlock, retiredDeleteMessage, retiredFiles, retiredNotice } from '../src/retiredData.ts'
 import { pageFor, pageGroups, pages } from '../src/pages/registry.ts'
+import { areas, defaultPolicy, parseAccess, serializeAccess } from '../src/access.ts'
 import { loadUsage, usageKey } from '../src/usageCounts.ts'
 import { fakeGitHub } from '../e2e/fakeGitHub.mjs'
 
@@ -11,7 +12,7 @@ import { fakeGitHub } from '../e2e/fakeGitHub.mjs'
 
 test('NAV-54: QE Mapping is no longer a page — not in the menu, Data & governance or Ctrl K; a remembered visit to it is not counted (TC-NAV-54)', () => {
   assert.equal(pages.some((page) => page.id === 'qemapping' || /qe mapping/i.test(page.label)), false, 'not in the registry the menu, Home, pins and Ctrl K are built from')
-  assert.deepEqual(pages.filter((page) => page.group === 'Data & governance').map((page) => page.label), ['Snapshots', 'Backlog Health', 'Documentation'])
+  assert.deepEqual(pages.filter((page) => page.group === 'Data & governance').map((page) => page.label), ['Backlog Health', 'Documentation'])
   assert.ok(pageGroups.includes('Data & governance'))
   const stored = { [usageKey]: JSON.stringify({ enabled: true, counts: { qemapping: 4, board: 2 } }) }
   const usage = loadUsage({ getItem: (key) => stored[key] ?? null })
@@ -19,7 +20,7 @@ test('NAV-54: QE Mapping is no longer a page — not in the menu, Data & governa
 })
 
 test('GIT-28: only the retired files can be deleted this way; the notice, the copy and the commit name them (TC-GIT-23)', () => {
-  assert.deepEqual(retiredFiles, [{ name: 'qe-mapping.json', label: 'QE Mapping' }])
+  assert.deepEqual(retiredFiles, [{ name: 'qe-mapping.json', label: 'QE Mapping' }, { name: 'kpi-tracker.json', label: 'KPI tracker' }])
   assert.ok(isRetiredFile('qe-mapping.json'))
   for (const name of ['planning-data.json', 'access.json', '../qe-mapping.json', 'data/qe-mapping.json', 'QE-MAPPING.JSON']) assert.equal(isRetiredFile(name), false, name)
   assert.equal(retiredNotice(retiredFiles[0]), 'qe-mapping.json is no longer used by the app — Delete it from Git')
@@ -68,8 +69,19 @@ test('GIT-28: the file is deleted in one commit at the version downloaded; a fil
 // NAV-65: Baselines removed (product owner, 18 Dec 2026) — the page and its Home tile are gone; its data stays in Git.
 test('NAV-65: Baselines is no longer a page — not in the menu, Data & governance or the page search; a remembered visit or a key of it names no page (TC-NAV-65)', () => {
   assert.equal(pages.some((page) => page.id === 'baselines' || /baseline/i.test(page.label)), false, 'not in the registry the menu, Home, pins and Ctrl K are built from')
-  assert.deepEqual(pages.filter((page) => page.group === 'Data & governance').map((page) => page.id), ['snapshots', 'health', 'docs'])
+  assert.deepEqual(pages.filter((page) => page.group === 'Data & governance').map((page) => page.id), ['health', 'docs'])
   assert.equal(pageFor('baselines'), null, 'an old link or remembered page of it opens Home')
-  const stored = { [usageKey]: JSON.stringify({ enabled: true, counts: { baselines: 9, snapshots: 2 } }) }
-  assert.deepEqual(loadUsage({ getItem: (key) => stored[key] ?? null }).counts, { snapshots: 2 }, 'a count kept for the removed page is dropped')
+  const stored = { [usageKey]: JSON.stringify({ enabled: true, counts: { baselines: 9, health: 2 } }) }
+  assert.deepEqual(loadUsage({ getItem: (key) => stored[key] ?? null }).counts, { health: 2 }, 'a count kept for the removed page is dropped')
+})
+
+test('NAV-100: Snapshots is no longer a page or a menu area; an older pin, count or access.json naming it is read (TC-NAV-66)', () => {
+  for (const id of ['snapshots', 'githistory']) assert.equal(pages.some((page) => page.id === id), false, id)
+  assert.equal(areas.some((area) => area.key === 'snapshots'), false)
+  const stored = { [usageKey]: JSON.stringify({ enabled: true, counts: { snapshots: 4, githistory: 1, health: 2 } }) }
+  assert.deepEqual(loadUsage({ getItem: (key) => stored[key] ?? null }).counts, { health: 2 })
+  const file = JSON.parse(serializeAccess(defaultPolicy('lead@example.com')))
+  const before = parseAccess(JSON.stringify(file))
+  file.roles['People Manager'].areas.push('snapshots'); file.roles['Team Member'].deny = ['snapshots']
+  assert.deepEqual(parseAccess(JSON.stringify(file)), before, 'the unknown area is dropped, nothing else changes')
 })

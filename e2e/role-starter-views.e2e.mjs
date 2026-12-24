@@ -1,13 +1,13 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
-import { navigate, openPage, profileItem, startApp, text } from './helpers.mjs'
+import { navigate, openPage, startApp } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 
 // TC-SET-11 (UAT): starter views per access role (SET-21…SET-25), against one mocked GitHub shared by two browsers. The
 // admin adds a starter view for the Team Member role in Admin → Data & history → Other views; a Team Member opens the app
-// and finds a copy among their own My views; they delete it, start again and it stays gone; they add a view of their own.
+// and finds it as a page of their own in My Playground (PGB-94); after a new start it is not copied or moved again.
 // Synthetic data only; every step waits for what it needs, never for a time.
 let app
 before(async () => { app = await startApp() })
@@ -21,6 +21,16 @@ policy.members = { 'admin@example.com': ['Admin'] }
 const until = async (check, what) => { for (const end = Date.now() + 60000; Date.now() < end;) { if (await check()) return; await new Promise((resolve) => setTimeout(resolve, 50)) } assert.fail(`timed out waiting for ${what}`) }
 const ids = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '[]').map((entry) => entry.id).sort(), profilesKey)
 
+// The fetch at start is refused (401) and its guide opens by itself: closed first, so that it does not overlap a step. A
+// guide of a later fetch is closed when it is in the way.
+async function closeGuide(page) {
+  const guide = page.getByRole('dialog').filter({ hasText: 'Could not fetch from Azure DevOps' })
+  const close = () => guide.getByRole('button', { name: 'Close', exact: true }).last().click()
+  await page.removeLocatorHandler(guide)
+  await close()
+  await guide.waitFor({ state: 'detached' })
+  await page.addLocatorHandler(guide, close)
+}
 // A person with Git storage connected, their Time Writing connection (a server for the views) and a PAT for it.
 async function open(gh, email) {
   const tw = { id: `tw-${email.split('@')[0]}`, url: 'https://dev.azure.com/example/Project/_backlogs/backlog/Team%20A/Features', reason: 'Time Writing', token: 'x'.repeat(52), role: 'time-tracking', creatorEmail: email }
@@ -32,10 +42,8 @@ async function open(gh, email) {
   }, initArg: { profiles: [tw], who: email } })
   await context.route('https://api.github.com/**', gh.route)
   await context.route('https://dev.azure.com/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }))
-  const guide = page.getByRole('dialog').filter({ hasText: 'Could not fetch from Azure DevOps' })
-  await page.addLocatorHandler(guide, () => guide.getByRole('button', { name: 'Close', exact: true }).last().click())
   await page.reload()
-  await page.locator('.sidebar nav').waitFor()
+  await closeGuide(page)
   return { page, context, errors }
 }
 // At 390 px the menu slides out of view first (waited for, not timed); `focus` is scrolled into view for the picture.
@@ -50,13 +58,8 @@ async function shot(page, name, focus) {
   }
   await page.setViewportSize({ width: 1440, height: 1000 })
 }
-async function myViews(page) {
-  await profileItem(page, 'My settings')
-  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'My views' }).click()
-  return page.locator('.my-views')
-}
 
-test('TC-SET-11: the admin sets up a starter view for Team Members — a Team Member finds it in My views, deletes it and it stays gone, and adds their own', async () => {
+test('TC-SET-11: the admin sets up a starter view for Team Members — a Team Member finds it once, as a page of their own in My Playground', async () => {
   const gh = fakeGitHub({ files: { 'access.json': serializeAccess(policy) } })
   // The admin adds the starter view for the Team Member role.
   const admin = await open(gh, 'admin@example.com')
@@ -80,34 +83,23 @@ test('TC-SET-11: the admin sets up a starter view for Team Members — a Team Me
   // The admin's own role (Admin) has no starter view: nothing is copied for them.
   assert.equal((await ids(admin.page)).some((id) => id.startsWith('my-starter-')), false)
 
-  // A Team Member opens the app: the starter view is among their My views.
+  // A Team Member opens the app: the starter view is copied for their role and moves into their My Playground as a page
+  // of their own (PGB-94, SET-25) — in their own file in Git, out of this browser.
   const member = await open(gh, 'tm@example.com')
-  await until(async () => (await ids(member.page)).some((id) => id.startsWith('my-starter-')), 'the starter view copied into My views')
-  const views = await myViews(member.page)
-  const row = views.locator('tbody tr', { hasText: 'Team open bugs' })
-  await row.waitFor()
-  assert.match(await text(row), /Starter view for your role/)
-  await shot(member.page, 'starter-views-my-views', views)
-  // They delete it; after a new start it stays gone.
-  await row.getByRole('button', { name: 'Delete…' }).click()
-  const dialog = member.page.getByRole('dialog').filter({ hasText: 'Team open bugs' })
-  await dialog.getByRole('button', { name: /^Delete/ }).last().click()
-  await until(async () => !(await ids(member.page)).some((id) => id.startsWith('my-starter-')), 'the copy deleted')
+  const playground = member.page.locator('.sidebar nav .nav-section', { has: member.page.locator('button.nav-group', { hasText: /MY PLAYGROUND/i }) })
+  await playground.getByRole('button', { name: /Team open bugs/ }).waitFor()
+  const mineFile = () => JSON.parse(gh.read('my-playground/tm@example.com.json'))
+  assert.deepEqual(mineFile().pages.map((entry) => [entry.name, entry.source.wiql.project]), [['Team open bugs', 'Project']])
+  assert.equal(mineFile().migrated.filter((id) => id.startsWith('my-starter-')).length, 1)
+  await until(async () => !(await ids(member.page)).some((id) => id.startsWith('my-starter-')), 'the copy moved out of this browser')
+  await shot(member.page, 'starter-views-my-playground', playground)
+  // After a new start it is neither copied nor moved again.
   await member.page.reload()
-  await member.page.locator('.sidebar nav').waitFor()
-  // The start-up copy step has run (it records the starter as applied) and copied nothing.
+  await closeGuide(member.page)
   await until(() => member.page.evaluate(() => (localStorage.getItem('demand-planning-starter-views-applied-v1') ?? '').includes('starter-')), 'the start-up step')
-  await myViews(member.page)
-  await member.page.locator('.my-views').getByText('No views of your own yet.').waitFor()
-  assert.equal((await ids(member.page)).some((id) => id.startsWith('my-starter-')), false, 'a deleted starter view does not come back')
-  // They add a view of their own.
-  const add = member.page.getByRole('form', { name: 'Add my view' })
-  await add.getByLabel('Name').fill('My own queue')
-  await add.getByLabel('Server (with your PAT)').selectOption({ index: 1 })
-  await add.getByLabel('Project').fill('Project')
-  await add.getByLabel('Query (WIQL)').fill("SELECT [System.Id] FROM WorkItems WHERE [System.AssignedTo] = @Me")
-  await add.getByRole('button', { name: 'Add my view' }).click()
-  await member.page.locator('.my-views table', { hasText: 'My own queue' }).waitFor()
+  await playground.getByRole('button', { name: /Team open bugs/ }).waitFor()
+  assert.equal(mineFile().pages.length, 1, 'once, never twice')
+  assert.equal((await ids(member.page)).some((id) => id.startsWith('my-starter-')), false, 'a starter view is not copied again')
   for (const run of [admin, member]) assert.deepEqual(run.errors.filter((entry) => !/401|Unauthorized|Failed to fetch/.test(entry)), [])
   await admin.context.close(); await member.context.close()
 })

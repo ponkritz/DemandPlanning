@@ -34,10 +34,10 @@ export function usePageGitChanges({ pageKey, dash, git, azure, access, onDemand,
   const dashboardsReading = (pageId: string) => !dash ? [] : Object.entries(menu.layout.pages).filter(([, entry]) => entry.type === 'dashboard').map(([id]) => id).filter((id) => { const dashboard = dash.cachedDashboard(id); return Boolean(dashboard && [...dashboard.blocks, ...dashboard.filters].some((entry) => dash.pageOfSource(entry.source) === pageId)) })
   const targetOf = (path: string): FilePages => pagesOfFile(path, git.config?.path ?? '', dashboardsReading)
   // GIT-23: the access roles are loaded quietly too, except on Admin → People & access (someone may be editing them there).
-  const rolesPage = pageKey === 'admin:resources'
-  // PIR-19, PIR-29: the PI Review form and (LST-02) the built-in lists too, except on Admin → PI Review setup (SET-42:
+  const rolesPage = pageKey === 'admin:resources' || pageKey === 'people'
+  // PIR-19, PIR-29: the PI Review form and (LST-02) the built-in lists too, except on PI Review for who may set it up (SET-80:
   // someone may be editing the form or its groups there) and Feature setup (someone may be refreshing a list there).
-  const quietTarget = (target: FilePages) => target.quiet === 'menu' || target.quiet === 'views' || (target.quiet === 'access' && !rolesPage) || (target.quiet === 'piForm' && pageKey !== 'admin:pireview') || (target.quiet === 'lists' && pageKey !== 'admin:epics') || (target.quiet === 'recordsSetup' && pageKey !== 'admin:pages')
+  const quietTarget = (target: FilePages) => target.quiet === 'menu' || target.quiet === 'views' || (target.quiet === 'access' && !rolesPage) || (target.quiet === 'piForm' && !(pageKey === 'pireview' && access.can('pireview.setup'))) || (target.quiet === 'lists' && pageKey !== 'admin:epics') || (target.quiet === 'recordsSetup' && pageKey !== 'admin:pages')
   // An added page's file is named by the page's name ("CoNQ"; its blocks for a dashboard).
   const pageChanges = changesForPage(git.remoteChanges, pageKey, targetOf, quietTarget).map((change) => {
     // OND-122: a page's file is found by its id in either form ("<id>" or "<name>--<id>").

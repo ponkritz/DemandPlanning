@@ -49,6 +49,8 @@ async function open(gh, email, extra = []) {
     localStorage.setItem('demand-planning-theme', 'light')
   }, initArg: { profiles: [tw, ...extra], who: email, pats: { [serverKey(supplier)]: 'synthetic-onprem-pat' } } })
   await context.route('https://api.github.com/**', gh.route)
+  // LIM-801: My Playground cannot be saved here (the write fails), so a view of your own stays a My view, waiting to move (PGB-94).
+  await context.route('https://api.github.com/**/contents/my-playground/**', (route) => route.request().method() === 'PUT' ? route.fulfill({ status: 503, contentType: 'application/json', body: '{}' }) : route.fallback())
   await context.route('https://dev.azure.com/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }))
   await context.route('https://tfs.example.invalid/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }))
   const guide = page.getByRole('dialog').filter({ hasText: 'Could not fetch from Azure DevOps' })

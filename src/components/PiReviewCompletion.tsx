@@ -11,6 +11,7 @@ import { localDay } from '../piReviewReminder'
 import { freeStartSlot, startSlotHolder, subscribeStartSlot, takeStartSlot } from '../piReviewMove'
 import { completionAllReviewed, completionAudience, completionDue, completionLine, completionMeeting, completionOf, completionPersonLine, completionPiOf, completionSlotId, completionTitle, everyFeatureReviewed, notReviewedHeading, readDoneMarks, readShownDays, rememberDone, rememberShownDay, shownOn, uncoveredFeatures } from '../piReviewCompletion'
 import type { AzureWorkItem } from '../domain'
+import { pageMemory } from '../pageMemory'
 
 // PIR-230…PIR-233: the Scrum Master's review completion pop-up — loaded on demand by the app (NFR-08) with the gate of
 // the other start pop-ups (the fetched data read, who the person is known, not in View as nor with the sample, the Time
@@ -31,7 +32,7 @@ const setPhase = (next: Phase) => { if (phase === next || phase === 'closed') re
 // PI Review's remembered PI and tab (PIR-02, PIR-223): Open PI Review sets them to the PI and the Summary.
 const piReviewPiKey = 'demand-planning-pi-review-pi-v1'
 const piReviewTabKey = 'demand-planning-pi-review-tab-v1'
-const rememberSummary = (pi: string) => { try { localStorage.setItem(piReviewPiKey, pi); localStorage.setItem(piReviewTabKey, 'summary') } catch { /* the page then opens on its default PI and tab */ } }
+const rememberSummary = (pi: string) => { try { pageMemory.setItem(piReviewPiKey, pi); pageMemory.setItem(piReviewTabKey, 'summary') } catch { /* the page then opens on its default PI and tab */ } }
 export function PiReviewCompletion({ email, name, roles, seesPiReview, absenceEpicId, waiting, onOpen, onShown }: { email?: string; name?: string; roles: readonly string[]; seesPiReview: boolean; absenceEpicId?: number; waiting: boolean; onOpen: () => void; onShown?: (open: boolean) => void }) {
   const env = useContext(ReviewEnvContext)
   const config = env?.config ?? null, pat = env?.pat ?? '', isSample = env?.isSample ?? true

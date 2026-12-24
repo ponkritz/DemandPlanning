@@ -11,7 +11,7 @@ and the change (diff or description). Read `CLAUDE.md` and `docs/DFMEA.md` first
 
 - `docs/DFMEA.md`: rows
   `| DF-NN | Function | Failure mode | Effect | Cause | S | O | D | RPN | Design controls (requirements) | Residual RPN | Verified by | Action |`.
-- The summary line `| Failure modes analysed | N |` must equal the number of DF rows; update the other summary lines
+- Leave the summary line `| Failure modes analysed | N |`: CI's release commit writes it (CI-11). Update the other summary lines
   (S = 5 rows, RPN ≥ 40) when your change affects them.
 
 ## Rules

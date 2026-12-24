@@ -37,7 +37,7 @@ export function ConnectionPresetsPanel({ git, canManageStreams, viewingAs, isSam
   // Fail closed (CON-93, CON-102): the reason the viewer cannot save the presets, '' when they can.
   const blocked = viewingAs ? 'Not while viewing as someone else: View as is read-only.'
     : !canManageStreams ? writeBlockedReason(readOnly, ['streams.manage'], 'in the shared stream mapping')
-      : !git?.connected ? 'Connect Git storage (My settings → Servers and PATs): the presets are kept in Git storage.'
+      : !git?.connected ? 'Connect Git storage (My settings → Connections): the presets are kept in Git storage.'
         : git.readOnly ? `Your Git token is read-only: the presets are saved to ${connectionPresetsFile} in Git storage.`
           : isSample ? 'Synthetic sample data is loaded: the presets are not saved to Git.'
             : source.status === 'unread' ? `Reading ${connectionPresetsFile} from Git…`

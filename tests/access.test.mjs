@@ -10,7 +10,7 @@ import { settingsFor } from '../src/pageSettings.ts'
 test('access: no policy means read-only (CON-101); members get the union of their roles, others the default role', () => {
   const none = rightsFor(null, 'anyone@example.com')
   assert.equal(none.restricted, false)
-  assert.ok(none.areas.has('health') && none.areas.has('snapshots'), 'every menu area stays visible')
+  assert.ok(none.areas.has('health') && none.areas.has('docs'), 'every menu area stays visible')
   assert.equal(none.actions.size, 0, 'no action without a policy (fail closed)')
 
   const policy = defaultPolicy('Lead@Example.com')
@@ -28,7 +28,7 @@ test('access: no policy means read-only (CON-101); members get the union of thei
   assert.ok(member.areas.has('mywork') && member.actions.has('azure.write'))
   assert.ok(!member.actions.has('azure.createForOthers'), 'Team Members create work for themselves only')
   const both = rightsFor(policy, 'pm@example.com')
-  assert.ok(both.areas.has('health') && both.areas.has('snapshots') && both.actions.has('pack.text') && both.actions.has('pireview.conduct'), 'union of People Manager and Product Owner')
+  assert.ok(both.areas.has('health') && both.areas.has('insights') && both.actions.has('pack.text') && both.actions.has('pireview.conduct'), 'union of People Manager and Product Owner')
   assert.deepEqual(rightsFor(policy, '').roles, ['Team Member'], 'unknown identity: default role')
   policy.defaultRole = null
   assert.equal(rightsFor(policy, 'someone@example.com').areas.size, 0, 'no default role: nothing but Settings')
@@ -113,7 +113,7 @@ test('CON-150: the Scrum Master sees all of Team insights (PI Review, so they co
   // A Scrum Master whose areas were changed (an area added or removed) keeps them as written — never more, never less.
   for (const areas of [formerScrumMasterAreas.filter((area) => area !== 'health'), [...formerScrumMasterAreas, 'snapshots']]) {
     const changed = JSON.parse(JSON.stringify(v10)); changed.roles['Scrum Master'].areas = areas
-    assert.deepEqual(parseAccess(JSON.stringify(changed)).roles['Scrum Master'].areas, allAreasOf([...areas, ...records]), areas.join(','))
+    assert.deepEqual(parseAccess(JSON.stringify(changed)).roles['Scrum Master'].areas, allAreasOf([...areas, ...records].filter((area) => area !== 'snapshots')), areas.join(','))
   }
   // A file without the Scrum Master role gives it nothing; a denial of the area still wins.
   const without = JSON.parse(JSON.stringify(v10)); delete without.roles['Scrum Master']
@@ -156,7 +156,7 @@ test('CON-94: every permission is Allow, Deny or Not set per role; the highest a
     'Team Member': { areas: ['overview'], actions: [] },
   }, members: { 'lead@example.com': ['Admin'] } }))
   const admin = rightsFor(old, 'lead@example.com'), member = rightsFor(old, 'x@example.com')
-  for (const key of ['capacity.periods', 'people.edit', 'release.counts', 'streams.options', 'layout.defaults', 'pack.setup', 'access.viewAs', 'work.state', 'work.bulk']) assert.ok(admin.actions.has(key), `Admin keeps ${key}`)
+  for (const key of ['capacity.periods', 'people.edit', 'streams.options', 'layout.defaults', 'pack.setup', 'access.viewAs', 'work.state', 'work.bulk']) assert.ok(admin.actions.has(key), `Admin keeps ${key}`)
   assert.ok(!admin.actions.has('streams.manage'), 'the stream mapping stays with the Tool Owner')
   assert.ok(!member.actions.has('work.edit') && !member.actions.has('capacity.settings'), 'no Azure changes before: none now')
   assert.ok(member.actions.has('data.export') && member.actions.has('setup.feature'), 'what had no check stays allowed')
@@ -176,12 +176,12 @@ test('CON-94: every permission is Allow, Deny or Not set per role; the highest a
   policy.members['tm@example.com'] = ['Team Member']
   assert.ok(rightsFor(policy, 'pm@example.com').actions.has('data.export'))
   setCell(policy.roles['Team Member'], 'data.export', 'deny')
-  setCell(policy.roles['Team Member'], 'snapshots', 'deny')
+  setCell(policy.roles['Team Member'], 'release', 'deny')
   assert.equal(cellOf(policy.roles['Team Member'], 'data.export'), 'deny')
   const pm = rightsFor(policy, 'pm@example.com')
-  assert.ok(pm.actions.has('data.export') && pm.areas.has('snapshots'), 'People Manager allows it, so the Team Member Deny does not apply')
+  assert.ok(pm.actions.has('data.export') && pm.areas.has('release'), 'People Manager allows it, so the Team Member Deny does not apply')
   const tm = rightsFor(policy, 'tm@example.com')
-  assert.ok(!tm.actions.has('data.export') && !tm.areas.has('snapshots'), 'one role: its Deny removes the right as before')
+  assert.ok(!tm.actions.has('data.export') && !tm.areas.has('release'), 'one role: its Deny removes the right as before')
   assert.deepEqual(parseAccess(serializeAccess(policy)), policy, 'deny is saved and read back')
   const answer = explainAccess(policy, 'pm@example.com', 'data.export')
   assert.deepEqual({ allowed: answer.allowed, allowedBy: answer.allowedBy, deniedBy: answer.deniedBy }, { allowed: true, allowedBy: ['People Manager'], deniedBy: ['Team Member'] })
@@ -190,7 +190,7 @@ test('CON-94: every permission is Allow, Deny or Not set per role; the highest a
   setCell(policy.roles['Team Member'], 'data.export', 'unset')
   assert.equal(cellOf(policy.roles['Team Member'], 'data.export'), 'unset')
   assert.ok(explainAccess(policy, 'pm@example.com', 'data.export').allowed, 'Not set: another role may allow it')
-  setCell(policy.roles['Team Member'], 'snapshots', 'unset')
+  setCell(policy.roles['Team Member'], 'release', 'unset')
   assert.equal(policy.roles['Team Member'].deny, undefined, 'no empty deny list is kept')
   assert.equal(explainAccess(null, 'a@b.com', 'access.manage').allowed, false, 'no policy: no action allowed (CON-101)')
   assert.equal(explainAccess(null, 'a@b.com', 'health').allowed, true, 'no policy: every menu area is shown')
@@ -201,7 +201,7 @@ test('CON-94: every permission is Allow, Deny or Not set per role; the highest a
   // Settings pages and View as follow their own permissions.
   const pages = (rights) => settingsPagesFor((key) => rights.actions.has(key)).map((page) => page.key)
   const smOnly = defaultPolicy('lead@example.com'); smOnly.members['sm@example.com'] = ['Scrum Master']
-  assert.deepEqual(pages(rightsFor(smOnly, 'sm@example.com')), ['home', 'connections', 'epics', 'mappings', 'pireview', 'resources', 'pages', 'storage'], 'SET-26, SET-37, SET-42: the pages in order; the Scrum Master’s PI Review form and groups are PI Review setup (PIR-29, SET-42)')
+  assert.deepEqual(pages(rightsFor(smOnly, 'sm@example.com')), ['home', 'connections', 'epics', 'mappings', 'resources', 'pages', 'storage'], 'SET-26, SET-37, SET-42: the pages in order; the Scrum Master’s PI Review form and groups are PI Review setup (PIR-29, SET-42)')
   setCell(smOnly.roles['Scrum Master'], 'capacity.periods', 'allow')
   assert.ok(pages(rightsFor(smOnly, 'sm@example.com')).includes('capacity'), 'one capacity permission opens the page')
   assert.ok(canViewAs(rightsFor(smOnly, 'lead@example.com')) && !canViewAs(rightsFor(smOnly, 'sm@example.com')))

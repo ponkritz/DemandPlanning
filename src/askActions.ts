@@ -40,12 +40,13 @@ const recordTasks = (page: 'risks' | 'improvements' | 'initiatives'): Task[] => 
   ['Manage team records', `${page}.manage`], ['Edit insights', `${page}.insights`], exportTable,
 ]
 export const pageTasks: Record<Page, Task[]> = {
-  home: [], admin: [], docs: [['Search documents']], kpitracker: [],
+  home: [], admin: [], docs: [['Search documents']],
   mydash: [['Set the default layout', 'layout.defaults']],
   teamcapacity: [['Compare planned and actual hours'], publish, exportTable],
   overview: [['Review workload'], publish, exportTable],
   pulse: [['Compare periods'], ['Edit monthly pack text', 'pack.text'], exportTable],
-  pireview: [['Review features'], ['Conduct PI Review meeting', 'pireview.conduct'], ['Post team reviews', 'pireview.post', 'work.comment']],
+  pireview: [['Review features'], ['Conduct PI Review meeting', 'pireview.conduct'], ['Post team reviews', 'pireview.post', 'work.comment'], ['Set up PI Review', 'pireview.setup']],
+  people: [['Edit people', 'people.edit'], exportTable],
   mypireview: [['Write a review', 'work.comment']],
   risks: recordTasks('risks'), improvements: recordTasks('improvements'), initiatives: recordTasks('initiatives'),
   activities: [['Enter hours', 'work.hours'], ['Close activity', 'work.state']],
@@ -54,7 +55,6 @@ export const pageTasks: Record<Page, Task[]> = {
   board: [['Create work items', 'azure.write'], ['Assign new work to others', 'azure.write', 'azure.createForOthers'],
     ['Edit work items', 'work.edit'], ['Add a comment', 'work.comment'], exportTable],
   windchill: [['Import Windchill export', 'windchill.import']], brite: [publish],
-  snapshots: [['Create snapshot'], ['Export backup'], ['Restore backup'], publish],
   health: [['Review backlog health'], publish, exportTable],
   ondemand: [],
 }

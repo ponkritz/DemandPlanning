@@ -262,7 +262,7 @@ export const mergePiFormText: Merge = (baseText, mineText, theirsText, mineLater
 // permission, the synthetic sample, Git storage (not connected, a read-only token), the file unreadable or still loading.
 export { formSetupBlock, type FormSetupGit, type FormSetupViewer } from './piFormBlock.ts'
 
-// PIR-30: the ⚙ PI Review Setup button in the headers of My PI Review and PI Review — shown exactly when Admin → PI Review setup → Review
+// PIR-30: the ⚙ PI Review Setup button in the headers of My PI Review and PI Review — shown exactly when PI Review → Setup → Review
 // form is among the viewer's sections (PIR-29, SET-27): to a holder of "PI Review: set up the review form" (decided by the
 // permission, so Role rights changes count; Scrum Master and Tool Owner by default). In View as it follows the viewed
 // role, as the menu does, and with the synthetic sample it stays, as the menu entries do; the page then opens read only

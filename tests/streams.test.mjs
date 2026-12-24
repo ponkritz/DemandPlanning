@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { defaultStreams, profileForStream, streamOfProfile, exportForStream, sameStream } from '../src/streams.ts'
+import { defaultStreams, profileForStream, streamOfProfile, sameStream } from '../src/streams.ts'
 import { dpRelease, ioccRelease, releaseFor, toolRelease } from '../src/releasePath.ts'
 import { ioccDocumentOf, ioccMonthCounts, ioccReleaseOf } from '../src/ioccMilestones.ts'
 import { matchScore, releaseRegister, normalizeReleaseSourceSettings, releaseFeatureTitle } from '../src/releaseSource.ts'
@@ -16,7 +16,6 @@ test('default streams in order; connections and exports found by name', () => {
   assert.equal(profileForStream(defaultStreams[4], profiles).id, 'b', 'name match ignores case and spaces')
   assert.equal(profileForStream(defaultStreams[1], profiles), undefined)
   assert.equal(streamOfProfile(profiles[0]), undefined, 'the Time Writing connection is never a stream')
-  assert.equal(exportForStream(defaultStreams[5], [{ name: 'S & S IT', exportFile: 'x.csv' }]).name, 'S & S IT')
   assert.ok(sameStream('S&S IT', 'ss it'))
   assert.equal(profileForStream(defaultStreams[2], [{ id: 'i', reason: 'IOCC_Completed', viewName: 'IOCC [Completed Releases]', role: 'release-source' }]).id, 'i', 'a name starting with the stream as whole words')
   assert.equal(profileForStream(defaultStreams[1], [{ id: 'c', reason: 'CPx', viewName: 'CPx view', role: 'release-source' }]), undefined, 'not a different word')

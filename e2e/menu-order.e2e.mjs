@@ -82,24 +82,23 @@ test('TC-PGB-34: the Tool Owner moves the built-in group My Work up and Pulse Ch
   await up.click()
   await until(async () => JSON.parse(gh.read('menu-layout.json')).groups['my-work']?.order === 1, 'the order saved to Git')
   const saved = JSON.parse(gh.read('menu-layout.json'))
-  assert.deepEqual(Object.entries(saved.groups).sort(([, a], [, b]) => a.order - b.order).map(([id]) => id), ['my-work', 'data-insights', 'i-d-board', 'release-details', 'other-views', 'on-demand', 'g-quality', 'data-governance'])
+  assert.deepEqual(Object.entries(saved.groups).sort(([, a], [, b]) => a.order - b.order).map(([id]) => id), ['my-work', 'data-insights', 'i-d-board', 'release-details', 'other-views', 'on-demand', 'g-quality', 'data-governance', 'my-playground'])
   assert.equal(saved.groups['on-demand'].acceptsPages, true, 'On-Demand still accepts pages')
   assert.deepEqual(saved.pages['supplier-issues'], { type: 'table', group: 'g-quality', order: 1, icon: '⚑', owners: [] }, 'the pages untouched')
   await until(async () => /^1 My Work/.test(await text(groups.locator('tbody tr').first())), 'My Work first in the list')
   await until(async () => (await order()).indexOf('my work') < (await order()).indexOf('data insights'), 'My work above Data insights in the sidebar')
   assert.equal((await order()).at(-1).startsWith('admin'), true, 'Admin stays last')
   // Quality (a group of your own) moved up three places — past On-Demand and Other views (not in this sidebar: nothing
-  // in them here) and Release Details. Each move waits until it is saved before the next click (a click on the previous
-  // state would be lost), then the sidebar shows Quality above Release Details.
+  // in them here) and Release Details — with three clicks in a row while the first save is held: none is lost (KB-390).
   const savedOrder = () => Object.entries(JSON.parse(gh.read('menu-layout.json')).groups).sort(([, a], [, b]) => a.order - b.order).map(([id]) => id)
-  for (let i = 0; i < 3; i++) {
-    const button = groups.getByRole('button', { name: 'Move group Quality up' })
-    await until(async () => !(await button.isDisabled()), 'the save done')
-    const before = savedOrder().indexOf('g-quality')
-    await button.click()
-    await until(async () => savedOrder().indexOf('g-quality') === before - 1, `Quality one place up in Git (move ${i + 1})`)
-  }
-  assert.deepEqual(savedOrder(), ['my-work', 'data-insights', 'i-d-board', 'g-quality', 'release-details', 'other-views', 'on-demand', 'data-governance'])
+  let release, held = 0
+  const clicked = new Promise((resolve) => { release = resolve })
+  await context.route('https://api.github.com/**/menu-layout.json*', async (route) => { if (route.request().method() === 'PUT') { held += 1; await clicked } await route.fallback() })
+  for (let i = 0; i < 3; i++) await groups.getByRole('button', { name: 'Move group Quality up' }).click()
+  await until(async () => held === 1, 'the first save under way')
+  release()
+  await until(async () => savedOrder().indexOf('g-quality') === 3, 'Quality three places up in Git')
+  assert.deepEqual(savedOrder(), ['my-work', 'data-insights', 'i-d-board', 'g-quality', 'release-details', 'other-views', 'on-demand', 'data-governance', 'my-playground'])
   await until(async () => { const now = await order(); return now.indexOf('quality') >= 0 && now.indexOf('quality') < now.indexOf('release details') }, 'Quality above Release Details in the sidebar')
   // Pulse Check up among the pages of the tool in Data Insights.
   const pages = page.locator('.pgb-pages')
@@ -116,7 +115,7 @@ test('TC-PGB-34: the Tool Owner moves the built-in group My Work up and Pulse Ch
   await restore.click()
   await until(async () => { const now = await order(); return now.indexOf('data insights') < now.indexOf('my work') }, 'the default order back in the sidebar')
   const listed = async () => (await groups.locator('tbody tr td:nth-child(2)').allInnerTexts()).map((cell) => cell.trim())
-  await until(async () => (await listed()).join() === 'Data Insights,My Work,I&D Board,Release Details,Other views,On-Demand,Quality,Data & governance', 'the default order in the list: Quality after On-Demand')
+  await until(async () => (await listed()).join() === 'Data Insights,My Work,I&D Board,Release Details,Other views,On-Demand,Quality,Data & governance,My Playground', 'the default order in the list: Quality after On-Demand')
   assert.deepEqual(errors, [])
   await context.close()
 })

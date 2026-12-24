@@ -6,4 +6,3 @@ import { useRecords, type RecordsWho } from './useRecords'
 // file. Loaded on demand with the Record risk pop-up (NFR-08): nothing of it is in the main script.
 export type RisksWho = RecordsWho
 export const useRisks = (git: GitStorage, who: RisksWho) => useRecords(git, who, riskRecords.any)
-export type RisksStore = ReturnType<typeof useRisks>

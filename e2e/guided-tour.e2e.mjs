@@ -94,7 +94,7 @@ test('TC-TOUR-01: a first open starts the tour before Get started; Get started o
   await anyTour(page).waitFor({ state: 'detached' })
   const guide = getStarted(page)
   await guide.waitFor()
-  assert.match(await text(guide), /Connect Git storage/)
+  assert.match(await text(guide), /Git storage/)
   await waitHeading(page, 'Home')
 
   // Close Get started (not dismissed for good) and reload: Get started opens by itself again, the tour does not.
@@ -296,7 +296,7 @@ test('TC-TOUR-05: the tour sends no request to Azure DevOps or Git and changes n
   // Get started opens by itself (the PAT still to do) once the Git read is over; the tour did not start before it.
   const guide = getStarted(page)
   await guide.waitFor()
-  await guide.locator('text=Connect Git storage').waitFor()
+  await guide.locator('text=Git storage').waitFor()
   assert.equal(await anyTour(page).count(), 0, 'no tour by itself with Git storage connected')
   assert.equal((await storage(page))[tourKey], undefined)
   await guide.getByRole('button', { name: 'Close', exact: true }).last().click()
@@ -353,7 +353,7 @@ test('TC-TOUR-06: with data, each step points at the exact button or field it na
   await profileItem(page, 'Take the tour')
   // The element each step must outline, by its own name or text (not the whole page).
   const expected = {
-    refresh: /^Refresh from Azure$/, month: /^Month/, setup: /^Setup · \d\/4$/, profile: /^Profile \(/, add: /^＋ Add a new activity$/, hours: /Planned \(h\).*Actual \(h\)/,
+    refresh: /^Refresh from Azure$/, month: /^Month/, setup: /^Setup · \d\/3$/, profile: /^Profile \(/, add: /^＋ Add a new activity$/, hours: /Planned \(h\).*Actual \(h\)/,
     save: /^(Nothing to save|Save)/, filter: /^All$/, edit: /^Edit$/, close: /^Close (Feature|User Story|Task)$/, mydash: /^＋ Add block…$/,
   }
   await walk(page, { each: async (n) => {
