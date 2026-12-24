@@ -2660,3 +2660,5 @@ Role rights lists the app access of emails that nobody in Azure DevOps has. You 
 1. Open **Admin → People & access → Role rights**.
 2. Under **Access for emails not in Azure DevOps**, choose **Give access by email…** to add an email and its roles.
 3. Choose **Remove…** on a row to take that access away. It asks first.
+
+**NAV-39 setup before Git:** Before a Time Writing connection is available, Get started asks for an Azure DevOps project URL. It stores the PAT for that cloud organization on this computer. A connection later loaded from Git uses only the PAT for its own organization. Email detection reads up to ten matching work items per identity field and accepts uniqueName, mailAddress or a displayed address. Network and browser cross-origin restrictions can still prevent a request.

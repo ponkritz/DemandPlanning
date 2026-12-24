@@ -21,6 +21,8 @@ The first time you open the app, **Get started** lists what to set up, in order.
 3. **Set your work email.** **Detect from my token** reads it from Azure DevOps; confirm it with **Save email**. The app uses it to find your work.
 4. **Fetch data** with **Fetch now**.
 
+You can enter the Azure DevOps PAT before connecting Git. Enter the Azure DevOps project URL when asked; the PAT stays on this computer for that organization.
+
 Each step has **ⓘ Info** with more help, and the optional steps below them (such as your region and role) can wait.
 
 You can do the same later in **My settings** (click your initial at the top right): **Your work email** and **Servers and PATs**.

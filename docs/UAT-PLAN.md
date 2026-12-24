@@ -47,3 +47,5 @@ The scenarios are the test cases marked **UAT** in [TEST-PLAN.md](TEST-PLAN.md).
 ## Feedback record
 
 Each issue should capture scenario, expected/actual result, screenshot, severity, user role, month and build version. Enhancements that do not block Release 1 move to the phased backlog.
+
+**TC-NAV-39, PAT before Git:** In a new browser and the Windows app, enter the Azure DevOps project URL and PAT before connecting Git. Connect Git, then select Detect from my token. Verify the displayed email and save it. Check that an unrelated organization does not receive that PAT.

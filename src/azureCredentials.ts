@@ -98,6 +98,21 @@ export function forgetKnownServer(base: string, storage: Pick<Storage, 'getItem'
 }
 export function hasServerPat(key: string, storage: Pick<Storage, 'getItem'> = localStorage) { return Boolean(loadServerPat(key, storage)) }
 
+// A project entered before Git supplies its connection. The PAT is scoped to that cloud organization.
+const setupProjectKey = 'demand-planning-setup-azure-project-v1'
+export function loadSetupProject(storage: Pick<Storage, 'getItem'> = localStorage) {
+  try { return storage.getItem(setupProjectKey) ?? '' } catch { return '' }
+}
+export function saveSetupProjectPat(projectUrl: string, pat: string, storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage) {
+  const url = new URL(projectUrl.trim())
+  const parts = url.pathname.split('/').filter(Boolean)
+  if (url.protocol !== 'https:' || url.hostname !== 'dev.azure.com' || url.username || url.password || url.port || url.search || url.hash || parts.length < 2 || !pat.trim()) throw new Error('Enter your Azure DevOps project URL and PAT.')
+  const canonical = `https://dev.azure.com/${parts[0]}/${parts[1]}`
+  saveServerPat(serverKey({ url: canonical }), pat, storage)
+  storage.setItem(setupProjectKey, canonical)
+  return canonical
+}
+
 export function loadAzureConnectionProfile(id: string, storage: Pick<Storage, 'getItem'> = localStorage) {
   try {
     const raw = JSON.parse(storage.getItem(connectionProfilesKey) ?? '[]')

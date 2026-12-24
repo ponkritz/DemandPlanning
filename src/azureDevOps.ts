@@ -270,13 +270,16 @@ export async function detectWorkEmail(config: AzureConfig, pat: string, transpor
   const fields = [['System.AssignedTo', 'Assigned To'], ['System.CreatedBy', 'Created By'], ['System.ChangedBy', 'Changed By']] as const
   for (const [field, via] of fields) {
     const page = await transport({ ...config, pat, operation: 'query', query: `SELECT [System.Id] FROM WorkItems WHERE [${field}] = @Me ORDER BY [System.ChangedDate] DESC` }) as { workItems?: { id: number }[] }
-    const id = page.workItems?.find((entry) => Number.isSafeInteger(entry.id) && entry.id > 0)?.id
-    if (!id) continue
-    const read = await transport({ ...config, pat, operation: 'items', ids: [id] }) as { value?: RawItem[] }
-    const value = read.value?.find((item) => item.id === id)?.fields[field]
-    const identity = typeof value === 'string' ? { uniqueName: /<([^>]+)>/.exec(value)?.[1] ?? value, displayName: value.replace(/\s*<[^>]*>\s*$/, '') } : value && typeof value === 'object' ? value as { uniqueName?: unknown; displayName?: unknown } : null
-    const email = typeof identity?.uniqueName === 'string' ? identity.uniqueName.trim().toLowerCase() : ''
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { email, name: typeof identity?.displayName === 'string' ? identity.displayName.trim() : '', via }
+    const ids = [...new Set((page.workItems ?? []).map((entry) => entry.id).filter((id) => Number.isSafeInteger(id) && id > 0))].slice(0, 10)
+    if (!ids.length) continue
+    const read = await transport({ ...config, pat, operation: 'items', ids }) as { value?: RawItem[] }
+    for (const id of ids) {
+      const value = read.value?.find((item) => item.id === id)?.fields[field]
+      const identity = typeof value === 'string' ? { uniqueName: /<([^>]+)>/.exec(value)?.[1] ?? value, displayName: value.replace(/\s*<[^>]*>\s*$/, '') } : value && typeof value === 'object' ? value as { uniqueName?: unknown; mailAddress?: unknown; displayName?: unknown } : null
+      const candidates = [identity?.uniqueName, 'mailAddress' in (identity ?? {}) ? (identity as { mailAddress?: unknown }).mailAddress : undefined, typeof identity?.displayName === 'string' ? /<([^>]+)>/.exec(identity.displayName)?.[1] : undefined]
+      const email = candidates.filter((candidate): candidate is string => typeof candidate === 'string').map((candidate) => candidate.trim().toLowerCase()).find((candidate) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(candidate))
+      if (email) return { email, name: typeof identity?.displayName === 'string' ? identity.displayName.replace(/\s*<[^>]*>\s*$/, '').trim() : '', via }
+    }
   }
   return null
 }
