@@ -1,3 +1,4 @@
+import { auditActor } from '../auditActor'
 import { useState, useSyncExternalStore } from 'react'
 import { DataTable, type DataColumn } from './DataTable'
 import { gitLabel, GitStorageDialog, GitStorageNotices, GitSyncBar, gitTone, loadLatest } from './GitStorage'
@@ -57,13 +58,13 @@ export function ConnectionsPanel({ store, git, profiles, viewingAs, servers, not
       : git.readOnly ? 'Your Git token is read-only: the list cannot be saved.' : '')
   const write = (next: SetupRow[] | SetupConnection[], detail: string) => store.update((draft) => {
     draft.setupLinks = { ...draft.setupLinks, connections: rowsToSave(next as SetupRow[]) }
-    draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'Connections', entityId: 'setup-links', detail })
+    draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: auditActor(), action: 'Update', entity: 'Connections', entityId: 'setup-links', detail })
     return draft
   })
   const setGuide = (on: boolean) => store.update((draft) => {
     const { guideOff: _off, ...rest } = draft.setupLinks ?? {}
     draft.setupLinks = on ? rest : { ...rest, guideOff: true }
-    draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'Connections', entityId: 'setup-links', detail: `Get started ${on ? 'opens by itself' : 'no longer opens by itself'}` })
+    draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: auditActor(), action: 'Update', entity: 'Connections', entityId: 'setup-links', detail: `Get started ${on ? 'opens by itself' : 'no longer opens by itself'}` })
     return draft
   })
   const move = (index: number, by: -1 | 1) => write(moveRow(shared, index, by), `${shared[index].name} moved ${by < 0 ? 'up' : 'down'}`)
@@ -89,7 +90,7 @@ export function ConnectionsPanel({ store, git, profiles, viewingAs, servers, not
     const next: SetupConnection[] = editing.index < 0 ? [...shared, sent] : shared.map((row, index) => index === editing.index ? sent : row)
     write(next, `${editing.row.name.trim()} ${editing.index < 0 ? 'added' : 'changed'}`); setEditing(null)
   }
-  const saveGit = async (token: string) => { if (!(await confirmReplace(git.dirty))) return false; await git.connect({ ...defaultGitRepository, ...config }, token, true); return true }
+  const saveGit = async (token: string) => { if (!(await confirmReplace(git.dirty))) return false; return git.connect({ ...defaultGitRepository, ...config }, token, true) }
   const change = (part: Partial<SetupConnection>) => setEditing((now) => now && { ...now, row: { ...now.row, ...part } })
   const at = (row: SetupRow) => shared.findIndex((entry) => entry.key === row.key)
   const orderWhy = blocked || (reordered ? 'Clear the sort of the table to change the order.' : '')
@@ -134,7 +135,7 @@ export function ConnectionsPanel({ store, git, profiles, viewingAs, servers, not
   ]
   const addShared = () => { setError(''); setEditing({ index: -1, pat: '', row: { type: 'ado', name: '', serverUrl: '', organization: '', link: '', help: '', required: false } }) }
   return <><TablePanel className="connection-panel connections-table" title="Connections" count={`${rows.length} of ${rows.length} connections`}
-    info={<ul><li>One row per place that needs a token: the Git storage (GIT) and each Azure DevOps server (ADO). Everything on one server uses its one token.</li><li>Tokens stay in this browser or desktop app; each person enters their own. They are never saved to Git or a backup.</li><li>Names, instructions and order are shared: <strong>Get started</strong> shows the same rows. They are changed with ⋯ by who may edit the shared defaults.</li><li>The Git storage keeps the shared setup, one commit per save, in a private GitHub repository. Its token: fine-grained, only this repository, Contents Read (to use the app) or Read and write (to save).</li></ul>}>
+    info={<ul><li>One row per place that needs a token: the Git storage (GIT) and each Azure DevOps server (ADO). Everything on one server uses its one token.</li><li>Tokens stay in this browser or desktop app; each person enters their own. They are never saved to Git or a backup.</li><li>Names, instructions and order are shared: <strong>Get started</strong> shows the same rows. They are changed with ⋯ by who may edit the shared defaults.</li><li>The Git storage keeps the shared setup, one commit per save, in a private GitHub repository. Its token: fine-grained, this repository only, Contents Read, or Read and write to save.</li></ul>}>
     {!blocked && git.dirty && <GitSyncBar git={git} />}
     <DataTable id="connections" columns={columns} rows={rows} rowKey={(entry) => entry.key} exportName="Connections" groupFilter={false} empty="No connections yet."
       onShown={(_, view) => setReordered(view.sorted)}

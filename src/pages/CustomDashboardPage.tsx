@@ -1,5 +1,7 @@
+import { TabRow } from '../components/TabRow'
+import { runningText } from '../insightFilters'
 import { FilterBar } from '../components/FilterBar'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { usePageTabs } from '../usePageTabs'
 import { withBlockBox, withBlockSize } from '../dashboardBlockLayout'
 import { OlderCopies } from '../components/OlderCopies'
@@ -26,7 +28,7 @@ import { canBuildDashboard, deleteReason, findGroup, gitReasonOf, hideReason, is
 import { PublishDialog } from '../components/PublishDialog'
 import { prepareDashboard, useSchedules } from '../publishRun'
 import { formatDateTime } from '../format'
-import { optionLabel, hasOptions, insightKindOf as kindOf, renamePage, type OnDemandPage, withoutHidden } from '../onDemand'
+import { optionLabel, hasOptions, insightKindOf as kindOf, renamePage, type OnDemandPage, chartPage } from '../onDemand'
 import { noneKey, noneLabel } from '../onDemandInsights'
 import { useWriteBlock } from '../useCan'
 import { changeOtherDashboard, useDashboardPage } from '../useDashboardPage'
@@ -47,7 +49,7 @@ import { pageMemory } from '../pageMemory'
 
 // DSH-01…DSH-12 An On-Demand Dashboard page (page builder, PGB-01): read only for everyone, built by its owners from
 // blocks over the rows of table pages. Top to bottom (UI-STANDARDS §1, §7, §9): the filter row (Year /
-// Quarter / Month as in Team overview, the owners' filters, Reset filters), the KPI tiles (each opens its tab), the tabs
+// Quarter / Month as in Team Capacity, the owners' filters, Reset filters), the KPI tiles (each opens its tab), the tabs
 // and the chart and table panels of the chosen tab. The viewer's tab, period and filters are remembered per person
 // (personal views, MYD-08; else this browser). The builders — the role right "Build On-Demand Dashboards" (CON-107) or a
 // co-owner of the page or its group — add, edit, reorder, copy (DSH-15) and remove blocks, tabs and filters, each saved
@@ -68,8 +70,8 @@ function readViewed(id: string, stored: unknown): Viewed {
   } catch { return fallback }
 }
 
-// DSH-16: hours — the Time Writing data and the capacity settings Team overview counts with, and whether the viewer may
-// see Team overview (the menu area "Team insights").
+// DSH-16: hours — the Time Writing data and the capacity settings Team Capacity counts with, and whether the viewer may
+// see Team Capacity (the menu area "Team insights").
 // sample (OND-143): the items are the synthetic Azure DevOps sample's — a publish leaves the blocks over the hours out.
 export interface DashboardHours { items: AzureWorkItem[]; settings: CapacitySettings; allowed: boolean; sample?: boolean }
 // OND-90: publisherName — the name a published interactive HTML file says it was published by.
@@ -110,7 +112,7 @@ export function CustomDashboardPage({ git, store, pageId, menu, viewer, views, o
 
   // DSH-09, CON-107: rights. Building the dashboard: "Build On-Demand Dashboards" or a co-owner of the page or its group;
   // renaming and removing it: the page builder's.
-  const gitReason = gitReasonOf(git)
+  const gitReason = gitReasonOf(git) || (viewer.viewingAs ? 'Read only while viewing as someone else: nothing is saved. Exit View as to change this dashboard.' : '')
   const builds = canBuildDashboard(viewer, menu.layout, pageId)
   const buildNote = builds ? '' : block.noteFor('on this dashboard', 'dashboards.build')
   const buildReason = gitReason || buildNote || (dash.loaded || !git.connected ? '' : 'Reading the dashboard from Git…')
@@ -121,7 +123,7 @@ export function CustomDashboardPage({ git, store, pageId, menu, viewer, views, o
   const hidden = isHidden(menu.layout, pageId)
   const toggleHidden = () => { const next = !hidden; void menu.save(setHidden(menu.layout, pageId, next, store.pages.map((entry) => entry.id)), `Pages & menu: ${next ? 'hide' : 'show'} the page ${page?.name ?? pageId}`).then((saved) => recordJob(`pages:${pageId}`, `${next ? 'Hide' : 'Show'} page · ${page?.name ?? pageId}`, { text: `${outcomeText(saved)} ${menu.path}` }), (failure: unknown) => recordJob(`pages:${pageId}`, `${next ? 'Hide' : 'Show'} page · ${page?.name ?? pageId}`, { text: failure instanceof Error ? failure.message : String(failure), failed: true })) }
 
-  // DSH-07: the period — Year → Quarter → Month as in Team overview (OV-15, OV-16): nothing ticked in Year is the current year.
+  // DSH-07: the period — Year → Quarter → Month as in Team Capacity (OV-15, OV-16): nothing ticked in Year is the current year.
   const months = periodMonths(viewed.period, currentYear)
   const countingYears = periodYears(viewed.period, currentYear)
   const several = countingYears.length > 1
@@ -129,17 +131,16 @@ export function CustomDashboardPage({ git, store, pageId, menu, viewer, views, o
 
   // DSH-03: the data sources — every table page as saved in Git (not a dashboard, not this page).
   // OND-39: a dashboard reads the table pages without their hidden rows.
-  const visibleStored = (id: string) => { const found = store.stored(id); return found ? withoutHidden(found) : null }
-  const tablePages = store.pages.filter((entry) => entry.id !== pageId && !isDashboard(menu.layout, entry.id)).map((entry) => visibleStored(entry.id) ?? entry)
-  // DSH-16: the Time Writing hours, after the table pages — worked out (Team overview's figures over the period's months)
-  // only while a block, a filter or an open pop-up uses them; "Not available for your role." without Team overview.
+  const visibleStored = (id: string) => { const found = store.stored(id); return found ? chartPage(found) : null }
+  // DSH-16: the Time Writing hours, after the table pages — worked out (Team Capacity's figures over the period's months)
+  // only while a block, a filter or an open pop-up uses them; "Not available for your role." without Team Capacity.
   const usesHours = dashboard.blocks.some((entry) => entry.source === hoursSource) || dashboard.filters.some((filter) => filter.source === hoursSource) || Boolean(editing) || setup
   const hoursItems = hours?.items, hoursSettings = hours?.settings, hoursAllowed = Boolean(hours?.allowed), monthsKey = months.join(',')
   const today = utcToday(), counting = hoursAllowed && usesHours
   const lines = counting && hoursItems && hoursSettings ? hoursLinesCached(hoursItems, monthsKey ? monthsKey.split(',') : [], today, hoursSettings) : []
-  const hoursDataset = hoursFor(hoursAllowed, lines)
+  const hoursDataset = hoursAllowed && !hoursItems?.length ? { ...hoursFor(hoursAllowed, lines), loading: true, problem: 'No Azure DevOps data is loaded yet: fetch the Time Writing connection (↻ Refresh at the top).' } : hoursFor(hoursAllowed, lines)
   // OND-143: the hours a publish cuts — over the publish's months, as this viewer may see them (only totals are published;
-  // the people of each total counted as Team overview finds them; the synthetic sample's refused).
+  // the people of each total counted as Team Capacity finds them; the synthetic sample's refused).
   const hoursSample = Boolean(hours?.sample)
   const publishHours = hoursItems && hoursSettings ? (list: string[]) => ({ ...hoursFor(hoursAllowed, hoursAllowed ? hoursLinesCached(hoursItems, list, utcToday(), hoursSettings) : [], hoursSettings), ...(hoursSample ? { sample: true } : {}) }) : undefined
   // DSH-17, DSH-19: the Azure DevOps queries — the app's own (from its fetched data) and the dashboard's saved queries (read
@@ -156,16 +157,15 @@ export function CustomDashboardPage({ git, store, pageId, menu, viewer, views, o
   // OND-65: the table pages read by a block or a filter that the viewer shows in Sample (their sample rows are used).
   const usedPages = new Set([...dashboard.blocks.map((entry) => pageOfSource(entry.source)), ...dashboard.filters.map((filter) => pageOfSource(filter.source))])
   const sampleSources = store.pages.filter((entry) => entry.sample && usedPages.has(entry.id)).map((entry) => entry.name)
-  const datasetOf = (source: string) => datasets.find((entry) => entry.key === source) ?? (isConnectionSource(source) ? missingConnection(source) : queryOfSource(source) ? { ...missingDataset(source, 'This Azure DevOps query is no longer a data source of this dashboard (removed with Remove Azure query…).'), name: 'Azure DevOps query' } : missingDataset(source, `The table page “${pageOfSource(source)}” is no longer there (removed), or you cannot see it.`))
+  const datasetOf = (source: string) => datasets.find((entry) => entry.key === source) ?? (isConnectionSource(source) ? missingConnection(source) : queryOfSource(source) ? { ...missingDataset(source, 'This Azure DevOps query is no longer a data source of this dashboard (removed with Remove Azure query…).'), name: 'Azure DevOps query' } : !store.loaded && git.connected ? { ...missingDataset(source, 'Reading the table pages from Git…'), loading: true } : missingDataset(source, `The table page “${pageOfSource(source)}” is no longer there (removed), or you cannot see it.`))
   const usesQueries = dashboard.blocks.some((entry) => queryOfSource(entry.source))
   const narrow = (dataset: Dataset, entry: DashboardBlock) => dataset.problem ? null : narrowRows(dataset, entry, months, dashboard.filters, viewed.choices)
 
   // Years offered: those in the dates the blocks filter on, this year and any chosen.
   const found = new Set<number>([currentYear, ...viewed.period.years])
   for (const entry of dashboard.blocks) {
-    const source = tablePages.find((candidate) => `page:${candidate.id}` === entry.source)
-    if (!source || !entry.period) continue
-    for (const row of source.rows) { const value = row.cells[entry.period]; const year = typeof value === 'string' ? Number(value.slice(0, 4)) : NaN; if (year > 2000 && year < 2100) found.add(year) }
+    if (!entry.period || entry.source === hoursSource) continue
+    for (const row of datasetOf(entry.source).page.rows) { const value = row.cells[entry.period]; const year = typeof value === 'string' ? Number(value.slice(0, 4)) : NaN; if (year > 2000 && year < 2100) found.add(year) }
   }
   if (usesHours && hoursAllowed) for (const item of hoursItems ?? []) { const year = Number(timeWritingMonth(item.title)?.slice(0, 4)); if (year > 2000 && year < 2100) found.add(year) }
   const years = [...found].sort((a, b) => a - b)
@@ -180,7 +180,7 @@ export function CustomDashboardPage({ git, store, pageId, menu, viewer, views, o
   const group = findGroup(menu.layout, placement.group)
   // OND-68, OND-70: every KPI tile and block of every tab for the PDF, with the viewer's period and filters or with the
   // dashboard's defaults (the current year, no filter), drawn by the same components (no ⋯, no resize handle).
-  const scopeLine = (period: Period, choices: Record<string, string[]>) => { const list = periodMonths(period, currentYear), years = periodYears(period, currentYear); return `Period: ${list.length === years.length * 12 ? `${years.join(', ')} (whole ${years.length > 1 ? 'years' : 'year'})` : list.map((month) => `${monthNames[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`).join(', ')}${Object.values(choices).some((value) => value.length) ? ` · ${dashboard.filters.filter((filter) => choices[filter.id]?.length).map((filter) => { const dataset = datasetOf(filter.source); const column = dataset.page.columns.find((entry) => entry.id === filter.column); return `${column?.name ?? '?'}: ${choices[filter.id].map((value) => optionLabel(column, value, noneLabel)).join(', ')}` }).join(' · ')}` : ''}.` }
+  const scopeLine = (period: Period, choices: Record<string, string[]>) => { const list = periodMonths(period, currentYear), years = periodYears(period, currentYear); return `Period: ${list.length === years.length * 12 ? `${years.join(', ')} (whole ${years.length > 1 ? 'years' : 'year'})` : list.map((month) => `${monthNames[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`).join(', ')}${runningText(list)}${Object.values(choices).some((value) => value.length) ? ` · ${dashboard.filters.filter((filter) => choices[filter.id]?.length).map((filter) => { const dataset = datasetOf(filter.source); const column = dataset.page.columns.find((entry) => entry.id === filter.column); return `${column?.name ?? '?'}: ${choices[filter.id].map((value) => optionLabel(column, value, noneLabel)).join(', ')}` }).join(' · ')}` : ''}.` }
   const printItems = (): PrintItem[] => dashboard.blocks.map((entry) => {
     const card = entry.type === 'kpi', size = sizeOf(entry).size
     const tab = card || !tabs.length ? undefined : (tabs.find((candidate) => candidate.id === entry.tab) ?? tabs[0]).name
@@ -206,7 +206,14 @@ export function CustomDashboardPage({ git, store, pageId, menu, viewer, views, o
       throw failure
     }
   }
-  const run = (action: () => Promise<void>) => { void action().catch(() => undefined) }
+  // One change at a time: a second one would start from the order and sizes before the first is saved.
+  const [busy, setBusy] = useState(false)
+  const running = useRef(false)
+  const run = (action: () => Promise<void>) => {
+    if (running.current) { setError('The change before is still being saved: try again in a moment.'); return }
+    running.current = true; setBusy(true)
+    void action().catch(() => undefined).finally(() => { running.current = false; setBusy(false) })
+  }
 
   // PGB-33…PGB-38: the page's own tabs, ＋ Add insights… and ＋ Add tab… (a block added to this dashboard: read again).
   const tabsUi = usePageTabs({ page, embedded, onOpen, onInsightsAdded: () => void dash.reload() })
@@ -309,13 +316,13 @@ export function CustomDashboardPage({ git, store, pageId, menu, viewer, views, o
     </FilterBar>
     {/* UI-23: the period, filters and tab as the view for everyone (Tool Owner). */}
     <PageViewForEveryone entryKey={viewerKey(pageId)} what={`${page.name} period, filters and tab`} value={viewed} onUse={(value) => setViewed(readViewed(pageId, value))} />
-    <p className="muted dsh-scope" role="status">Period: {months.length === countingYears.length * 12 ? `${countingYears.join(', ')} (whole ${several ? 'years' : 'year'})` : months.map((month) => `${monthNames[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`).join(', ')}{Object.values(viewed.choices).some((value) => value.length) ? ' · filtered' : ''}.</p></div>
+    <p className="muted dsh-scope" role="status">Period: {months.length === countingYears.length * 12 ? `${countingYears.join(', ')} (whole ${several ? 'years' : 'year'})` : months.map((month) => `${monthNames[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`).join(', ')}{runningText(months)}{Object.values(viewed.choices).some((value) => value.length) ? ' · filtered' : ''}.</p></div>
 
-    {!dashboard.blocks.length ? <Panel eyebrow={(group?.name ?? 'On-Demand').toUpperCase()} title={page.name} info={<DashboardInfo path={dash.path} history={dash.history} owners={owners} />}>
+    {!dashboard.blocks.length && !dash.loaded && git.connected ? <p className="muted" role="status">Reading the dashboard from Git…</p> : !dashboard.blocks.length ? <Panel eyebrow={(group?.name ?? 'On-Demand').toUpperCase()} title={page.name} info={<DashboardInfo path={dash.path} history={dash.history} owners={owners} />}>
       <EmptyState title="No blocks yet." detail={buildReason ? 'The dashboard’s owners add KPI tiles, charts and summary tables.' : 'Add the first one with ＋ Add block…: a KPI tile, a bar, line or pie chart, or a summary table over a table page.'} />
     </Panel> : <>
       {tiles.length > 0 && <Metrics>{tiles.map((entry) => { const dataset = blockDataset(datasetOf(entry.source), entry); const target = tabs.length ? tabs.find((tab) => tab.id === entry.tab) ?? tabs[0] : undefined; return <KpiTile key={entry.id} dataset={dataset} block={entry} narrowed={narrow(dataset, entry)} tabName={target?.name} onOpenTab={target ? () => update({ tab: target.id }) : undefined} /> })}</Metrics>}
-      {tabs.length > 0 && <div className="overview-tabs dsh-tabs" role="tablist" aria-label="Dashboard tabs">{tabs.map((tab) => <button key={tab.id} type="button" role="tab" aria-selected={tab.id === activeTab?.id} className={`backlog-tab ${tab.id === activeTab?.id ? 'backlog-tab-active' : ''}`} onClick={() => update({ tab: tab.id })}>{tab.name}</button>)}</div>}
+      {tabs.length > 0 && <TabRow className="dsh-tabs" label="Dashboard tabs" tabs={tabs.map((tab) => ({ key: tab.id, label: tab.name }))} current={activeTab?.id ?? tabs[0].id} onChoose={(id) => update({ tab: id })} />}
       {arrange && <p className="muted chart-arrange-note" role="status">Arranging the blocks for everyone on the 12-column grid: drag a block by ⠿ to move it (the others make room) and its bottom-right corner to size it — or focus ⠿ or the corner and use the arrow keys (Shift + arrows on the corner move it), Enter to keep. Each change is saved to Git at once. <button type="button" className="text-button" onClick={() => setArrangingSizes(false)}>Done arranging</button></p>}
       {panels.length > 0 && <ChartGrid className="od-insights dsh-panels" role={tabs.length ? 'tabpanel' : undefined} arranging={arrange} canMove={!buildReason}
         entries={panels.map((entry) => ({ id: entry.id, kind: kindOf(entry.type), size: sizeOf(entry).size, box: parseGridBox(entry.options?.grid, kindOf(entry.type)) }))} titleOf={(id) => dashboard.blocks.find((entry) => entry.id === id)?.title ?? id}
@@ -325,8 +332,8 @@ export function CustomDashboardPage({ git, store, pageId, menu, viewer, views, o
           return <BlockPanel key={entry.id} id={entry.id} dataset={dataset} block={entry} narrowed={narrow(dataset, entry)} colors={dashboard.colors} size={size} source={source} arranging={arrange}
             onResize={(next) => arrange ? run(() => saveSize(entry, next)) : sizes.setOwn(id, next, base, kindOf(entry.type))} onReset={arrange ? undefined : () => sizes.setOwn(id, undefined)}
             action={buildReason ? undefined : <ViewActions label={entry.title} items={[
-              { key: 'up', label: 'Move up', disabled: at === 0, onClick: () => run(() => saveDashboard(moveBlock(dashboard, entry.id, -1), 'Move block', `Dashboard ${page.name}: move ${entry.title} up`)) },
-              { key: 'down', label: 'Move down', disabled: at === dashboard.blocks.length - 1, onClick: () => run(() => saveDashboard(moveBlock(dashboard, entry.id, 1), 'Move block', `Dashboard ${page.name}: move ${entry.title} down`)) },
+              { key: 'up', label: 'Move up', disabled: busy || at === 0, onClick: () => run(() => saveDashboard(moveBlock(dashboard, entry.id, -1), 'Move block', `Dashboard ${page.name}: move ${entry.title} up`)) },
+              { key: 'down', label: 'Move down', disabled: busy || at === dashboard.blocks.length - 1, onClick: () => run(() => saveDashboard(moveBlock(dashboard, entry.id, 1), 'Move block', `Dashboard ${page.name}: move ${entry.title} down`)) },
               { key: 'edit', label: 'Edit…', onClick: () => setEditing({ block: entry, isNew: false }) },
               { key: 'size', label: 'Size…', onClick: () => setSizing(entry) },
               ...(arrange ? [{ key: 'match', label: 'Match heights in this row', disabled: !rowMates(entry), title: rowMates(entry) ? undefined : 'No other block starts on its row.', onClick: () => run(() => matchRow(entry)) }] : []),
@@ -344,13 +351,13 @@ export function CustomDashboardPage({ git, store, pageId, menu, viewer, views, o
       onSave={async (entry, colors) => { const next = upsertBlock(dashboard, entry); if (colors) next.colors = colors; else delete next.colors; await saveDashboard(next, editing.isNew ? 'Add block' : 'Edit block', `Dashboard ${page.name}: ${editing.isNew ? 'add' : 'change'} the ${blockTypeLabel(entry.type)} ${entry.title}`); setEditing(null) }} />}
     {/* OND-92: Publish now cuts each data source with the period and filters on screen (the table pages as saved in Git). */}
     {publishing && <PublishDialog pageId={pageId} name={page.name} cut={{ kind: 'dashboard', period: viewed.period, choices: viewed.choices }} prepare={prepareDashboard(page, dashboard, (id) => store.stored(id), { kind: 'dashboard', period: viewed.period, choices: viewed.choices }, publisherName, publishHours)}
-      hours={dashboard.blocks.some((entry) => entry.source === hoursSource) ? { sample: hoursSample, prepare: (cut) => prepareDashboard(page, dashboard, (id) => store.stored(id), cut, publisherName, publishHours) } : undefined} onClose={() => setPublishing(false)} />}
+      hours={dashboard.blocks.some((entry) => entry.source === hoursSource) ? { sample: hoursSample, prepare: (cut) => prepareDashboard(page, dashboard, (id) => store.stored(id), cut, publisherName, publishHours) } : undefined} repo={git.accessScope} onClose={() => setPublishing(false)} />}
     {exporting && page && <PdfExport eyebrow={(group?.name ?? 'On-Demand').toUpperCase()} pageName={page.name} sample={sampleSources.length > 0} items={printItems()} onClose={() => setExporting(false)} filtersLine={(filters) => filters ? scopeLine(viewed.period, viewed.choices) : `${scopeLine(defaultPeriod(), {})} Without your filters.`} />}
     {sizing && <SizeDialog eyebrow="DASHBOARD · BLOCK" title={sizing.title} kind={kindOf(sizing.type)} size={sizeOf(sizing).base} row={sizing.type === 'table' || sizing.type === 'narrative' || sizing.type === 'list' ? 0 : rowMates(sizing)} heightReason={sizing.type === 'table' || sizing.type === 'narrative' || sizing.type === 'list' ? 'A summary table or a narrative takes the height of its content.' : ''} onCancel={() => setSizing(null)} onSave={async (size, match) => { await (match ? matchRow(sizing, size) : saveSize(sizing, size)); setSizing(null) }} />}
     {removing && <RemoveBlockDialog block={removing} onCancel={() => setRemoving(null)} onRemove={async () => { await saveDashboard(removeBlock(dashboard, removing.id), 'Remove block', `Dashboard ${page.name}: remove the ${blockTypeLabel(removing.type)} ${removing.title}`); setRemoving(null) }} />}
     {copying && <CopyBlockDialog block={copying} targets={copyTargets} onCancel={() => setCopying(null)} onCopy={async (target) => { await copyTo(copying, target); setCopying(null) }} />}
     {arranging && <ArrangeDialog onCopy={(entry) => { setArranging(false); setCopying(entry) }} blocks={dashboard.blocks} sizeOf={(entry) => sizeOf(entry).base} onSize={(entry, size) => run(() => saveSize(entry, size))} tabs={tabs} sourceOf={(source) => sourceName(datasets, source)} onClose={() => setArranging(false)} onEdit={(entry) => { setArranging(false); setEditing({ block: entry, isNew: false }) }}
-      onMove={(entry, by) => run(() => saveDashboard(moveBlock(dashboard, entry.id, by), 'Move block', `Dashboard ${page.name}: move ${entry.title} ${by < 0 ? 'up' : 'down'}`))}
+      moving={busy} onMove={(entry, by) => run(() => saveDashboard(moveBlock(dashboard, entry.id, by), 'Move block', `Dashboard ${page.name}: move ${entry.title} ${by < 0 ? 'up' : 'down'}`))}
       onRemove={(entry) => saveDashboard(removeBlock(dashboard, entry.id), 'Remove block', `Dashboard ${page.name}: remove the ${blockTypeLabel(entry.type)} ${entry.title}`)} />}
     {setup && <SetupDialog tabs={tabs} filters={dashboard.filters} datasets={datasets} onCancel={() => setSetup(false)}
       onSave={async (nextTabs, nextFilters) => { await saveDashboard(setTabsAndFilters(dashboard, nextTabs, nextFilters), 'Tabs and filters', `Dashboard ${page.name}: tabs and filters`); setSetup(false) }} />}
@@ -380,7 +387,7 @@ function DashboardInfo({ path, history, owners }: { path: string; history: strin
 }
 
 // DSH-06: the blocks in order — Edit, ↑ ↓, Remove (after a pop-up that names the block); each change saved at once.
-function ArrangeDialog({ blocks, sizeOf, onSize, tabs, sourceOf, onClose, onEdit, onCopy, onMove, onRemove }: { onCopy: (block: DashboardBlock) => void; blocks: DashboardBlock[]; sizeOf: (block: DashboardBlock) => ChartSize; onSize: (block: DashboardBlock, size: ChartSize) => void; tabs: DashboardTab[]; sourceOf: (source: string) => string; onClose: () => void; onEdit: (block: DashboardBlock) => void; onMove: (block: DashboardBlock, by: -1 | 1) => void; onRemove: (block: DashboardBlock) => Promise<void> }) {
+function ArrangeDialog({ blocks, sizeOf, onSize, tabs, sourceOf, onClose, onEdit, onCopy, onMove, moving, onRemove }: { moving: boolean; onCopy: (block: DashboardBlock) => void; blocks: DashboardBlock[]; sizeOf: (block: DashboardBlock) => ChartSize; onSize: (block: DashboardBlock, size: ChartSize) => void; tabs: DashboardTab[]; sourceOf: (source: string) => string; onClose: () => void; onEdit: (block: DashboardBlock) => void; onMove: (block: DashboardBlock, by: -1 | 1) => void; onRemove: (block: DashboardBlock) => Promise<void> }) {
   const [removing, setRemoving] = useState<DashboardBlock | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -395,14 +402,14 @@ function ArrangeDialog({ blocks, sizeOf, onSize, tabs, sourceOf, onClose, onEdit
     { id: '@actions', label: 'Actions', sortable: false, export: false, render: (entry) => { const at = blocks.indexOf(entry); return <span className="button-row nowrap">
       <button type="button" className="ghost" aria-label={`Edit ${entry.title}`} onClick={() => onEdit(entry)}>Edit</button>
       <button type="button" className="ghost" aria-label={`Copy ${entry.title} to…`} onClick={() => onCopy(entry)}>Copy to…</button>
-      <button type="button" className="ghost" disabled={at === 0} aria-label={`Move ${entry.title} up`} onClick={() => onMove(entry, -1)}>↑</button>
-      <button type="button" className="ghost" disabled={at === blocks.length - 1} aria-label={`Move ${entry.title} down`} onClick={() => onMove(entry, 1)}>↓</button>
+      <button type="button" className="ghost" disabled={moving || at === 0} aria-label={`Move ${entry.title} up`} onClick={() => onMove(entry, -1)}>↑</button>
+      <button type="button" className="ghost" disabled={moving || at === blocks.length - 1} aria-label={`Move ${entry.title} down`} onClick={() => onMove(entry, 1)}>↓</button>
       <button type="button" className="text-button danger-text" aria-label={`Remove ${entry.title}`} onClick={() => setRemoving(entry)}>Remove</button>
     </span> } },
   ]
   return <>
     <Modal eyebrow="DASHBOARD · BLOCKS" title="Arrange the blocks" wide form={false} onClose={onClose}>
-      <p className="muted">KPI tiles are shown in this order above the tabs, charts and tables in this order on their tab, each at its width and height (everyone’s; a viewer may still resize a chart for themselves). Each change is saved to Git at once.</p>
+      <p className="muted">KPI tiles come first, then charts and tables per tab, in this order. Each change is saved for everyone at once.</p>
       <DataTable id="dashboard-blocks" groupFilter={false} columns={columns} rows={blocks} rowKey={(entry) => entry.id} status={`${blocks.length} of ${maxBlocks} blocks`} empty={<EmptyState title="No blocks yet." detail="Add one with ＋ Add block…" />} />
       <div className="modal-actions"><button type="button" className="ghost" onClick={onClose}>Close</button></div>
     </Modal>
@@ -477,7 +484,7 @@ function CopyBlockDialog({ block, targets, onCancel, onCopy }: { block: Dashboar
   const [error, setError] = useState('')
   return <Modal eyebrow="DASHBOARD · BLOCKS" title="Copy the block" onClose={() => { if (!busy) onCancel() }}>
     <form onSubmit={(event) => { event.preventDefault(); setBusy(true); setError(''); void onCopy(target).catch((failure: unknown) => { setBusy(false); setError(failure instanceof Error ? failure.message : String(failure)) }) }}>
-      <p>Copy <strong>{block.title}</strong> ({blockTypeLabel(block.type)}) with its settings and data source to a dashboard you may build. The copy is saved to that dashboard’s file in Git at once; it goes on the tab of the same name, else on the first tab.</p>
+      <p>Copy <strong>{block.title}</strong> ({blockTypeLabel(block.type)}) to a dashboard you may build. It is saved at once, on the tab of the same name, else on the first tab.</p>
       <label>Copy to
         <select aria-label="Copy to" value={target} disabled={busy} onChange={(event) => setTarget(event.target.value)}>
           {targets.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
@@ -509,7 +516,7 @@ function RemoveDashboardDialog({ page, blocks, path, pageFile, onCancel, onRemov
   const remove = async () => { setBusy(true); setError(''); try { await onRemove() } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); setBusy(false) } }
   return <Modal eyebrow={`PAGES & MENU · ${page.name.toUpperCase()}`} title="Delete the On-Demand Dashboard" onClose={() => { if (!busy) onCancel() }}>
     <form onSubmit={(event) => { event.preventDefault(); void remove() }}>
-      <p>Delete the On-Demand Dashboard <strong>{page.name}</strong> with its {blocks} block{blocks === 1 ? '' : 's'}, for everyone? Its files {pageFile} and {path} are deleted from Git; their history stays in GitHub. The table pages and hours it shows are not changed.</p>
+      <p>Delete the On-Demand Dashboard <strong>{page.name}</strong> with its {blocks} block{blocks === 1 ? '' : 's'}, for everyone? {pageFile} and {path} are deleted; Git keeps their history. The pages and hours it shows do not change.</p>
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions"><button type="button" className="ghost" disabled={busy} onClick={onCancel}>Cancel</button><button className="danger-button" disabled={busy}>{busy ? 'Deleting…' : 'Delete On-Demand Dashboard'}</button></div>
     </form>

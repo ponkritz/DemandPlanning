@@ -2,7 +2,7 @@ import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { seedState } from '../src/seed.ts'
 import { connectionPresetsFixture as connectionPresets } from '../tests/fixtures/connectionPresets.mjs'
-import { infoText, navigate, openPage, startApp } from './helpers.mjs'
+import { infoText, openPage, openTeamMembers, startApp, toggleFilter } from './helpers.mjs'
 
 // CAP-91…CAP-93 (TC-CAP-62): Team Capacity → Show: Date range — the figures of the range are the sums of its whole months;
 // a month only partly in the range is left out and the page says so (whole months only); a range without a whole month
@@ -35,18 +35,19 @@ const tile = (page, label) => page.locator('.metric-grid article').filter({ has:
 const tileValue = async (page, label) => Number((await tile(page, label).locator('strong').innerText()).replace(/,/g, ''))
 const labels = ['Full capacity (h)', 'Standard deductions (h)', 'Available (h)', 'Planned work (h)', 'Actual work (h)']
 const readTiles = async (page) => Object.fromEntries(await Promise.all(labels.map(async (label) => [label, await tileValue(page, label)])))
-const chooseMonth = async (page, key, name) => { await page.locator('header.topbar input[aria-label="Month"]').fill(key); await page.getByText(`Capacity in ${name} ${year} after`, { exact: false }).waitFor() }
+const chooseMonth = async (page, key, name) => { await page.locator('input[type="month"][aria-label="Month"]').fill(key); await page.getByText(`Capacity in ${name} ${year} beside`, { exact: false }).waitFor() }
 
 test('TC-CAP-62: Team Capacity → Date range — the figures are the sums of the whole months; a partial month is left out; a range with no whole month counts nothing; Selected month as before', async () => {
   const { page, context, errors } = await openPage(app, { roles: true, ...initial, scale: shots ? 2 : undefined, width: 1440 })
   // A day after May's Actuals not completed window, so the statuses do not depend on the real date.
   await page.clock.setFixedTime(new Date(Date.UTC(year, 6, 15, 12)))
-  await navigate(page, 'Team Capacity')
+  await openTeamMembers(page)
   await page.getByRole('heading', { name: 'Team workload' }).waitFor()
-  const show = page.getByRole('radiogroup', { name: 'Show' })
+  const show = page.getByLabel('Period', { exact: true })
   // CAP-91: the Release pages' control without All months; Selected month first and chosen.
-  assert.deepEqual(await show.getByRole('radio').allInnerTexts(), ['Selected month', 'PI', 'Date range'])
-  await show.getByRole('radio', { name: 'Selected month', checked: true }).waitFor()
+  assert.deepEqual(await show.locator('option').allInnerTexts(), ['Month', 'Year / Quarter / Month', 'PI', 'Date range'])
+  assert.equal(await show.inputValue(), 'month')
+  assert.equal(await page.locator('header.topbar input[type="month"]').count(), 0, 'CAP-131: one month field, in the filter row')
   await chooseMonth(page, `${year}-05`, 'May')
   const may = await readTiles(page)
   await chooseMonth(page, `${year}-04`, 'April')
@@ -54,14 +55,14 @@ test('TC-CAP-62: Team Capacity → Date range — the figures are the sums of th
   assert.equal(april['Planned work (h)'], 200)
   assert.equal(may['Planned work (h)'], 100)
   // Date range: starts as the header month (April), then 1 April – 31 May.
-  await show.getByRole('radio', { name: 'Date range' }).click()
+  await show.selectOption('range')
   await page.getByLabel('To', { exact: true }).fill(`${year}-05-31`)
-  await page.getByText(`Capacity in 1 Apr ${year} – 31 May ${year} after`, { exact: false }).waitFor()
+  await page.getByText(`Capacity in 1 Apr ${year} – 31 May ${year} beside`, { exact: false }).waitFor()
   await tile(page, 'Planned work (h)').getByText('300', { exact: true }).waitFor()
   const range = await readTiles(page)
   for (const label of labels) assert.ok(Math.abs(range[label] - april[label] - may[label]) <= 1, `${label}: ${range[label]} is April ${april[label]} + May ${may[label]}`)
   // ⓘ says how a range is counted.
-  assert.match(await infoText(page, page.locator('.panel').filter({ has: page.getByRole('heading', { name: 'Team workload' }) })), /Whole months only: a month only partly in a Date range is left out/)
+  assert.match(await infoText(page, page.locator('.panel').filter({ has: page.getByRole('heading', { name: 'Team workload' }) })), /Whole months only\./)
   if (shots) await page.screenshot({ path: `${shots}/cap-range.png`, fullPage: false })
   // A partial month is left out: 1 April – 15 May counts April only, and the period bar says so.
   await page.getByLabel('To', { exact: true }).fill(`${year}-05-15`)
@@ -78,16 +79,23 @@ test('TC-CAP-62: Team Capacity → Date range — the figures are the sums of th
   // Remembered; back to Selected month the page is the month as before.
   await page.reload()
   await page.locator('.sidebar nav').waitFor()
-  await navigate(page, 'Team Capacity')
+  await openTeamMembers(page)
   // The remembered range (1–15 April) still counts nothing.
   await page.getByText('Nothing counted in this range.', { exact: true }).waitFor()
-  await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Date range', checked: true }).waitFor()
-  await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Selected month' }).click()
+  await page.getByLabel('Period', { exact: true }).waitFor()
+  assert.equal(await page.getByLabel('Period', { exact: true }).inputValue(), 'range')
+  await page.getByLabel('Period', { exact: true }).selectOption('month')
   await chooseMonth(page, `${year}-04`, 'April')
   assert.deepEqual(await readTiles(page), april)
-  // Team overview's tabs keep their own period: no Show control there (one period control per tab).
+  // CAP-123: every tab uses the same period: the one Show control stays above the tabs.
   await page.getByRole('tablist', { name: 'Team Capacity tabs' }).getByRole('tab', { name: 'Workload' }).click()
-  await page.getByRole('radiogroup', { name: 'Show' }).waitFor({ state: 'detached' })
+  assert.equal(await page.getByLabel('Period', { exact: true }).count(), 1)
+  await page.locator('.dash-scope', { hasText: `April ${year} ·` }).waitFor()
+  // CAP-124: the Status filter counts on this tab too — nobody is Overloaded; Reset filters: everyone again.
+  await toggleFilter(page, 'Status', 'Plan: Overloaded')
+  await page.getByText('Change the period or filters above the tabs', { exact: false }).first().waitFor()
+  await page.getByRole('button', { name: 'Reset filters' }).click()
+  await page.locator('.dash-scope', { hasText: '2 people' }).waitFor()
   assert.deepEqual(errors, [])
   await context.close()
 })

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { closeSelection, defaultTicks, monthKeyNow, toggleTick, type CloseRow, type HoursChange } from '../closeList'
+import { closeBlocks, closeSelection, defaultTicks, monthKeyNow, toggleTick, type CloseRow, type HoursChange } from '../closeList'
 import { timeWritingMonth } from '../azureInsights'
 import { actualsLockedNow, planningLockedNow } from '../planningLock'
 import { useWriteBlock } from '../useCan'
@@ -10,7 +10,7 @@ import { recordJob } from '../backgroundJobs'
 import { buildReviewComment, reviewFormProblems, reviewPostBlock, reviewSummary, type ReviewForm } from '../piReviewPost'
 import { piLabel } from '../piReview'
 import { ReviewFields } from '../pages/PiReviewForm'
-import { formSetupOf, forgetDiscussion, postAndAudit, startForm, storeReviews, useReviewViewer } from '../piReviewWriter'
+import { formSetupOf, forgetDiscussion, postAndAudit, startForm, storeReviews, UnsureWrite, useReviewViewer } from '../piReviewWriter'
 import { Modal, Notice, WriteBlocked } from './ui'
 import { usePiIterations } from '../pages/usePiChoice'
 
@@ -36,7 +36,9 @@ export function CloseItemsDialog({ title, intro, rows, asked, blocked, onConfirm
   const changes = new Map<number, HoursChange>(), badHours: string[] = []
   for (const row of rows) {
     if (!row.monthTask || row.remove || !typed[row.item.id]) continue
-    const plan = parse(typed[row.item.id].plan), actual = parse(typed[row.item.id].actual)
+    // A field that had hours and is cleared means 0 h.
+    const own = typed[row.item.id]
+    const plan = !own.plan.trim() && row.item.originalEstimate ? 0 : parse(own.plan), actual = !own.actual.trim() && row.item.completedWork ? 0 : parse(own.actual)
     if (Number.isNaN(plan) || Number.isNaN(actual)) { badHours.push(`#${row.item.id}`); continue }
     const change: HoursChange = { ...(plan != null && plan !== row.item.originalEstimate ? { plan } : {}), ...(actual != null && actual !== row.item.completedWork ? { actual } : {}) }
     if (change.plan != null || change.actual != null) changes.set(row.item.id, change)
@@ -73,27 +75,32 @@ export function CloseItemsDialog({ title, intro, rows, asked, blocked, onConfirm
       onConfirm(selection)
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : 'The review was not posted.'
-      recordJob(`pireview:post:${reviewed.key}`, `Post review · #${reviewed.id}`, { text: `The review was not posted: ${message} Nothing was closed.`, failed: true })
+      recordJob(`pireview:post:${reviewed.key}`, `Post review · #${reviewed.id}`, { text: `${failure instanceof UnsureWrite ? 'The review is not confirmed' : 'The review was not posted'}: ${message} Nothing was closed.`, failed: true })
       setPostError(message)
     } finally { setBusy(false) }
   }
   const owner = (item: AzureWorkItem) => item.assignedTo?.trim() || 'Unassigned'
+  const stuck = closeBlocks(rows)
+  // Ticking a parent ticks everything below it: other people's items among them are named.
+  const others = rows.filter((row) => !row.mine && !row.remove && ticked.has(row.item.id))
+  const cannotClose = busy || Boolean(blocked) || (!selection.items.length && !selection.removals.length) || (selection.needsHours && !hoursDone) || badHours.length > 0
   return <Modal title={title} eyebrow="AZURE DEVOPS WRITE" wide={asking} onClose={onClose}>
     <div className="close-items">
       <p className="muted">{intro}</p>
       <ul className="close-list" aria-label="Items to close">
         {rows.map((row) => <li key={row.item.id} style={{ paddingLeft: `${row.depth * 20}px` }} className={row.mine ? '' : 'close-other'}>
-          <label className="checkbox-label"><input type="checkbox" aria-label={`Close #${row.item.id}`} checked={ticked.has(row.item.id)} onChange={(event) => setTicked(toggleTick(rows, ticked, row.item.id, event.target.checked))} />
+          <label className="checkbox-label"><input type="checkbox" aria-label={`${row.remove ? 'Remove' : 'Close'} #${row.item.id}`} checked={ticked.has(row.item.id)} disabled={stuck.has(row.item.id)} onChange={(event) => setTicked(toggleTick(rows, ticked, row.item.id, event.target.checked))} />
             <span className="close-type">{row.timeWriting ? 'Time Writing story' : row.monthTask ? 'Time Writing Task' : row.item.workItemType}</span>
           </label>
           <a href={row.item.url} target="_blank" rel="noreferrer" className="close-id" title={`Open #${row.item.id} in Azure DevOps`}>#{row.item.id}</a>
           <span className="close-title">{row.item.title}</span>
-          <small className="muted">{row.mine ? 'yours' : owner(row.item)} · {row.remove ? `${row.item.state} → Removed, 0 h (later month)` : row.item.state}</small>
+          <small className="muted">{row.mine ? 'yours' : owner(row.item)} · {row.remove ? `${row.item.state} → Removed, 0 h (later month)` : row.item.state}{stuck.has(row.item.id) ? ` · ${stuck.get(row.item.id)}` : ''}{row.parentId != null && rows.some((entry) => entry.item.id === row.parentId) && <span className="sr-only"> · under #{row.parentId}</span>}</small>
           {row.monthTask && !row.remove && ticked.has(row.item.id) && <HoursFields item={row.item} value={hoursOf(row.item)} blocked={hoursWhy} onChange={(value) => setTyped((now) => ({ ...now, [row.item.id]: value }))} />}
         </li>)}
       </ul>
       {rows.some((row) => row.remove) && <p className="muted">The Feature closes before these months: their Time Writing Tasks (everyone’s, without Completed Work) are set to 0 h Original Estimate and Removed.</p>}
       {rows.some((row) => !row.mine && !row.remove) && <p className="muted">Other people’s items are not ticked: tick them only if you mean to close them. A parent closes only with everything open below it.</p>}
+      {others.length > 0 && <Notice tone="warning">{others.length === 1 ? 'An item' : `${others.length} items`} of other people will close: {others.slice(0, 10).map((row) => `#${row.item.id} (${owner(row.item)})`).join(', ')}{others.length > 10 ? ' …' : ''}.</Notice>}
       {/* BKL-59: the confirmation stands out (people missed it): a warning box, required before Close, the reason named next to it. */}
       {selection.needsHours && <div className={`close-hours-confirm${hoursDone ? ' done' : ''}`} role="group" aria-label="Confirm your Time Writing hours">
         <label className="checkbox-label"><input type="checkbox" checked={hoursDone} onChange={(event) => setHoursDone(event.target.checked)} /><strong>I have updated my Time Writing hours</strong></label>
@@ -112,8 +119,8 @@ export function CloseItemsDialog({ title, intro, rows, asked, blocked, onConfirm
       {blocked && <Notice tone="warning">{blocked}</Notice>}
       {postError && <Notice tone="error">The review was not posted: {postError} Nothing was closed. Close without the review, or Cancel and try again later.</Notice>}
       <div className="modal-actions">{busy ? <WriteBlocked reason="Posting the review…" /> : selection.needsHours && !hoursDone ? <WriteBlocked reason="Tick “I have updated my Time Writing hours” to close." /> : null}<button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button>
-        {postError && <button type="button" className="ghost" disabled={busy} onClick={() => onConfirm(selection)}>Close without the review</button>}
-        <button type="button" className="primary" disabled={busy || Boolean(blocked) || (!selection.items.length && !selection.removals.length) || (selection.needsHours && !hoursDone) || badHours.length > 0} onClick={() => void confirm()}>{`${asking ? 'Post review and close' : 'Close'} ${selection.items.length} item${selection.items.length === 1 ? '' : 's'}${selection.removals.length ? `, remove ${selection.removals.length}` : ''}`}</button></div>
+        {postError && <button type="button" className="ghost" disabled={cannotClose} onClick={() => onConfirm(selection)}>Close without the review</button>}
+        <button type="button" className="primary" disabled={cannotClose} onClick={() => void confirm()}>{`${asking ? 'Post review and close' : 'Close'} ${selection.items.length} item${selection.items.length === 1 ? '' : 's'}${selection.removals.length ? `, remove ${selection.removals.length}` : ''}`}</button></div>
     </div>
   </Modal>
 }

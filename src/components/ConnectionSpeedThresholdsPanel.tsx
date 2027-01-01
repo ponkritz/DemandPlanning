@@ -33,8 +33,8 @@ export function ConnectionSpeedThresholdsPanel({ settings, onSave, viewingAs = f
     save(defaultSpeedThresholds, 'Connection speed thresholds reset to 5 s, 2,000 items and 0.5 s here. Save to Git so everyone gets them.')
   }
   return <Panel eyebrow="CAPACITY" title="Connection speed" info={<ul>
-    <li>A connection is Heavy on a computer when the median duration of its last 3 fetches, the items of its latest fetch or the longest time the page stopped responding in its latest fetch is over the threshold. A value equal to the threshold is not over it.</li>
-    <li>The thresholds are shared with the planning data in Git; the measurements, the class and the override stay on each person’s computer (My settings → Connection speed).</li>
+    <li>A connection is Heavy when its time, items or longest freeze is over the threshold.</li>
+    <li>The thresholds are shared. The measurements stay on each computer.</li>
     <li>A changed threshold applies to each connection from its next fetch. Every change is in the audit log.</li>
   </ul>}
     action={<div className="button-row">

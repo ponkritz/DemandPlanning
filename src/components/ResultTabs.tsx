@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
+import { moveTab } from '../tabKeys'
 
 // Release pages (QV-47, UI-STANDARDS §7 and §10): the Releases table and the source data — the raw query output or
 // the imported rows — are two tabs of the page, "Releases | Source data (n)", not one long page with the raw rows at
@@ -19,8 +20,9 @@ export function ResultTabs({ id, main, raw, mainKey = 'main', mainLabel = 'Relea
   const [chosen, setTab] = useState<string>(() => remembered(id))
   const keys = [mainKey, ...extra.map((tab) => tab.key), ...(raw !== undefined ? ['raw'] : []), ...after.map((tab) => tab.key)]
   const tab = open(chosen, keys)
+  const row = useId(), tabOf = (key: string) => `${row}-tab-${key}`, panel = `${row}-panel`
   const choose = (next: string) => { setTab(next); remember(id, next) }
-  const button = (key: string, label: string) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={`backlog-tab ${tab === key ? 'backlog-tab-active' : ''}`} onClick={() => choose(key)}>{label}</button>
+  const button = (key: string, label: string) => <button key={key} id={tabOf(key)} type="button" role="tab" aria-selected={tab === key} aria-controls={panel} tabIndex={tab === key ? 0 : -1} onKeyDown={(event) => moveTab(event, keys, key, tabOf, choose)} className={`backlog-tab ${tab === key ? 'backlog-tab-active' : ''}`} onClick={() => choose(key)}>{label}</button>
   return <>
     <div className="overview-tabs result-tabs" role="tablist" aria-label={label}>
       {button(mainKey, mainLabel)}
@@ -28,6 +30,6 @@ export function ResultTabs({ id, main, raw, mainKey = 'main', mainLabel = 'Relea
       {raw !== undefined && button('raw', `${rawLabel}${rawCount != null ? ` (${rawCount})` : ''}`)}
       {after.map((entry) => button(entry.key, entry.label))}
     </div>
-    <div role="tabpanel">{tab === mainKey ? main : tab === 'raw' ? raw : [...extra, ...after].find((entry) => entry.key === tab)?.node}</div>
+    <div role="tabpanel" id={panel} aria-labelledby={tabOf(tab)}>{tab === mainKey ? main : tab === 'raw' ? raw : [...extra, ...after].find((entry) => entry.key === tab)?.node}</div>
   </>
 }

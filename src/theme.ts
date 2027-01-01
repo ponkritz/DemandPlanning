@@ -18,9 +18,14 @@ export function readThemePreference(search = window.location.search, storage: Pi
   try { return parseThemePreference(storage.getItem(themeStorageKey)) } catch { return 'system' }
 }
 
+// data-theme always names the theme shown, so “Follow the computer” and Dark take the same rules; a change of the
+// computer's own theme is followed at once.
+let chosen: ThemePreference = 'system', followed = false
+const darkComputer = () => typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null
 export function applyTheme(preference: ThemePreference, root: HTMLElement = document.documentElement) {
-  if (preference === 'system') root.removeAttribute('data-theme')
-  else root.setAttribute('data-theme', preference)
+  chosen = preference
+  root.setAttribute('data-theme', preference === 'system' ? (darkComputer()?.matches ? 'dark' : 'light') : preference)
+  if (!followed) { followed = true; darkComputer()?.addEventListener?.('change', () => { if (chosen === 'system') applyTheme('system', root) }) }
 }
 
 export function storeThemePreference(preference: ThemePreference, storage: Pick<Storage, 'setItem'> = localStorage) {

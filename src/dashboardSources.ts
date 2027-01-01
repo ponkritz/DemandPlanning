@@ -43,7 +43,7 @@ export interface SourceInput {
   months: string[]
   today: string
   me: Me
-  // The report items: Azure DevOps with the historical hours merged in (HIS-05), as Team overview reads them.
+  // The report items: Azure DevOps with the historical hours merged in (HIS-05), as Team Capacity reads them.
   items: AzureWorkItem[]
   settings: CapacitySettings
   // MYD-25: windchill — the exports with their views (each a stream of Completed releases); excluded — the person's own
@@ -160,7 +160,6 @@ export const releaseFields: SourceField[] = [
   { id: 'rl-month', name: 'Month', type: 'date' }, { id: 'rl-approved', name: 'Approved', type: 'date' }, { id: 'rl-status', name: 'Completed / Supported', type: 'category' },
   { id: 'rl-docs', name: 'Documents', type: 'number' }, { id: 'rl-source', name: 'Counted from', type: 'category' },
 ]
-export const enteredRelease = '(entered by an Admin)'
 // QV-97 (product owner, 17 Dec 2026: "If something is considered as Completed, it should not be counted as Supported" —
 // for the dashboard tables): the stream of a month as the release data sources read it — its Supported Releases without
 // those Completed in the period (the dashboard's months), so that a table's Completed + Supported counts a release
@@ -169,7 +168,7 @@ export const enteredRelease = '(entered by an Admin)'
 // pages; the entries stay the same objects (their details).
 // The Completed releases by key: counted (DP, CP, IOCC, "Like IOCC", the IOCC tree) or completedKeys (Tool Validations
 // with two queries) — keys that do not depend on the month; a Tool Validations stream read from one query lists its tools
-// as both, so it has no Supported-only tool. A stream without data keeps the counts an Admin entered (LIM-682).
+// as both, so it has no Supported-only tool.
 const completedKeysOf = (stream: ReleaseStream) => stream.noData ? [] : stream.completedKeys ?? (stream.counted ?? []).filter((entry) => entry.completed).map((entry) => entry.key)
 // The keys of the releases Completed in any month of the period, per stream.
 export function periodCompleted(months: string[], streamsOf: (month: string) => ReleaseStream[]) {
@@ -188,7 +187,7 @@ export function supportedOnly(stream: ReleaseStream, done: ReadonlySet<string> =
 // The streams of each month of the period as the release data sources read them.
 const periodStreams = (months: string[], streamsOf: (month: string) => ReleaseStream[]) => { const done = periodCompleted(months, streamsOf); return (month: string) => streamsOf(month).map((stream) => supportedOnly(stream, done.get(stream.name))) }
 // One row per release Pulse Check counts in each month (Completed: the stream's releases; Supported: its Supported
-// Releases, DP and IOCC) — the counts an Admin entered for a stream without data (QV-58) as that many rows — so a Count
+// Releases, DP and IOCC) — so a Count
 // per stream and month is Pulse Check's Completed count and its Supported count without the releases Completed in the
 // period (QV-97, supportedOnly); days: the PI's days (PIS-13).
 export function releaseRows(months: string[], streamsOf: (month: string, days?: DayRange) => ReleaseStream[], days?: DayRange): SourceRow[] {
@@ -196,11 +195,8 @@ export function releaseRows(months: string[], streamsOf: (month: string, days?: 
   for (const month of months) {
     for (const stream of read(month)) {
       const base = { 'rl-stream': stream.name, 'rl-month': `${month}-01` }
-      const entered = Boolean(stream.noData && stream.entered)
-      if (entered && stream.entered?.completed != null) for (let at = 0; at < stream.entered.completed; at++) rows.push({ cells: { ...base, 'rl-release': enteredRelease, 'rl-type': '', 'rl-approved': '', 'rl-status': 'Completed', 'rl-docs': '', 'rl-source': 'Entered by an Admin' } })
-      else for (const release of stream.releases) rows.push({ cells: { ...base, 'rl-release': [release.name, release.release].filter(Boolean).join(' '), 'rl-type': release.type ?? '', 'rl-approved': dateOf(release.approvalDate), 'rl-status': 'Completed', 'rl-docs': String(release.documents), 'rl-source': 'Data' } })
-      if (entered && stream.entered?.supported != null) for (let at = 0; at < stream.entered.supported; at++) rows.push({ cells: { ...base, 'rl-release': enteredRelease, 'rl-type': '', 'rl-approved': '', 'rl-status': 'Supported', 'rl-docs': '', 'rl-source': 'Entered by an Admin' } })
-      else for (const supported of stream.supportedEntries ?? []) rows.push({ cells: { ...base, 'rl-release': supported.label, 'rl-type': '', 'rl-approved': '', 'rl-status': 'Supported', 'rl-docs': '', 'rl-source': 'Data' } })
+      for (const release of stream.releases) rows.push({ cells: { ...base, 'rl-release': [release.name, release.release].filter(Boolean).join(' '), 'rl-type': release.type ?? '', 'rl-approved': dateOf(release.approvalDate), 'rl-status': 'Completed', 'rl-docs': String(release.documents), 'rl-source': 'Data' } })
+      for (const supported of stream.supportedEntries ?? []) rows.push({ cells: { ...base, 'rl-release': supported.label, 'rl-type': '', 'rl-approved': '', 'rl-status': 'Supported', 'rl-docs': '', 'rl-source': 'Data' } })
     }
   }
   return rows
@@ -216,7 +212,7 @@ export const completedFields: SourceField[] = [
   { id: 'cr-completed', name: 'Completed releases', type: 'number' }, { id: 'cr-counted', name: 'Counted in Pulse Check', type: 'category' },
 ]
 // One row per stream and month up to the current one, with the month's Completed releases as Pulse Check's Month tabs
-// count them (cumulativeReleases.ts: Azure streams by their rule and entered counts, Windchill exports by their dated
+// count them (cumulativeReleases.ts: Azure streams by their rule, Windchill exports by their dated
 // releases) — a Sum per stream and month is Pulse Check's count, a line with Running total its Year chart (QV-68).
 export function completedSourceRows(months: string[], today: string, countsOf: (month: string) => StreamMonthCount[], excluded: string[] = []): SourceRow[] {
   return completedRows(months, countsOf, today, excluded).map((row) => ({ cells: { 'cr-stream': row.stream, 'cr-month': `${row.month}-01`, 'cr-completed': String(row.completed), 'cr-counted': row.counted ? 'Yes' : 'No' } }))
@@ -227,27 +223,27 @@ export const countedSource = 'releases:counted'
 export const countedFields: SourceField[] = [
   { id: 'cc-stream', name: 'Stream', type: 'category', shown: streamLabel }, { id: 'cc-kind', name: 'Counted as', type: 'category' },
   { id: 'cc-release', name: 'Release', type: 'text' }, { id: 'cc-type', name: 'Release type', type: 'category' },
-  // Month before Date: the first date field is a new block's period, and an entered row (and some Windchill rows) has no Date.
+  // Month before Date: the first date field is a new block's period, and some Windchill rows have no Date.
   { id: 'cc-month', name: 'Month', type: 'date' }, { id: 'cc-date', name: 'Date', type: 'date' },
   { id: 'cc-source', name: 'Source', type: 'category' }, { id: 'cc-from', name: 'Data from', type: 'date' },
   { id: 'cc-state', name: 'State', type: 'category' }, { id: 'cc-id', name: 'ID', type: 'number' }, { id: 'cc-docs', name: 'Documents', type: 'number' },
   { id: 'cc-details', name: 'Details', type: 'text' }, { id: 'cc-counted', name: 'Counted', type: 'category' },
-  { id: 'cc-entered', name: 'Entered by an Admin', type: 'category' }, { id: 'cc-key', name: 'Release key', type: 'text' },
+  { id: 'cc-key', name: 'Release key', type: 'text' },
 ]
 // One row per row of Pulse Check's "Counted releases" table of each month of the period (QV-75, QV-76): the rows of
 // monthReleaseRows for the month's streams — the same function the Month tabs' table calls, nothing counted again
 // here — except that a release Completed in the period has no Supported row in it (QV-97, supportedOnly), so Completed +
 // Supported counts it once. The Streams not counted filter (QV-66) is the Counted field only: the rows stay. Release key (stream · kind ·
-// release, an entered row also its month and number) lets a Distinct count count a release once over several months.
+// release) lets a Distinct count count a release once over several months.
 export function countedSourceRows(months: string[], streamsOf: (month: string, days?: DayRange) => ReleaseStream[], windchill: WindchillInput | undefined, profiles: readonly { id: string; viewName?: string; reason?: string }[], excluded: string[] = [], days?: DayRange): SourceRow[] {
   const data = windchill ?? { views: [], sources: [] }, read = periodStreams(months, (month) => days ? streamsOf(month, days) : streamsOf(month))
-  return months.flatMap((month) => monthReleaseRows(read(month), data, month, profiles, monthDays(month, days)).map((row, at) => ({
+  return months.flatMap((month) => monthReleaseRows(read(month), data, month, profiles, monthDays(month, days)).map((row) => ({
     ...(row.id != null ? { key: `#${row.id}` } : {}), ...(row.url ? { link: row.url } : {}),
     cells: {
       'cc-stream': row.stream, 'cc-kind': row.kind, 'cc-release': row.release, 'cc-type': row.type, 'cc-date': dateOf(row.date), 'cc-month': `${month}-01`,
       'cc-source': row.source, 'cc-from': dateOf(row.fetchedAt), 'cc-state': row.state, 'cc-id': row.id != null ? String(row.id) : '', 'cc-docs': row.documents != null ? String(row.documents) : '',
-      'cc-details': row.details, 'cc-counted': isCounted(excluded, row.stream) ? 'Counted' : 'Not counted', 'cc-entered': row.entered ? 'Yes' : 'No',
-      'cc-key': `${streamLabel(row.stream)} · ${row.kind} · ${row.entered ? `${row.release} ${month} ${at + 1}` : row.release.toLowerCase()}`,
+      'cc-details': row.details, 'cc-counted': isCounted(excluded, row.stream) ? 'Counted' : 'Not counted',
+      'cc-key': `${streamLabel(row.stream)} · ${row.kind} · ${row.release.toLowerCase()}`,
     },
   })))
 }
@@ -262,7 +258,7 @@ export const capacityFields: SourceField[] = [
   { id: 'cp-planutil', name: 'Planned utilization %', type: 'number' }, { id: 'cp-util', name: 'Utilization %', type: 'number' },
 ]
 const percent = (part: number, whole: number) => whole > 0 ? String(Math.round(part / whole * 1000) / 10) : ''
-// Team overview's person-month rows (dashboard.ts personMonths: the same capacity model, people, regions and roles).
+// Team Capacity's person-month rows (dashboard.ts personMonths: the same capacity model, people, regions and roles).
 export function capacityRows(items: AzureWorkItem[], months: string[], today: string, settings: CapacitySettings): SourceRow[] {
   return personMonths(items, months, today, settings).map((row) => ({ cells: {
     'cp-person': row.person, 'cp-region': row.region ?? '', 'cp-role': row.role ?? '', 'cp-month': `${row.month}-01`, 'cp-status': row.status,
@@ -344,7 +340,7 @@ const cellText = (value: unknown) => value == null ? '' : typeof value === 'obje
 export const sourceKinds: SourceKind[] = [
   { id: 'page', label: 'On-Demand table pages', areas: ['ondemand'], describe: 'The rows of every table page as saved in Git (DSH-03).', person: personColumnOf,
     entries: (input) => input.sees('ondemand') ? input.pages.map((dataset) => entry(dataset, 'On-Demand table pages')) : [] },
-  { id: 'hours', label: 'Time Writing hours', areas: ['insights'], describe: 'Planned and booked hours as Team overview counts them (DSH-16).', person: fixed('tw-person'),
+  { id: 'hours', label: 'Time Writing hours', areas: ['insights'], describe: 'Planned and booked hours as Team Capacity counts them (DSH-16).', person: fixed('tw-person'),
     entries: (input, wanted) => { const allowed = input.sees('insights'); return [entry(hoursFor(allowed, allowed && wanted(hoursSource) ? input.hours(true) : []), 'Time Writing hours')] } },
   { id: 'azure', label: 'Azure DevOps work', areas: ['board', 'mywork'], describe: 'Features, User Stories and Tasks of the fetched Azure DevOps data.', person: fixed('aw-assigned'),
     entries: (input, wanted) => {
@@ -359,7 +355,7 @@ export const sourceKinds: SourceKind[] = [
     entries: (input, wanted) => {
       const name = 'Releases per stream', kind = 'as in Pulse Check'
       if (!input.sees('release') && !input.sees('insights')) return [entry(blocked(releasesSource, name, kind, notAvailable), name)]
-      return [entry(fieldsDataset(releasesSource, name, kind, 'Completed and Supported releases of every stream in each month of the period, counted as Pulse Check counts them, except that a release Completed in the period is not also Supported in it — Completed + Supported counts it once (also when it was Supported in an earlier month of the period; a count an Admin entered stays as entered)', releaseFields, wanted(releasesSource) ? releaseRows(input.months, input.releases.streamsOf, input.releases.days) : []), name)]
+      return [entry(fieldsDataset(releasesSource, name, kind, 'Completed and Supported releases of every stream in each month of the period, counted as Pulse Check counts them, except that a release Completed in the period is not also Supported in it — Completed + Supported counts it once (also when it was Supported in an earlier month of the period)', releaseFields, wanted(releasesSource) ? releaseRows(input.months, input.releases.streamsOf, input.releases.days) : []), name)]
     } },
   { id: 'completed', label: 'Completed releases per stream per month', areas: ['release', 'insights'], describe: 'Each stream’s Completed releases per month as Pulse Check’s Month tabs count them.',
     entries: (input, wanted) => {
@@ -373,13 +369,13 @@ export const sourceKinds: SourceKind[] = [
     entries: (input, wanted) => {
       const name = 'Pulse Check · Counted releases', kind = 'as in Pulse Check'
       if (!input.sees('release') && !input.sees('insights')) return [entry(blocked(countedSource, name, kind, notAvailable), name)]
-      return [entry(fieldsDataset(countedSource, name, kind, 'One row per release and kind of Pulse Check’s Counted releases table in each month of the period, except that a release Completed in the period has no Supported row in it — Completed + Supported counts it once, also when it was Supported in an earlier month of the period (a Count per stream, kind and month is the Month tab’s Completed count and its Supported count without the releases Completed in the period; a count an Admin entered and a Windchill export’s releases stay as they are); Counted follows your own Streams not counted filter, and the rows of a stream not counted stay. A quarter or year here is the sum of its months: a release counted in two months has a row in each — use a Distinct count of Release key to count it once', countedFields, wanted(countedSource) ? countedSourceRows(input.months, input.releases.streamsOf, input.releases.windchill, input.releases.profiles, input.releases.excluded, input.releases.days) : []), name)]
+      return [entry(fieldsDataset(countedSource, name, kind, 'One row per release and kind of Pulse Check’s Counted releases table in each month of the period, except that a release Completed in the period has no Supported row in it — Completed + Supported counts it once, also when it was Supported in an earlier month of the period (a Count per stream, kind and month is the Month tab’s Completed count and its Supported count without the releases Completed in the period; a Windchill export’s releases stay as they are); Counted follows your own Streams not counted filter, and the rows of a stream not counted stay. A quarter or year here is the sum of its months: a release counted in two months has a row in each — use a Distinct count of Release key to count it once', countedFields, wanted(countedSource) ? countedSourceRows(input.months, input.releases.streamsOf, input.releases.windchill, input.releases.profiles, input.releases.excluded, input.releases.days) : []), name)]
     } },
-  { id: 'capacity', label: 'Capacity and utilization', areas: ['insights'], describe: 'Team overview’s figures per team member and month.', person: fixed('cp-person'),
+  { id: 'capacity', label: 'Capacity and utilization', areas: ['insights'], describe: 'Team Capacity’s figures per team member and month.', person: fixed('cp-person'),
     entries: (input, wanted) => {
-      const name = 'Capacity and utilization', kind = 'as in Team overview'
+      const name = 'Capacity and utilization', kind = 'as in Team Capacity'
       if (!input.sees('insights')) return [entry(blocked(capacitySource, name, kind, notAvailable), name)]
-      return [entry(fieldsDataset(capacitySource, name, kind, 'Team overview’s available, funded, absence, planned and recorded hours per team member and month; a group’s utilization is the Sum of Recorded hours ÷ the Sum of Available hours (an Average of Utilization % is the average of the people’s)', capacityFields, wanted(capacitySource) ? capacityRows(input.items, input.months, input.today, input.settings) : []), name)]
+      return [entry(fieldsDataset(capacitySource, name, kind, 'Team Capacity’s available, funded, absence, planned and recorded hours per team member and month; a group’s utilization is the Sum of Recorded hours ÷ the Sum of Available hours (an Average of Utilization % is the average of the people’s)', capacityFields, wanted(capacitySource) ? capacityRows(input.items, input.months, input.today, input.settings) : []), name)]
     } },
   { id: 'history', label: 'Historical hours', areas: ['insights'], describe: 'The imported historical hours (history-hours.json) as written.', person: fixed('hs-person'),
     entries: (input, wanted) => {

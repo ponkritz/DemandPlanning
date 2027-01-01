@@ -75,7 +75,7 @@ test('OND-143: a Stream × Month block over the Time Writing hours is published 
   assert.equal(formatValue(kpiValue(published(file).page, file.dashboard.blocks[1]).value), hoursHidden)
   // The header and the pop-up say what was left out and why, that the hours are totals without names, and the rule.
   assert.deepEqual(file.meta.notes, [safeText, '4 blocks over the Time Writing hours per team member are not published: they show, filter or average hours by team member, region or role.', hoursTotalsNote, hoursSmallGroupsNote])
-  assert.equal(cutLine(file), `Data published: Period: 2026 (whole year) · Stream: Content, DP · ${source.rows.length} of ${source.all} rows`)
+  assert.equal(cutLine(file), `Data published: Period: 2026 (whole year) · Oct 2026 is not finished · Stream: Content, DP · ${source.rows.length} of ${source.all} rows`)
   // No synthetic person's name anywhere in the file (its data and the whole HTML).
   const html = await buildStandaloneHtml(file, { js: 'void 0', css: 'body{}' })
   for (const name of people) assert.ok(!html.includes(name) && !JSON.stringify(file).includes(name), name)
@@ -115,7 +115,7 @@ test('OND-143: a title or colour pin that names a team member is not published �
   assert.deepEqual(file.dashboard.colors, { DP: 2 }, 'the pin named after a team member is dropped')
   for (const name of ['Zoe Lind', 'zoe.lind@example.com', 'Max Berg']) assert.ok(!JSON.stringify(file).includes(name), name)
   assert.deepEqual(file.meta.notes, [safeText, '1 block over the Time Writing hours per team member is not published: it shows, filters or averages hours by team member, region or role.', hoursTotalsNote, hoursSmallGroupsNote])
-  // A publisher who may not see Team overview publishes no hours (DSH-16), and says why.
+  // A publisher who may not see Team Capacity publishes no hours (DSH-16), and says why.
   const denied = cutDashboard({ name: 'Hours', description: '', dashboard, pageOf: () => null, period, choices: {}, publishedBy: 'Publisher', now, at: 'now', hours: () => ({ ...hoursDataset([]), problem: 'Not available for your role.' }) })
   assert.deepEqual([denied.dashboard.blocks, denied.sources], [[], []])
   assert.deepEqual(denied.meta.notes, ['2 blocks over the Time Writing hours are not published: Not available for your role.'])
@@ -188,6 +188,13 @@ test('OND-143: a cell from 1 or 2 people is published as “fewer than 3 people�
   const both = smallCut(hoursDataset(mixed), { ...smallBoard, blocks: [block('Planned', 'kpi', { value: 'tw-planned' }), block('Booked', 'kpi')] })
   assert.deepEqual([both.sources[0].rows[0].cells['tw-planned'], both.sources[0].rows[0].cells['tw-booked']], ['6', hoursHidden])
   assert.ok(!JSON.stringify(both).includes('9.92'))
+})
+
+test('OND-143: Unassigned is not a person — 2 people and unassigned hours are still “fewer than 3 people” (TC-OND-144)', () => {
+  const lines = ['Ana Moss', 'Max Berg', 'Unassigned'].map((person) => ({ person, region: 'US', role: 'QE', stream: 'Gamma', feature: 'Gamma | Work | v1', month: '2026-09', planned: 2, booked: 1 }))
+  const dashboard = { ...smallBoard, blocks: [block('Planned', 'kpi', { value: 'tw-planned' })] }
+  assert.equal(smallCut(hoursDataset(lines), dashboard).sources[0].rows[0].cells['tw-planned'], hoursHidden)
+  assert.equal(smallCut(hoursDataset([...lines, { ...lines[0], person: 'Ola Dahl' }]), dashboard).sources[0].rows[0].cells['tw-planned'], '8', 'with a third person the total is shown, unassigned hours included')
 })
 
 test('OND-143: a cell from 3 or more people keeps its total, equal to the app’s (TC-OND-144)', () => {

@@ -41,3 +41,12 @@ test('BKL-47: Save for everyone sets one entry (the QMS-0025 column order) in th
   assert.deepEqual(next.filters.team, { tab: 'streams' })
   assert.deepEqual(withDefaults(emptyViews(), next).filters['backlog-columns'], ['title', 'state', 'id'], 'everyone without their own choice gets it')
 })
+
+test('NAV-110: the pins of the role apply until the person changes their own menu, also to nothing; Reset menu brings them back (TC-NAV-73)', () => {
+  const defaults = { ...emptyViews(), menu: { pinned: ['pulse'], hidden: ['bulk', 'risks'] } }
+  const menu = (own, pins = ['bulk']) => withDefaults({ ...emptyViews(), menu: own }, defaults, pins).menu
+  assert.deepEqual(menu({ pinned: [], hidden: [] }), { pinned: ['bulk'], hidden: ['risks'] }, 'a pinned page is not hidden')
+  assert.deepEqual(menu({ pinned: [], hidden: [] }, []), defaults.menu, 'no pins for the role: the default for everyone')
+  const none = parseViews(serializeViews({ ...emptyViews(), menu: { pinned: [], hidden: [], own: true } })).menu
+  assert.deepEqual(menu(none), { pinned: [], hidden: [], own: true })
+})

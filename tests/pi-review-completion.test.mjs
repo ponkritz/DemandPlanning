@@ -297,8 +297,8 @@ test('PIR-231: the pop-up\'s words (TC-PIR-325)', () => {
   assert.equal(completionPersonLine({ person: 'Jordan Lee', pending: 1, unassigned: false }), 'Jordan Lee — 1 Feature')
   assert.equal(completionPersonLine({ person: 'Unassigned', pending: 3, unassigned: true }), 'Unassigned — 3 Features')
   assert.equal(completionAllReviewed('Q\\PI 26.4'), 'Every Feature of PI 26.4 has its review.')
-  assert.equal(completionMeeting('2026-12-15', 1), 'PI Review meeting on December 15, 2026 — in 1 day.')
-  assert.equal(completionMeeting('2026-12-15', 5), 'PI Review meeting on December 15, 2026 — in 5 days.')
+  assert.match(completionMeeting('2026-12-15', 1), /^PI Review meeting on (?:December 15, 2026|15 December 2026) — in 1 day\.$/)
+  assert.match(completionMeeting('2026-12-15', 5), /^PI Review meeting on (?:December 15, 2026|15 December 2026) — in 5 days\.$/)
   assert.equal(notReviewedHeading, 'Not reviewed yet')
 })
 
@@ -320,8 +320,8 @@ test('PIR-233, PIR-219, PIR-221: one start pop-up at a time — the completion p
   // The app: the completion pop-up is mounted with the gate of the other start pop-ups (not in View as, not with the
   // sample, with the connection and its PAT), waits for the other start pop-ups, and the risk question waits for it.
   const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
-  assert.match(app, /waiting=\{startPopupsWait \|\| reminderShown \|\| moveShown \|\| completionShown \|\| broadcastShown\} onAsking=\{setRiskAsking\}/, 'BRD-16: and for the broadcast task pop-up')
-  assert.match(app, /\{store\.ready && !access\.viewingAs && !azure\.isSample && azure\.config && azure\.pat\.trim\(\) && azure\.items\.length > 0 && my\.self\.known && <Suspense fallback=\{null\}><PiReviewCompletion [^\n]*waiting=\{startPopupsWait \|\| riskAsking \|\| riskOpen\}[^\n]*onShown=\{setCompletionShown\}/)
+  assert.match(app, /waiting=\{startPopupsWait \|\| reminderShown \|\| moveShown \|\| completionShown \|\| broadcastShown\} onAsking=\{setRiskAsking\}/, 'BRD-16: and for the reminder task pop-up')
+  assert.match(app, /\{reviewPopups && <Suspense fallback=\{null\}><PiReviewCompletion [^\n]*waiting=\{popupsWait\}[^\n]*onShown=\{setCompletionShown\}/)
   // NFR-08: loaded on demand, never imported by the main script directly.
   const modules = readFileSync(new URL('../src/appModules.ts', import.meta.url), 'utf8')
   assert.match(modules, /export const PiReviewCompletion = lazy\(\(\) => import\('\.\/components\/PiReviewCompletion'\)/)

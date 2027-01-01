@@ -86,7 +86,7 @@ test('DSH-08, GIT-17: two saves of a dashboard are merged by block — fields th
   const onTwo = serializeDashboard(upsertBlock(read(tabbed), { ...read(tabbed).blocks[1], tab: 't2' }))
   const noTwo = serializeDashboard(setTabsAndFilters(read(tabbed), [{ id: 't1', name: 'One' }], []))
   assert.equal(read(mergeDashboardText(tabbed, onTwo, noTwo, false)).blocks[1].tab, '')
-  assert.equal(mergeDashboardText(base, 'not json', theirs, true), 'not json', 'an unreadable save is written as it is')
+  assert.throws(() => mergeDashboardText(base, theirs, 'not json', true), /cannot be read by this version of the app, so it was not written over/, 'GIT-70: an unreadable file in Git is never written over')
 })
 
 test('DSH-07: the period keeps the rows whose month is in it; rows without a date are counted apart; the filter row narrows its source (TC-DSH-05)', () => {
@@ -175,7 +175,7 @@ test('CON-107: “Build On-Demand Dashboards” — Tool Owner only in the start
   const policy = defaultPolicy('lead@example.com')
   assert.ok(policy.roles['Tool Owner'].actions.includes('dashboards.build'))
   for (const role of ['Admin', 'Product Owner', 'People Manager', 'Scrum Master', 'Team Member']) assert.ok(!policy.roles[role].actions.includes('dashboards.build'), `${role} has no dashboards.build`)
-  assert.match(serializeAccess(policy), /"permissions": 17/)
+  assert.match(serializeAccess(policy), /"permissions": 21/)
   // A file written with permissions 5: a listed Tool Owner gets it, nobody else — not the roles with Set up On-Demand pages.
   const v5 = JSON.parse(serializeAccess(policy)); v5.permissions = 5
   for (const rights of Object.values(v5.roles)) rights.actions = rights.actions.filter((key) => key !== 'dashboards.build')

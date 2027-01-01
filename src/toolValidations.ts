@@ -1,7 +1,7 @@
 import { cleanDays, defaultExpiryDays, emptyFile, emptyMapping, listReason, maxExpiryDays, ownersReason, readOnlyListReason, sourceLabel, streamSource, streamSourceId, toolListTabLabel, toolValidationsFile, toolValidationsKind as kind } from './toolValidationsBasics.ts'
 export { sourceLabel, toolListTabLabel }
 export { cleanDays, defaultExpiryDays, emptyFile, emptyMapping, listReason, maxExpiryDays, ownersReason, readOnlyListReason, streamSource, streamSourceId, toolValidationsFile }
-import { merge3, mergeKeyed, type Merge } from './gitSaveQueue.ts'
+import { cannotMerge, merge3, mergeKeyed, type Merge } from './gitSaveQueue.ts'
 import { isHidden, kindOf, ownersOf, withListOwners, type MenuLayout } from './menuLayout.ts'
 import { releaseFor } from './releasePath.ts'
 import { approvalDateFrom, normalizeVersion } from './releaseSource.ts'
@@ -122,7 +122,7 @@ const plainDay = /^(\d{4})-(\d{2})-(\d{2})$/
 export function isDay(value: unknown): value is string {
   if (typeof value !== 'string') return false
   const match = plainDay.exec(value)
-  if (!match) return false
+  if (!match || Number(match[1]) < 1000) return false
   const at = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
   return at.getUTCDate() === Number(match[3]) && at.getUTCMonth() === Number(match[2]) - 1
 }
@@ -131,6 +131,8 @@ export function isDay(value: unknown): value is string {
 export function dayOf(value: unknown): string | undefined {
   if (value == null || value === '' || typeof value === 'boolean') return undefined
   const text = String(value).trim()
+  // A time without a zone: the day as written (reading it as this computer's local time would move it by a day).
+  if (/^\d{4}-\d{2}-\d{2}T[\d:.]*$/.test(text)) return isDay(text.slice(0, 10)) ? text.slice(0, 10) : undefined
   if (/^\d{4}-\d{2}-\d{2}T/.test(text)) { const at = Date.parse(text); return Number.isFinite(at) ? new Date(at).toISOString().slice(0, 10) : undefined }
   const at = parseExportDate(text)
   return at === undefined ? undefined : new Date(at).toISOString().slice(0, 10)
@@ -447,10 +449,10 @@ export function parseToolValidations(input: string | null | undefined): Parsed {
   // TVL-27: the bands — absent: the defaults; present: the good ones (a bad band, the same days twice or more than 10
   // refused with the reason), an empty list meaning no highlighting.
   let highlights: HighlightBand[] | undefined
-  if (top.highlights !== undefined) {
+  if (top.highlights !== undefined && !Array.isArray(top.highlights)) refused.push({ name: 'Due date highlights', reason: 'not a list of bands' })
+  else if (Array.isArray(top.highlights)) {
     highlights = []
-    if (!Array.isArray(top.highlights)) refused.push({ name: 'Due date highlights', reason: 'not a list of bands' })
-    for (const value of Array.isArray(top.highlights) ? top.highlights : []) {
+    for (const value of top.highlights) {
       const band = cleanBand(value)
       const label = `Highlight “${String(record(value)?.days ?? '?')} days”`
       if (typeof band === 'string') { refused.push({ name: label, reason: band }); continue }
@@ -634,7 +636,9 @@ export function completionDated(file: Pick<ToolValidationsFile, 'sources'>, entr
 // TVL-32: a Validation Documents source never adds or updates a tool: it is read as holding none, so the tools it fed
 // while it was a Tool List are "not in source now" for it — and removed when no other source holds them (TVL-39).
 // `gone`: the tools this source no longer holds; `removed`: those taken off the master list (in no source any more).
-export interface MergeResult { file: ToolValidationsFile; added: string[]; updated: string[]; gone: string[]; removed: string[] }
+export interface MergeResult { file: ToolValidationsFile; added: string[]; updated: string[]; gone: string[]; removed: string[]
+  // Tools of the source that did not fit: the list holds at most maxTools.
+  left?: number }
 // TVL-39: in no source any more — linked to sources, none of which holds it now; TVL-40: or linked to no source at all.
 export const inNoSource = (entry: Pick<ToolEntry, 'sources'>) => !Object.values(entry.sources).some((link) => link.inSource)
 // TVL-47: the values a source gives for the columns without a field of their own, kept by the column's type; an owner's value
@@ -662,6 +666,7 @@ export function mergeSource(file: ToolValidationsFile, sourceId: string, inputs:
   const source = file.sources.find((entry) => entry.id === sourceId)
   const incoming = aggregate(source && !feedsMasterList(source) ? [] : inputs)
   const added: string[] = [], updated: string[] = [], gone: string[] = []
+  let left = 0
   const kindOfSource = source?.kind
   const fromAzure = Boolean(kindOfSource && isAzureKind(kindOfSource))
   const columns = columnsOf(file)
@@ -690,14 +695,14 @@ export function mergeSource(file: ToolValidationsFile, sourceId: string, inputs:
     return changed ? next : entry
   })
   for (const [key, input] of incoming) {
-    if (tools.length >= maxTools) break
+    if (tools.length >= maxTools) { left += 1; continue }
     added.push(input.name)
     tools.push(withColumnValues({ key, name: input.name, version: input.version, ...(input.validationDate ? { validationDate: input.validationDate } : {}), ...(input.validityMonths ? { validityMonths: input.validityMonths } : {}), ...(input.dueDate ? { dueDate: input.dueDate } : {}), ...(fromAzure ? azureValuesOf(input as unknown as Loose) : {}), manual: [], sources: { [sourceId]: { inSource: true } }, addedAt: at, ...(by ? { addedBy: by } : {}) }, input, columns, fromAzure))
   }
   const removed = addUpdateOnly ? [] : tools.filter(inNoSource).map((entry) => entry.name)
   const kept = removed.length ? tools.filter((entry) => !inNoSource(entry)) : tools
-  if (!added.length && !updated.length && !gone.length && !removed.length) return { file, added, updated, gone, removed }
-  return { file: { ...file, tools: sortTools(kept) }, added, updated, gone, removed }
+  if (!added.length && !updated.length && !gone.length && !removed.length) return { file, added, updated, gone, removed, ...(left ? { left } : {}) }
+  return { file: { ...file, tools: sortTools(kept) }, added, updated, gone, removed, ...(left ? { left } : {}) }
 }
 // TVL-41: the next Tool List source (not the Tool Validations query) whose data, as read in this browser with its confirmed
 // mapping, would add or update a tool — merged add-and-update-only. `null` when nothing is pending (idempotent).
@@ -720,7 +725,7 @@ export function mergeStateOf(source: Pick<ToolSource, 'mapping' | 'mergedAt' | '
   return { text: hasData ? 'Nothing to merge' : '', waiting: false }
 }
 export const markMerged = (file: ToolValidationsFile, sourceId: string, at: string, by?: string): ToolValidationsFile => ({ ...file, sources: file.sources.map((source) => source.id === sourceId ? { ...source, mergedAt: at, ...(by ? { mergedBy: by } : {}) } : source) })
-export const mergeSummary = (result: Pick<MergeResult, 'added' | 'updated' | 'gone'> & { removed?: string[] }) => `${result.added.length} new, ${result.updated.length} updated, ${result.gone.length} no longer in the source${result.removed?.length ? ` (${result.removed.length} removed from the master list: in no source any more)` : ''}`
+export const mergeSummary = (result: Pick<MergeResult, 'added' | 'updated' | 'gone'> & { removed?: string[]; left?: number }) => `${result.added.length} new, ${result.updated.length} updated, ${result.gone.length} no longer in the source${result.removed?.length ? ` (${result.removed.length} removed from the master list: in no source any more)` : ''}${result.left ? `; ${result.left} not added: the list holds at most ${maxTools} tools` : ''}`
 
 // ---- TVL-55, TVL-56: the automatic append of the Tool Validations query is tied to the Tool List connection ----
 // The source “stream” remembers, as its `ref`, the id of the connection the query was last merged from. The append may
@@ -1072,7 +1077,7 @@ function mergeValues(tools: unknown[], base: Record<string, unknown> | null, min
 }
 export const mergeToolValidationsText: Merge = (baseText, mineText, theirsText, mineLater) => {
   const base = parse(baseText), mine = parse(mineText), theirs = parse(theirsText)
-  if (!mine || !theirs || theirs.kind !== kind) return mineText
+  if (!mine || !theirs || theirs.kind !== kind) return cannotMerge(mineText, theirsText)
   const tools = Object.values(mergeKeyed(base ? keyedTools(base.tools) : null, keyedTools(mine.tools), keyedTools(theirs.tools), mineLater))
   const sources = Object.values(mergeKeyed(base ? keyedSources(base.sources) : null, keyedSources(mine.sources), keyedSources(theirs.sources), mineLater))
   const baseOwners = emails(base?.owners), mineOwners = emails(mine.owners), theirOwners = emails(theirs.owners)

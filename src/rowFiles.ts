@@ -1,3 +1,4 @@
+import { cannotMerge } from './gitSaveQueue.ts'
 import { capLog, maxSeq, onDemandPath, parseOnDemandPage, rowId, rowKeyPattern, serializeOnDemandPage, withRowKeys, withRowNumbers, type OnDemandPage, type OnDemandRow } from './onDemand.ts'
 import { parseStem, stemFilePath, stemFolderPath } from './pageFiles.ts'
 
@@ -94,7 +95,7 @@ export const rowMessage = (page: Pick<OnDemandPage, 'name' | 'keyPrefix'>, row: 
 // are taken from the row in Git. Without a base (the row never read here), every field of the later save wins.
 export function mergeRowText(baseText: string | null, mineText: string, theirsText: string, mineLater: boolean): string {
   const base = baseText ? rowObject(baseText) : null, mine = rowObject(mineText), theirs = rowObject(theirsText)
-  if (!mine || !theirs) return mineText
+  if (!mine || !theirs) return cannotMerge(mineText, theirsText)
   const cellsOf = (row: Record<string, unknown> | null) => (row?.cells && typeof row.cells === 'object' && !Array.isArray(row.cells) ? row.cells : {}) as Record<string, unknown>
   const b = cellsOf(base), m = cellsOf(mine), t = cellsOf(theirs)
   const cells: Record<string, unknown> = {}
@@ -111,7 +112,8 @@ export function mergeRowText(baseText: string | null, mineText: string, theirsTe
   const log = capLog(logs.filter((entry, index) => entry && typeof entry.id === 'string' && logs.findIndex((other) => other?.id === entry.id) === index) as never)
   const pick = (field: string) => theirs[field] ?? mine[field]
   // OND-39: hidden is one more field (who hid it and when), merged as the values are.
-  const hidden = !base ? (mineLater ? mine.hidden : theirs.hidden) : same(mine.hidden, base.hidden) ? theirs.hidden : same(theirs.hidden, base.hidden) ? mine.hidden : mineLater ? mine.hidden : theirs.hidden
-  const row = { id: pick('id'), key: mine.key ?? theirs.key, seq: pick('seq'), addedBy: pick('addedBy'), addedAt: pick('addedAt'), log, ...(hidden ? { hidden } : {}), ...(Object.keys(refs).length ? { refs } : {}), cells } as unknown as OnDemandRow
+  // Without a base nothing tells a removed value from one never seen: values and a hide are kept, never undone.
+  const hidden = !base ? (mineLater ? mine.hidden ?? theirs.hidden : theirs.hidden ?? mine.hidden) : same(mine.hidden, base.hidden) ? theirs.hidden : same(theirs.hidden, base.hidden) ? mine.hidden : mineLater ? mine.hidden : theirs.hidden
+  const row = { id: pick('id'), key: pick('key'), seq: pick('seq'), addedBy: pick('addedBy'), addedAt: pick('addedAt'), log, ...(hidden ? { hidden } : {}), ...(Object.keys(refs).length ? { refs } : {}), cells } as unknown as OnDemandRow
   return serializeRow(row)
 }

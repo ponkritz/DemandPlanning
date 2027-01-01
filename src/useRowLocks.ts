@@ -14,11 +14,12 @@ export interface RowLockApi {
   locks: Record<string, HeldLock>
   error: string
   timeoutMs: number
-  refresh: () => Promise<void>
+  refresh: () => Promise<Record<string, HeldLock> | null>
   take: (rowKey: string) => Promise<{ ok: true } | { ok: false; holder: RowLock | null }>
   renew: (rowKey: string) => Promise<boolean>
   release: (rowKey: string, keepalive?: boolean) => Promise<void>
-  releaseOther: (rowKey: string, held: HeldLock) => Promise<boolean>
+  // 'gone': released or expired meanwhile; 'held': still in Git (renewed meanwhile, or taken by someone else).
+  releaseOther: (rowKey: string, held: HeldLock) => Promise<'released' | 'gone' | 'held'>
   draft: { find: (rowKey: string) => RowDraft | null; keep: (rowKey: string, cells: RowDraft['cells'], base: RowDraft['base']) => void; drop: (rowKey: string) => void }
 }
 const session = Math.random().toString(36).slice(2, 12)
@@ -34,10 +35,10 @@ export function useRowLocks(git: GitStorage, page: OnDemandPage | undefined, me:
   const mine = useRef<Record<string, HeldLock>>({})
   const timeoutMs = timeoutMinutes * minuteMs
   const refresh = useCallback(async () => {
-    if (!active) return
-    try { const locks = await gitRef.current.listLocks(pageId); setState({ page: pageId, locks, error: '' }) }
-    catch (failure) { setState((current) => ({ ...current, page: pageId, error: failure instanceof Error ? failure.message : String(failure) })) }
-  }, [active, pageId])
+    if (!active) return null
+    try { const locks = await gitRef.current.listLocks(pageId, timeoutMs); setState({ page: pageId, locks, error: '' }); return locks }
+    catch (failure) { setState((current) => ({ ...current, page: pageId, error: failure instanceof Error ? failure.message : String(failure) })); return null }
+  }, [active, pageId, timeoutMs])
   useEffect(() => { void Promise.resolve().then(refresh) }, [refresh, git.watchTick])
   // Drafts older than a day are deleted when a page with row locks opens.
   useEffect(() => { const store = storage(); if (active && store) pruneDrafts(store, Date.now()) }, [active])
@@ -56,7 +57,7 @@ export function useRowLocks(git: GitStorage, page: OnDemandPage | undefined, me:
     take: async (rowKey) => {
       const result = await gitRef.current.acquireLock(pageId, rowKey, who, timeoutMs)
       if (result.ok) { mine.current[rowKey] = { lock: result.lock, sha: result.sha }; setState((current) => ({ ...current, locks: { ...current.locks, [rowKey]: { lock: result.lock, sha: result.sha } } })); return { ok: true } }
-      if (result.lock) { const lock = result.lock; setState((current) => ({ ...current, locks: { ...current.locks, [rowKey]: { lock, sha: current.locks[rowKey]?.sha ?? '' } } })) }
+      // The lock with its version (needed to release it) comes from the list.
       void refresh()
       return { ok: false, holder: result.lock }
     },
@@ -77,8 +78,8 @@ export function useRowLocks(git: GitStorage, page: OnDemandPage | undefined, me:
     },
     releaseOther: async (rowKey, held) => {
       const done = await gitRef.current.releaseRowLock(pageId, rowKey, held.sha, `Release the lock of ${rowKey} of ${pageId} held by ${held.lock.by} (released by ${me})`)
-      await refresh()
-      return done
+      const locks = await refresh()
+      return done ? 'released' : locks && !locks[rowKey] ? 'gone' : 'held'
     },
     draft: {
       find: (rowKey) => { const store = storage(); return store ? findDraft(store, draftKey(rowKey), Date.now()) : null },

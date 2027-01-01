@@ -5,7 +5,8 @@
 // number and text-length checks, input messages) — the bulk-upload template of the On-Demand pages (OND-103, OND-104).
 // Also reads CSV (comma, semicolon or tab separated). Old binary .xls files are not supported.
 
-export interface WorkbookSheet { name: string; rows: string[][] }
+// hidden: the sheet is hidden in the workbook (read only).
+export interface WorkbookSheet { name: string; rows: string[][]; hidden?: boolean }
 
 // ---- zip ----
 const u16 = (bytes: Uint8Array, at: number) => bytes[at] | (bytes[at + 1] << 8)
@@ -125,7 +126,19 @@ export function excelDate(serial: number, date1904 = false) {
   const minutes = date.getUTCHours() * 60 + date.getUTCMinutes()
   return minutes ? `${day} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}` : day
 }
-const numberText = (raw: string) => { const value = Number(raw); return Number.isFinite(value) ? String(Number(value.toPrecision(15))) : raw }
+// A number cell as text (M03-019): a whole number as it is written, any other to Excel's 15 digits (so 0.1 + 0.2 reads
+// 0.3), never with an exponent (1E+21 reads 1000000000000000000000).
+function plainNumber(value: number) {
+  const parts = /^(-?)(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(String(value))
+  if (!parts) return String(value)
+  const digits = parts[2] + (parts[3] ?? ''), exponent = Number(parts[4])
+  return parts[1] + (exponent < 0 ? `0.${'0'.repeat(-exponent - 1)}${digits}` : digits.padEnd(exponent + 1, '0'))
+}
+export function numberText(raw: string) {
+  if (/^-?[1-9]\d*$/.test(raw)) return raw
+  const value = Number(raw)
+  return !Number.isFinite(value) ? raw : plainNumber(Number.isSafeInteger(value) ? value : Number(value.toPrecision(15)))
+}
 const columnIndex = (ref: string) => { let index = 0; for (const char of ref.replace(/\d+$/, '').toUpperCase()) index = index * 26 + (char.charCodeAt(0) - 64); return index - 1 }
 
 // Excel's own limits (KB-04): a cell address beyond them is a crafted or damaged file, and the empty cells padded in
@@ -184,18 +197,34 @@ export async function readXlsx(bytes: Uint8Array): Promise<WorkbookSheet[]> {
     const path = target.startsWith('/') ? target.slice(1) : `xl/${target.replace(/^\.\//, '')}`
     const xml = text(path)
     if (xml == null) continue
-    sheets.push({ name: attrs.name || `Sheet${sheets.length + 1}`, rows: readSheet(xml, shared, dates, date1904) })
+    sheets.push({ name: attrs.name || `Sheet${sheets.length + 1}`, rows: readSheet(xml, shared, dates, date1904), ...(/hidden/i.test(attrs.state ?? '') ? { hidden: true } : {}) })
   }
   if (!sheets.length) throw new Error('No sheets were found in this Excel file.')
   return sheets
 }
 
 // ---- CSV ----
+// The separator: of comma, semicolon and tab the one whose number outside quotes is the same in most of the first
+// lines; on a tie the one used most in the first line.
+function csvDelimiter(body: string): string {
+  const marks = [',', ';', '\t']
+  const lines: number[][] = []
+  let counts = [0, 0, 0], quoted = false, empty = true
+  for (let index = 0; index < body.length && lines.length < 20; index++) {
+    const char = body[index]
+    if (char === '"') { quoted = !quoted; empty = false }
+    else if (quoted) continue
+    else if (char === '\n' || char === '\r') { if (!empty) lines.push(counts); counts = [0, 0, 0]; empty = true }
+    else { empty = false; const at = marks.indexOf(char); if (at >= 0) counts[at] += 1 }
+  }
+  if (!empty && lines.length < 20) lines.push(counts)
+  const first = lines[0] ?? [0, 0, 0]
+  const same = (at: number) => first[at] ? lines.filter((line) => line[at] === first[at]).length : 0
+  return marks[[0, 1, 2].sort((a, b) => same(b) - same(a) || first[b] - first[a])[0]]
+}
 export function readCsv(text: string): string[][] {
   const body = text.replace(/^﻿/, '')
-  const first = body.split(/\r?\n/, 1)[0] ?? ''
-  const count = (char: string) => first.split(char).length - 1
-  const delimiter = [',', ';', '\t'].sort((a, b) => count(b) - count(a))[0]
+  const delimiter = csvDelimiter(body)
   const rows: string[][] = []
   let row: string[] = [], field = '', quoted = false
   for (let index = 0; index < body.length; index++) {

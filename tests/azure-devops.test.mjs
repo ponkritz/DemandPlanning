@@ -23,6 +23,7 @@ test('browser PAT persistence is scoped to organization/project and can be forgo
   assert.equal(loadAzurePat({ ...config, project: 'Another Project' }, storage), '')
   assert.equal(loadAzurePat({ ...config, organization: 'another-org' }, storage), '')
   assert.equal(loadAzurePat({ ...config, project: config.project.toUpperCase() }, storage), pat)
+  assert.equal(loadAzurePat({ ...config, baseUrl: 'https://tfs.example.com/tfs' }, storage), '', 'another server: its own PAT')
   const unrelatedBackup = { schemaVersion: 1, azureWorkItems: [] }
   assert.equal(JSON.stringify(unrelatedBackup).includes(pat), false)
   forgetAzurePat(config, storage)
@@ -312,6 +313,9 @@ test('team and project iteration choices deduplicate paths; ambiguous names stop
     throw new Error('No creation should happen')
   }
   const choices = await readAzureIterations(config, pat, transport)
+  const teams = []
+  await readAzureIterations({ ...config, team: '' }, pat, async (request) => { if (request.operation === 'iterations') teams.push(request.team); return transport(request) })
+  assert.deepEqual(teams, [config.project], 'no team: the project’s default team')
   assert.equal(choices.filter((item) => item.path === 'Quality Project\\A\\PI').length, 1)
   await assert.rejects(createAzureFeature(config, pat, { ...feature, iterationPath: 'PI' }, transport), /is ambiguous/)
   const request = azureReadRequest({ ...config, pat, operation: 'iteration-tree' })

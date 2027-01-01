@@ -91,7 +91,9 @@ test('Discussion: comments newest first as text, deleted ones left out; a commen
   assert.equal(calls.at(-1).comment, 'Looks good')
   await assert.rejects(addComment(config, 'pat', 11, '   ', transport), /Enter a comment/)
   const fresh = await readWorkItemForEdit(config, 'pat', 11, transport)
-  assert.deepEqual([fresh.rev, fresh.description, fresh.priority, fresh.valueArea], [5, 'Why', 2, 'Business'])
+  assert.deepEqual([fresh.rev, fresh.description, fresh.priority, fresh.valueArea, fresh.formatted], [5, 'Why', 2, 'Business', false])
+  world.set(12, raw(12, 1, { 'System.WorkItemType': 'User Story', 'System.Title': 'Lists', 'System.Description': '<div>Why</div><ul><li>One</li></ul>' }))
+  assert.equal((await readWorkItemForEdit(config, 'pat', 12, transport)).formatted, true, 'a list is lost when the text is saved')
 })
 
 test('both transports: the edit and comment requests are constrained; writes go to dev.azure.com only (TC-BKL-11)', async () => {

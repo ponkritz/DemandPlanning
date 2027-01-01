@@ -1,5 +1,6 @@
 import { deleteFile, fileSha, GitConflictError, readTextFile, siblingConfig, writeTextFile, type Fetch, type GitConfig, gitFetch } from './gitStorage.ts'
 import { snapshotFileName, snapshotFolder } from './gitSnapshots.ts'
+import { ownDataFiles } from './ownViewData.ts'
 import { parseViews, parseViewRemovals, removalBackupName, serializeViewRemovals, serializeViews, viewsBackupFolder, viewsFile, viewsRemovedPath, withRemoval, withoutRemoval, type RemovalMode, type ViewRemoval } from './viewDefinitions.ts'
 import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
 
@@ -11,16 +12,21 @@ export async function readRemovals(config: GitConfig, token: string, fetchImpl: 
   const file = await readTextFile(siblingConfig(config, viewsRemovedPath), token, fetchImpl)
   return { removals: parseViewRemovals(file.text), sha: file.sha }
 }
-// The data files in Git of a shared view that exist (its on-prem data, azure-data/<id>.json): what Delete deletes.
+// The data files in Git of a view that exist (its on-prem data: azure-data/<id>.json, or in the folder of a person,
+// CON-262): what Delete deletes.
 export async function viewDataFiles(config: GitConfig, token: string, id: string, fetchImpl: Fetch = gitFetch) {
   const target = siblingConfig(config, `${snapshotFolder}/${snapshotFileName(id)}`)
-  return (await fileSha(target, token, fetchImpl)) ? [target.path] : []
+  return [...((await fileSha(target, token, fetchImpl)) ? [target.path] : []), ...await ownDataFiles(config, token, id, fetchImpl)]
+}
+// A write that lost a race with another commit reads the file again and tries once more, at most three times in all.
+async function onConflictAgain<T>(run: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) { try { return await run() } catch (error) { if (!(error instanceof GitConflictError) || attempt >= 2) throw error } }
 }
 // A save of the markers that lost a race with another commit reads them again and tries once more.
 async function saveRemovals(config: GitConfig, token: string, change: (removals: ViewRemoval[]) => ViewRemoval[] | null, message: string, fetchImpl: Fetch) {
   const marker = siblingConfig(config, viewsRemovedPath)
   const once = async () => { const current = await readRemovals(config, token, fetchImpl); const next = change(current.removals); if (!next) return false; await writeTextFile(marker, token, serializeViewRemovals(next), current.sha, message, fetchImpl); return true }
-  try { return await once() } catch (error) { if (!(error instanceof GitConflictError)) throw error; return once() }
+  return onConflictAgain(once)
 }
 
 // In this order, so a failure part-way never loses the view: (1) a backup of its definition (views-file format, never a
@@ -35,15 +41,18 @@ export async function removeViewInGit(config: GitConfig, token: string, view: Az
   await writeTextFile(backup, token, serializeViews(viewsFile([view])), await fileSha(backup, token, fetchImpl), `Backup before ${verb.toLowerCase()} for everyone: ${name}`, fetchImpl)
   const entry: ViewRemoval = { id: view.id, name, by, at: now.toISOString(), mode, backup: backup.path, ...(files.length ? { files } : {}), view }
   await saveRemovals(config, token, (removals) => withRemoval(removals, entry), `${verb} shared view for everyone: ${name}`, fetchImpl)
+  // From here on the view is removed for everyone (the marker is in Git): a later step that fails is named, never told
+  // as "nothing was removed" (CON-109).
+  const deleted: string[] = [], unfinished: string[] = []
+  const step = async (path: string, run: () => Promise<void>) => { try { await run() } catch (error) { unfinished.push(`${path}: ${error instanceof Error ? error.message : String(error)}`) } }
   const setup = siblingConfig(config, viewsPath)
-  const current = await readTextFile(setup, token, fetchImpl)
-  if (current.text) {
-    const inGit = parseViews(current.text)
+  await step(setup.path, () => onConflictAgain(async () => {
+    const current = await readTextFile(setup, token, fetchImpl)
+    const inGit = current.text ? parseViews(current.text) : []
     if (inGit.some((item) => item.id === view.id)) await writeTextFile(setup, token, serializeViews(viewsFile(inGit.filter((item) => item.id !== view.id))), current.sha, `${verb} shared view for everyone: ${name}`, fetchImpl)
-  }
-  const deleted: string[] = []
-  for (const path of files) if (await deleteFile({ ...config, path }, token, `${verb} shared view for everyone: ${name} (its data)`, fetchImpl)) deleted.push(path)
-  return { backup: backup.path, deleted, entry }
+  }))
+  for (const path of files) await step(path, () => onConflictAgain(async () => { if (await deleteFile({ ...config, path }, token, `${verb} shared view for everyone: ${name} (its data)`, fetchImpl)) deleted.push(path) }))
+  return { backup: backup.path, deleted, entry, unfinished }
 }
 // Restore (CON-112): the marker goes, so the view comes back for everyone; false when it had none.
 export const clearRemovalInGit = (config: GitConfig, token: string, id: string, name: string, fetchImpl: Fetch = gitFetch) =>

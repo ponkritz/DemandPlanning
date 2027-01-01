@@ -14,7 +14,8 @@ const anna = { by: 'anna@example.com', name: 'anna@example.com', session: 's1' }
 const timeout = 15 * minuteMs
 
 test('OND-35: acquire, conflict, expiry and takeover of a row lock with a fake clock (TC-OND-30)', async () => {
-  const gh = fakeGitHub()
+  let github = t0
+  const gh = fakeGitHub({ clock: () => github })
   const locks = { ...config, branch: 'main' }
   const key = 'CONQ-261123-K7Q2'
   const a = await takeLock(locks, 't', 'conq', key, anna, t0, timeout, gh.fetch)
@@ -26,13 +27,21 @@ test('OND-35: acquire, conflict, expiry and takeover of a row lock with a fake c
   assert.equal(b.lock.by, anna.by)
   assert.equal(b.lock.at, new Date(t0).toISOString())
   // Anna again (another window): her own lock is taken over.
+  github = t0 + 6 * minuteMs
   const again = await takeLock(locks, 't', 'conq', key, { ...anna, session: 's3' }, t0 + 6 * minuteMs, timeout, gh.fetch)
   assert.equal(again.ok, true)
   // Renewed while she is active: the expiry moves on.
+  github = t0 + 8 * minuteMs
   const kept = await keepLock(locks, 't', 'conq', key, { lock: again.lock, sha: again.sha }, t0 + 8 * minuteMs, timeout, gh.fetch)
   assert.equal(kept.ok, true)
   assert.equal(parseLock(gh.read(lockPath('conq', key))).expires, new Date(t0 + 23 * minuteMs).toISOString())
   // After the expiry Ben takes it over (a version-checked update).
+  // A clock 30 minutes ahead takes nothing (M03-015): on GitHub's clock the lock is 4 minutes old.
+  github = t0 + 12 * minuteMs
+  const fast = await takeLock(locks, 't', 'conq', key, ben, t0 + 42 * minuteMs, timeout, gh.fetch)
+  assert.deepEqual([fast.ok, fast.lock.by], [false, anna.by])
+  assert.equal(parseLock(gh.read(lockPath('conq', key))).by, anna.by, 'nothing is written on the branch')
+  github = t0 + 24 * minuteMs
   const late = await takeLock(locks, 't', 'conq', key, ben, t0 + 24 * minuteMs, timeout, gh.fetch)
   assert.equal(late.ok, true)
   // Anna's renewal now fails: the lock is Ben's — her edit must stop.
@@ -48,12 +57,32 @@ test('OND-35: acquire, conflict, expiry and takeover of a row lock with a fake c
 })
 
 test('OND-35: two people taking over the same expired lock — only one wins (TC-OND-30)', async () => {
-  const gh = fakeGitHub()
+  let github = t0
+  const gh = fakeGitHub({ clock: () => github })
   const key = 'CONQ-261123-K7Q2'
   await takeLock(config, 't', 'conq', key, anna, t0, timeout, gh.fetch)
   const later = t0 + 20 * minuteMs
+  github = later
   const results = await Promise.all([takeLock(config, 't', 'conq', key, ben, later, timeout, gh.fetch), takeLock(config, 't', 'conq', key, { by: 'cleo@example.com', name: 'cleo@example.com', session: 's9' }, later, timeout, gh.fetch)])
   assert.equal(results.filter((result) => result.ok).length, 1)
+})
+
+test('OND-35: a lock file that cannot be read holds the row for one timeout after it was written, then it is taken over (TC-OND-30)', async () => {
+  let github = t0
+  const gh = fakeGitHub({ clock: () => github })
+  const key = 'CONQ-261123-K7Q2', path = lockPath('conq', key)
+  gh.put(path, '{"by":"anna@exam')
+  const listed = await readLocks(config, 't', 'conq', new Map(), gh.fetch, timeout)
+  assert.match(listed[key].lock.name, /cannot be read/)
+  assert.equal(heldBy(listed[key].lock, ben.by, t0 + minuteMs)?.expires, new Date(t0 + timeout).toISOString(), 'shown as held for one timeout')
+  github = t0 + 14 * minuteMs
+  const early = await takeLock(config, 't', 'conq', key, ben, github, timeout, gh.fetch)
+  assert.equal(early.ok, false)
+  assert.match(early.lock.name, /cannot be read/)
+  assert.equal(gh.read(path), '{"by":"anna@exam', 'the file is left as it is')
+  github = t0 + 15 * minuteMs
+  assert.equal((await takeLock(config, 't', 'conq', key, ben, github, timeout, gh.fetch)).ok, true)
+  assert.equal(parseLock(gh.read(path)).by, ben.by)
 })
 
 test('OND-35: the decision, the holder shown and the lock file read safely (TC-OND-30)', () => {

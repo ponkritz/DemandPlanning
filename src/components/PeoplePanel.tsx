@@ -1,3 +1,4 @@
+import { isActivePerson } from '../activePeople'
 import { useState, type ReactNode } from 'react'
 import { DataTable, type DataColumn } from './DataTable'
 import { PageViewForEveryone } from './ViewForEveryone'
@@ -149,7 +150,7 @@ export function PeoplePanel({ entries, names, outside, defaultRole, defaultJoine
   </span>
 
   return <Panel className="admin-section people-panel" eyebrow="PEOPLE & ACCESS" title="People"
-    info="Everyone whose region, role and dates can be set: the people with Time Writing Tasks (with their figures), everyone else Assigned To fetched work, the Azure DevOps team members, and people with settings who are not in Azure DevOps (Status filter). Click a person to see or change them. Region, role and reporting line are saved with the planning data in Git; the app access roles in access.json. Region decides which regional holidays apply. Time tracking started / Left on (both days worked) limit a person's funded hours to the working days they are employed: a month they join or leave in is prorated, and in a month before joining or after leaving they have no capacity and are not counted. The capacity of the month and the regional holidays are on Capacity & time → Capacity."
+    info="Click a person to see or change them. The region decides their holidays. Time tracking started / Left on limit their capacity to the days they are employed."
     action={<div className="button-row"><Pill tone={entries.length ? 'open' : 'neutral'}>{plural(entries.length, 'person', 'people')}</Pill><ViewActions label="People" items={[{ key: 'default-joined', label: 'Default Time tracking started…', onClick: () => setDefaultOpen(true) }]} /></div>}>
     {/* PAL-04: People saves wait until the planning data is one file per part (GIT-43); the move is one click. */}
     {split && <Notice tone="warning" className="people-split">{saveReason} <button type="button" className="ghost" disabled={split.busy} onClick={split.onMove}>{split.busy ? 'Moving…' : 'Move to one file per part'}</button></Notice>}
@@ -202,15 +203,15 @@ function PersonDrawer({ entry, position, onStep, onClose, names, outside, defaul
   const guard = (action: () => void) => { if (busy) return; if (dirty) setAsking(() => action); else action() }
   const rolesReason = !entry.email ? 'Azure DevOps has no email for this person, so no app access role can be given here.' : accessReason
   const set = (patch: Partial<PersonForm>) => { setForm({ ...form!, ...patch }); setError('') }
-  const managers = names.filter((name) => name !== entry.name)
-  const others = outside.filter((name) => name !== entry.name)
+  const managers = names.filter((name) => name !== entry.name && (name === entry.profile.reportsTo || isActivePerson(name)))
+  const others = outside.filter((name) => name !== entry.name && (name === entry.profile.reportsTo || isActivePerson(name)))
   const typedManager = Boolean(form?.reportsTo) && !managers.includes(form!.reportsTo) && !others.includes(form!.reportsTo)
   // Edit needs at least one thing that can be saved: the profile, or the app access roles.
   const editReason = saveReason && rolesReason ? saveReason : ''
 
   async function save() {
     if (!form) return
-    const problem = formError(form)
+    const problem = formError(form, entry.name)
     if (problem) { setError(problem); return }
     const patch = profilePatch(entry, form)
     const chosen = sameRoles(form.roles, entry.roles) ? null : form.roles
@@ -310,22 +311,22 @@ function PersonDrawer({ entry, position, onStep, onClose, names, outside, defaul
 }
 
 // CAP-59: Mark as left… (on a date, default today, saved as Left on) or Not part of the team (removed from every
-// figure, restorable), with "Also remove their app access" (ticked; needs Manage access) — one commit (PAL-04); a failed
+// figure, restorable), with "Also remove their app access" (not ticked; needs Manage access) — one commit (PAL-04); a failed
 // save keeps the pop-up open with the reason.
 function RemoveDialog({ kind, entry, accessReason, onClose, onConfirm }: { kind: 'left' | 'not-team'; entry: PersonEntry; accessReason: string; onClose: () => void; onConfirm: (leftOn: string, revoke: boolean) => Promise<void> }) {
   const [leftOn, setLeftOn] = useState(utcToday())
   const hasAccess = entry.roles.length > 0
-  const [revoke, setRevoke] = useState(hasAccess && !accessReason)
+  const [revoke, setRevoke] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const tooEarly = kind === 'left' && Boolean(entry.profile.joinedOn) && leftOn < entry.profile.joinedOn!
   return <Modal eyebrow="PEOPLE & ROLES · PERSON" title={kind === 'left' ? `Mark ${entry.name} as left` : `${entry.name}: not part of the team`} onClose={onClose}>
-    <form aria-label={kind === 'left' ? `Mark ${entry.name} as left` : `${entry.name} not part of the team`} onSubmit={(event) => { event.preventDefault(); if (busy || (kind === 'left' && (!leftOn || tooEarly))) return; setBusy(true); setError(''); void onConfirm(leftOn, revoke).catch((failure: unknown) => setError(notSaved(failure))).finally(() => setBusy(false)) }}>
+    <form aria-label={kind === 'left' ? `Mark ${entry.name} as left` : `${entry.name} not part of the team`} onSubmit={(event) => { event.preventDefault(); if (busy || (kind === 'left' && (!leftOn || tooEarly))) return; setBusy(true); setError(''); void onConfirm(leftOn, revoke && !accessReason).catch((failure: unknown) => setError(notSaved(failure))).finally(() => setBusy(false)) }}>
       {kind === 'left' && <RequiredLegend />}
       {kind === 'left' ? <label><span className="field-label">Left the team on<RequiredMark /></span><input type="date" aria-label="Left the team on" required value={leftOn} min={entry.profile.joinedOn} onChange={(event) => setLeftOn(event.target.value)} /><small>Counted up to that day (a day worked); earlier months stay as they are.</small></label>
-        : <p>{entry.name} is left out of every figure, every month — capacity, utilization, Pulse Check, Team overview. Restore brings them back.</p>}
+        : <p>{entry.name} is left out of every figure, every month — capacity, utilization, Pulse Check, Team Capacity. Restore brings them back.</p>}
       {tooEarly && <Notice tone="error">Left on cannot be before Time tracking started ({formatDate(entry.profile.joinedOn!)}).</Notice>}
-      {hasAccess && <label className="check"><input type="checkbox" checked={revoke} disabled={Boolean(accessReason)} onChange={(event) => setRevoke(event.target.checked)} />Also remove their app access ({entry.roles.join(', ')})</label>}
+      {hasAccess && <label className="check"><input type="checkbox" checked={revoke && !accessReason} disabled={Boolean(accessReason)} onChange={(event) => setRevoke(event.target.checked)} />Also remove their app access ({entry.roles.join(', ')})</label>}
       {hasAccess && <WriteBlocked reason={accessReason} />}
       <small className="muted">Saved to Git at once, in one commit with its change log entries.</small>
       {error && <Notice tone="error">{error}</Notice>}

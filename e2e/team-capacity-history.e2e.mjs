@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { seedState } from '../src/seed.ts'
 import { connectionPresetsFixture as connectionPresets } from '../tests/fixtures/connectionPresets.mjs'
 import { buildHistoryFile, serializeHistory } from '../src/history.ts'
-import { cachedRoles, navigate, openPage, startApp, text, toggleFilter } from './helpers.mjs'
+import { cachedRoles, navigate, openPage, openTeamMembers, startApp, text, toggleFilter } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 
 let app
@@ -50,7 +50,7 @@ const init = ({ data }) => {
 }
 const tile = (page, label) => page.locator('.metric-grid article').filter({ has: page.getByText(label, { exact: true }) })
 const checkTile = (page, label, expected) => tile(page, label).getByText(String(expected), { exact: true }).waitFor()
-const chooseMonth = (page, key) => page.locator('header.topbar input[aria-label="Month"]').fill(key)
+const chooseMonth = (page, key) => page.locator('input[type="month"][aria-label="Month"]').fill(key)
 const rowOf = (page, name) => page.getByRole('row').filter({ has: page.getByRole('cell', { name, exact: true }) })
 
 test('TC-CAP-49: Team Capacity shows the Historical hours for a month before the cut-off and Azure DevOps from it on, never both', async () => {
@@ -62,13 +62,13 @@ test('TC-CAP-49: Team Capacity shows the Historical hours for a month before the
   await context.route('https://api.github.com/**', (route) => { if (route.request().url().includes('history-hours.json')) historyRead = true; return gh.route(route) })
   await page.reload()
   await page.locator('.sidebar nav').waitFor()
-  await navigate(page, 'Team Capacity')
+  await openTeamMembers(page)
   await page.getByRole('heading', { name: 'Team workload' }).waitFor()
   await chooseMonth(page, april)
   const aprilName = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(new Date(`${april}-01T00:00:00`))
   const cutoffName = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(new Date(`${cutoff}-01T00:00:00`))
   // The intro says where April's hours come from once the history is read.
-  await page.getByText(`Capacity in ${aprilName} after PTO, regional holidays and standard deductions, beside the planned and actual work — from Historical hours, as every month before ${cutoffName}.`, { exact: true }).waitFor()
+  await page.getByText(`Capacity in ${aprilName} beside planned and actual work — from Historical hours, as every month before ${cutoffName}.`, { exact: true }).waitFor()
   assert.ok(historyRead, 'the Historical hours read from Git')
   // April: Ada 30 / 25 and Lou 12 / 10 from the history; the Azure DevOps April Tasks (99 h, 40 h) left out.
   await checkTile(page, 'Planned work (h)', 42)
@@ -90,7 +90,7 @@ test('TC-CAP-49: Team Capacity shows the Historical hours for a month before the
   // May (the cut-off): Azure DevOps only, as without the history; the leaver not listed.
   await page.getByRole('group', { name: 'Team capacity filters' }).getByRole('button', { name: 'Reset filters' }).click()
   await chooseMonth(page, cutoff)
-  await page.getByText(`Capacity in ${cutoffName} after PTO, regional holidays and standard deductions, beside the planned and actual work.`, { exact: true }).waitFor()
+  await page.getByText(`Capacity in ${cutoffName} beside planned and actual work.`, { exact: true }).waitFor()
   await checkTile(page, 'Planned work (h)', 30)
   await checkTile(page, 'Actual work (h)', 19)
   assert.equal(await rowOf(page, lou).count(), 0, 'after Left on: not listed')

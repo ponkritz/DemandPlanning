@@ -23,14 +23,10 @@ export interface TitleField { label: string; source: string }
 // featureDoD: the Feature DoD (Definition of Done) a new Feature under the Epic starts with — mandatory in a setup.
 // titleFields: optional, at most maxTitleFields.
 // DPF-01…03 (DP, the DP bulk creation Epic as mapped, QV-59): the Feature DoD and default User Stories per release
-// type — Release (Major, Minor) and PU (MLD, Platform Update) — and (NAV-54) the On-Demand
-// Table page and its columns that name the product and its QE (qePage, EPS-09: column ids, so a rename keeps it; DPF-02).
-// qeColumns: the QE Mapping column names of an older setup — still read and kept as written (an older app version reads
-// them), no longer used. Used by Release Details → DP (QE, possible QEs, Create Features); built-in values when the setup has none.
+// type — Release (Major, Minor) and PU (MLD, Platform Update). An older setup may still hold qePage and qeColumns (who
+// the QE of a product was): they are not read, and a save drops them (EPS-12).
 export interface ReleaseTypeSetup { featureDoD: string; stories: StoryTemplate[] }
-export interface QeMapColumns { matchColumn: string; qeColumn: string }
-export interface QePageSetting { pageId: string; matchColumn: string; qeColumn: string; possibleColumn?: string }
-export interface EpicSetup { epicId: number; epicTitle: string; inherits?: InheritField[]; featureDoD: string; stories: StoryTemplate[]; timeWritingStory: TimeWritingStoryTemplate; task: TaskTemplate; titleFields?: TitleField[]; qeColumns?: QeMapColumns; qePage?: QePageSetting; classSets?: Record<string, ReleaseTypeSetup>; completeChildren?: false }
+export interface EpicSetup { epicId: number; epicTitle: string; inherits?: InheritField[]; featureDoD: string; stories: StoryTemplate[]; timeWritingStory: TimeWritingStoryTemplate; task: TaskTemplate; titleFields?: TitleField[]; classSets?: Record<string, ReleaseTypeSetup>; completeChildren?: false }
 // CON-95: the shared file may hold defaults for all Epics; an Epic's setup (shared or mine) may leave fields to the
 // layer above (inherits): Built in → All Epics → Epic (shared) → Mine.
 export type InheritField = 'featureDoD' | 'stories' | 'estimate'
@@ -45,10 +41,6 @@ export const defaultTask: TaskTemplate = { title: '{month} | {feature}', descrip
 // form (the current Sprint), whatever the Epic's setup; an existing one with the title is reused.
 export const reviewStoryTitle = (featureTitle: string) => `Review of Deliverables - ${featureTitle.trim()}`
 export const defaultTimeWritingStory: TimeWritingStoryTemplate = { title: '{feature} - Time Writing', description: '', assignedTo: '', areaPath: '', iterationPath: '' }
-// The default Feature DoD per release classification (also used by the built-in PU / Full Release creation).
-export function featureDoD(kind: 'PU' | 'Release') {
-  return kind === 'PU' ? 'DT finished. This is a PU release.' : 'IQOQ finished and Checklist uploaded into the Feature.'
-}
 export const emptySetup = (epicId: number, epicTitle = ''): EpicSetup => ({ epicId, epicTitle, featureDoD: '', stories: [], timeWritingStory: { ...defaultTimeWritingStory }, task: { ...defaultTask } })
 
 export const maxTitleFields = 5
@@ -130,7 +122,9 @@ export function cleanTitleFields(input: unknown): TitleField[] {
 // EPS-10: a field name only (letters, digits, _ and ., up to 120), kept by its last part; anything else is left out (None).
 const sprintFromRef = (value: unknown) => { const name = typeof value === 'string' && /^[A-Za-z][\w.]{0,119}$/.test(value.trim()) ? value.trim().split('.').filter(Boolean).pop() ?? '' : ''; return name ? { sprintFrom: name } : {} }
 const templateRef = (value: unknown) => typeof value === 'string' && /^[a-z0-9-]{1,60}$/.test(value) ? { templateId: value } : {}
-const cleanStories = (input: unknown, max = 20) => Array.isArray(input) ? input.map((story: Partial<Record<keyof StoryTemplate, unknown>>) => ({ title: text(story?.title, 255), description: text(story?.description, 100000), ...templateRef(story?.templateId), ...sprintFromRef(story?.sprintFrom) })).filter((story) => story.title).slice(0, max) : []
+// EPS-14 (M06-013): the most User Stories of an Epic, of one of its Release Classification values and of the default.
+export const maxStories = 1000
+const cleanStories = (input: unknown, max = maxStories) => Array.isArray(input) ? input.map((story: Partial<Record<keyof StoryTemplate, unknown>>) => ({ title: text(story?.title, 255), description: text(story?.description, 100000), ...templateRef(story?.templateId), ...sprintFromRef(story?.sprintFrom) })).filter((story) => story.title).slice(0, max) : []
 function cleanClassSets(input: unknown): Record<string, ReleaseTypeSetup> | undefined {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return undefined
   const sets: Record<string, ReleaseTypeSetup> = {}
@@ -142,28 +136,17 @@ function cleanClassSets(input: unknown): Record<string, ReleaseTypeSetup> | unde
   }
   return Object.keys(sets).length ? sets : undefined
 }
-function cleanQeColumns(input: unknown): QeMapColumns | undefined {
-  const value = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
-  const matchColumn = text(value.matchColumn, 120), qeColumn = text(value.qeColumn, 120)
-  return matchColumn && qeColumn ? { matchColumn, qeColumn } : undefined
-}
-// EPS-09: the QE page — an On-Demand page id and two column ids (all three needed).
-const idOf = (value: unknown) => typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(value) ? value : ''
-const columnIdOf = (value: unknown) => typeof value === 'string' && /^[A-Za-z0-9][\w-]{0,39}$/.test(value) ? value : ''
-function cleanQePage(input: unknown): QePageSetting | undefined {
-  const value = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
-  const pageId = idOf(value.pageId), matchColumn = columnIdOf(value.matchColumn), qeColumn = columnIdOf(value.qeColumn), possibleColumn = columnIdOf(value.possibleColumn)
-  return pageId && matchColumn && qeColumn ? { pageId, matchColumn, qeColumn, ...(possibleColumn ? { possibleColumn } : {}) } : undefined
-}
-export function cleanSetup(input: Partial<Record<keyof EpicSetup, unknown>>): EpicSetup | null {
+export function cleanSetup(input: Partial<Record<keyof EpicSetup, unknown>> | null | undefined): EpicSetup | null {
+  // An entry that is no object (null) is skipped, not the whole file refused.
+  if (!input || typeof input !== 'object') return null
   const epicId = Number(input.epicId)
   if (!Number.isSafeInteger(epicId) || epicId < 1) return null
-  const stories = cleanStories(input.stories, 1000)
+  const stories = cleanStories(input.stories)
   // EPS-07: the Feature fields are in the Epic setup; the old title fields are not read or saved.
   // DPF-09: the old Release / PU sets (releaseTypes) are not read; a save drops them.
-  const qeColumns = cleanQeColumns(input.qeColumns), qePage = cleanQePage(input.qePage), classSets = cleanClassSets(input.classSets)
+  const classSets = cleanClassSets(input.classSets)
   const inherits = Array.isArray(input.inherits) ? inheritFields.filter((field) => (input.inherits as unknown[]).includes(field)) : []
-  return { epicId, epicTitle: text(input.epicTitle, 255), ...(inherits.length ? { inherits } : {}), featureDoD: text(input.featureDoD, 100000), stories, timeWritingStory: cleanTimeWritingStory(input.timeWritingStory as Partial<Record<keyof TimeWritingStoryTemplate, unknown>> | undefined), task: cleanTask(input.task as Partial<Record<keyof TaskTemplate, unknown>> | undefined), ...(qeColumns ? { qeColumns } : {}), ...(qePage ? { qePage } : {}), ...(classSets ? { classSets } : {}), ...(input.completeChildren === false ? { completeChildren: false as const } : {}) }
+  return { epicId, epicTitle: text(input.epicTitle, 255), ...(inherits.length ? { inherits } : {}), featureDoD: text(input.featureDoD, 100000), stories, timeWritingStory: cleanTimeWritingStory(input.timeWritingStory as Partial<Record<keyof TimeWritingStoryTemplate, unknown>> | undefined), task: cleanTask(input.task as Partial<Record<keyof TaskTemplate, unknown>> | undefined), ...(classSets ? { classSets } : {}), ...(input.completeChildren === false ? { completeChildren: false as const } : {}) }
 }
 
 export function parseFeatureSetup(raw: string): FeatureSetupFile {
@@ -180,7 +163,7 @@ function cleanDefaults(input: unknown): SetupDefaults | undefined {
   if (!input || typeof input !== 'object') return undefined
   const value = input as Record<string, unknown>
   const featureDoD = text(value.featureDoD, 100000)
-  const stories = Array.isArray(value.stories) ? cleanStories(value.stories, 1000) : undefined
+  const stories = Array.isArray(value.stories) ? cleanStories(value.stories) : undefined
   const estimate = typeof value.originalEstimate === 'number' && Number.isFinite(value.originalEstimate) && value.originalEstimate >= 0 && value.originalEstimate <= 1000000 ? value.originalEstimate : undefined
   const out: SetupDefaults = { ...(featureDoD ? { featureDoD } : {}), ...(stories ? { stories } : {}), ...(estimate != null ? { originalEstimate: estimate } : {}) }
   return Object.keys(out).length ? out : undefined
@@ -197,7 +180,8 @@ export function personalSetupPath(email: string) {
 }
 export interface FeatureSetups { shared: FeatureSetupFile | null; personal: FeatureSetupFile | null }
 // BKL-28: the only Time Writing setting of an Epic setup — the default Original Estimate of a new month Task.
-export function setupHours(setups: FeatureSetups | null | undefined, epicId: number | undefined): number | undefined { return chooseSetup(setups, epicId).setup?.task.originalEstimate }
+// Never under the Team Holidays and Training Epic (absenceEpicId): leave nobody typed would lower the capacity (ACT-03).
+export function setupHours(setups: FeatureSetups | null | undefined, epicId: number | undefined, absenceEpicId?: number): number | undefined { return epicId != null && epicId === absenceEpicId ? undefined : chooseSetup(setups, epicId).setup?.task.originalEstimate }
 export type SetupSource = 'personal' | 'shared' | 'defaults'
 // The setup used for an Epic: my own first, else the shared one; preferShared skips mine when a shared one exists.
 // CON-95: an Epic with a setup (mine or shared) gets each inheritable field from the nearest layer that sets it —
@@ -255,13 +239,6 @@ export function publishSetup(shared: FeatureSetupFile | null, entry: EpicSetup):
   return { schema: 1, kind: 'feature-setup', epics: [...epics, structuredClone(entry)].sort((a, b) => a.epicId - b.epicId), ...(shared?.defaults ? { defaults: shared.defaults } : {}) }
 }
 
-// The built-in milestone stories (used when an Epic has no setup) as an editable setup: PU = SFV, DT, IQOQ; Full
-// Release = PRD, SFV, DT, IQOQ, titled "{milestone} : Review of Deliverables ({service} {version})" — the same titles
-// the built-in creation gives — with the default Time Writing story and Task.
-export const builtinMilestones = { PU: ['SFV', 'DT', 'IQOQ'], Release: ['PRD', 'SFV', 'DT', 'IQOQ'] } as const
-export function builtinSetup(epicId: number, epicTitle: string, kind: keyof typeof builtinMilestones): EpicSetup {
-  return { ...emptySetup(epicId, epicTitle), featureDoD: featureDoD(kind), stories: builtinMilestones[kind].map((milestone) => ({ title: `${milestone} : Review of Deliverables ({service} {version})`, description: '' })) }
-}
 // Copy one Epic's setup to another Epic in the same file (replacing what the target had).
 export function copySetup(file: FeatureSetupFile, fromEpicId: number, toEpicId: number, toEpicTitle = ''): FeatureSetupFile {
   const source = setupFor(file, fromEpicId)
@@ -285,15 +262,7 @@ export const removeSetup = (file: FeatureSetupFile, epicId: number): FeatureSetu
 export function setupsMissingDoD(draft: FeatureSetupFile, saved: FeatureSetupFile | null): number[] {
   return draft.epics.filter((entry) => !(entry.inherits ?? []).includes('featureDoD') && !(entry.featureDoD ?? '').trim() && JSON.stringify(entry) !== JSON.stringify(setupFor(saved, entry.epicId) ?? null)).map((entry) => entry.epicId).sort((a, b) => a - b)
 }
-// The default Feature DoD for a setup that has none: Full Release when it has a PRD story (only Full Releases do),
-// else PU. Only a pre-fill — it is reviewed and saved by the user.
-export const defaultDoDFor = (entry: Pick<EpicSetup, 'stories'>) => featureDoD(entry.stories.some((story) => /\bPRD\b/i.test(story.title)) ? 'Release' : 'PU')
 export const missingDoD = (entry: Pick<EpicSetup, 'featureDoD' | 'inherits'>) => !(entry.inherits ?? []).includes('featureDoD') && !(entry.featureDoD ?? '').trim()
-export function fillMissingDoD(file: FeatureSetupFile): { file: FeatureSetupFile; filled: number[] } {
-  const filled = file.epics.filter(missingDoD).map((entry) => entry.epicId)
-  if (!filled.length) return { file, filled }
-  return { file: { ...file, epics: file.epics.map((entry) => missingDoD(entry) ? { ...structuredClone(entry), featureDoD: defaultDoDFor(entry) } : entry) }, filled }
-}
 
 // STT-02: stories linked to a User Story template take its current title and description; a removed template leaves
 // the copy saved with the story.

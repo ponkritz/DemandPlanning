@@ -19,6 +19,7 @@ test('relative freshness labels', () => {
   const now = new Date('2026-10-16T22:00:00Z')
   assert.equal(relativeTime(undefined, now), '—'); assert.equal(relativeTime('nope', now, 'never'), 'never')
   assert.equal(relativeTime('2026-10-16T21:59:40Z', now), 'just now'); assert.equal(relativeTime('2026-10-16T21:58:50Z', now), '1 min ago')
+  assert.equal(relativeTime('2026-10-16T22:00:20Z', now), 'just now'); assert.equal(relativeTime('2026-10-18T22:00:00Z', now), formatDate('2026-10-18T22:00:00Z'), 'a time to come is shown as it is')
   assert.equal(relativeTime('2026-10-16T21:35:00Z', now), '25 min ago'); assert.equal(relativeTime('2026-10-16T19:00:00Z', now), '3 h ago')
   assert.equal(relativeTime('2026-10-15T21:00:00Z', now), '1 day ago'); assert.equal(relativeTime('2026-10-13T21:00:00Z', now), '3 days ago')
   assert.equal(relativeTime('2026-09-01T21:00:00Z', now), formatDate('2026-09-01T21:00:00Z'), 'beyond a week the date in the team format (UI-81)')

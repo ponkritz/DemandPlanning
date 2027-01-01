@@ -1,6 +1,6 @@
 ---
 name: review-code
-description: Independent **Code** reviewer of the Demand Planning app: checks a module slice against engineering standards — types and unsafe casts, lint, security (WIQL / HTML injection, XSS, secrets, trust boundaries, desktop proxy), performance and memory, dependencies, build and CI. Read-only; never edits. Use for an independent code review, run by the review lead per module slice.
+description: 'Independent **Code** reviewer of the Demand Planning app: checks a module slice against engineering standards — types and unsafe casts, lint, security (WIQL / HTML injection, XSS, secrets, trust boundaries, desktop proxy), performance and memory, dependencies, build and CI. Read-only; never edits. Use for an independent code review, run by the review lead per module slice.'
 tools: Read, Grep, Glob, Bash
 ---
 

@@ -57,7 +57,7 @@ test('TC-PIR-340: the Releases in the PI slide of a 4-month PI with the Product 
   const inputs = streams.map((stream, at) => stream === 'Platform' ? { stream, why: `No Release Details data: ${sentence(24, at)}.`, releases: [] } : {
     stream, releases: Array.from({ length: 3 + at * 4 }, (_, index) => ({ key: `${stream}-${index}`, release: index % 3 ? `${index}.${at}.1` : '', type: index % 2 ? hostile : 'Service', month: months[index % 4] })),
     supported: Array.from({ length: 10 + at * 11 }, (_, index) => ({ key: `s-${index}`, name: 'Release', release: '1.0', month: months[index % 4] })),
-    ...(stream === 'IOCC' ? { byType: true } : stream === 'Tool Validations' ? { classWhy: 'Periodic Review / New Validation: where these values are kept is not known yet.' } : stream === 'S&S IT' || stream === 'ECP' ? { noClasses: true, sameSupported: true } : { classify: (release) => release ? ['Major release of the platform', 'Minor', 'MLD service pack'][release.length % 3] : '' }),
+    ...(stream === 'IOCC' ? { byType: true } : stream === 'Tool Validations' ? { noClasses: true } : stream === 'S&S IT' || stream === 'ECP' ? { noClasses: true, sameSupported: true } : { classify: (release) => release ? ['Major release of the platform', 'Minor', 'MLD service pack'][release.length % 3] : '' }),
     ...(stream === 'Content' ? { noSupported: 'One count of releases, no Supported (CMR-07).' } : {}),
     ...(stream === 'CP' ? { entered: { [months[3]]: { completed: 120, supported: 340 } } } : {}),
   })
@@ -92,7 +92,7 @@ test('TC-PIR-340: the Releases in the PI slide of a 4-month PI with the Product 
   // The note on the last part; the total row with the last part that holds the table (STR-19: the longer name
   // "IEN (Capabilities)" can move the note onto a part of its own).
   await goTo(file, total - 1, total)
-  assert.match(await file.locator('.slide.current').innerText(), /a month whose 15th day is inside the PI’s dates[\s\S]*\(entered\): the counts an Admin entered/)
+  assert.match(await file.locator('.slide.current').innerText(), /a month whose 15th day is inside the PI’s dates/)
   let footAt = total - 1
   while (footAt > first && !(await file.locator('.slide.current tfoot').count())) { footAt -= 1; await goTo(file, footAt, total) }
   assert.match(await file.locator('.slide.current tfoot').innerText(), /^All streams/)

@@ -2,10 +2,11 @@
 // those Features read from Azure DevOps and their latest comment split by its headings (or, without one, suggested by
 // keywords) — kept in this page load's memory only (nothing is written to Git or IndexedDB; the only write to Azure
 // DevOps is a review posted as a new comment, piReviewPost.ts, PIR-13).
+import { comparePiNumbers, piParts } from './piNumber.ts'
 import { currentIterationPairs, type AzureIteration } from './azureRead.ts'
 import { laterPi, piName, piPathOf } from './myWork.ts'
 import type { AzureWorkItem } from './domain'
-import type { WorkItemComment } from './azureDevOps.ts'
+import { newestShown, type WorkItemComment } from './azureDevOps.ts'
 import type { PiFormSetup } from './piReviewSetup.ts'
 import { commentText } from './workItemEdit.ts'
 
@@ -34,7 +35,7 @@ export type PiDefault = { pi: string; why: 'current' | 'fallback'; note: string 
 export function defaultPi(iterations: AzureIteration[] | null, items: Pick<AzureWorkItem, 'iterationPath' | 'workItemType' | 'state'>[], now = new Date(), readProblem = ''): PiDefault {
   if (iterations) {
     const current = new Map<string, string>()
-    for (const pair of currentIterationPairs(iterations, now)) { const pi = piPathOf(pair.sprint.path) ?? piPathOf(pair.pi.path) ?? pair.pi.path; current.set(lower(pi), pi) }
+    for (const pair of currentIterationPairs(iterations, now)) { const pi = piPathOf(pair.sprint.path) ?? piPathOf(pair.pi.path) ?? pair.pi.path; if (pi.includes('\\')) current.set(lower(pi), pi) } // the project itself is no PI (NAV-59)
     if (current.size === 1) return { pi: [...current.values()][0], why: 'current', note: '' }
     if (current.size > 1) return { pi: '', why: 'overlap', note: `${current.size} PIs are current at the same time (${[...current.values()].map(piLabel).join(', ')}): choose the PI to review.` }
   }
@@ -88,7 +89,7 @@ export function reviewableFeature(items: AzureWorkItem[], absenceEpicId?: number
   return (item) => item.workItemType === 'Feature' && !isRemoved(item) && !isNew(item) && !underAbsence(item)
 }
 
-// PIR-33: the comments on or after "PI Review starts from" (its UTC day compared with the date, YYYY-MM-DD) — a comment
+// PIR-33: the comments on or after "PI Review starts from" (YYYY-MM-DD; its UTC day, the same for everyone) — a comment
 // written before it, or with an unreadable date, is ignored; ignored counts them. No date: every comment.
 export function commentsFrom(comments: readonly WorkItemComment[], start: string): { comments: WorkItemComment[]; ignored: number } {
   if (!start) return { comments: [...comments], ignored: 0 }
@@ -196,10 +197,10 @@ function headingIn(text: string | undefined, pattern: RegExp, headingCache: Map<
   return found ?? undefined
 }
 // PIR-49: two PIs are the same by their numbers ("PI 26.4", "Q\\PI 2026.4", "pi-26.4": a two-digit year read as 20xx).
-const piNumbers = (pi: string) => { const match = /(?:^|[^\p{L}\p{N}])pi[ \t]*[._:-]?[ \t]*(\d+(?:\.\d+)*)/iu.exec(piName(pi).normalize('NFKC')); if (!match) return null; const parts = match[1].split('.').map(Number); return parts.length >= 2 && parts[0] < 100 ? [parts[0] + 2000, ...parts.slice(1)] : parts }
+// One reading for the heading, the count and the next PI (piNumber.ts), so "Program Increment 26.4" counts too.
 export function samePiNumber(a: string | undefined, b: string | undefined): boolean {
-  const x = a ? piNumbers(a) : null, y = b ? piNumbers(b) : null
-  return Boolean(x && y && x.length === y.length && x.every((part, index) => part === y[index]))
+  const x = a ? piParts(a) : null, y = b ? piParts(b) : null
+  return Boolean(x && y && comparePiNumbers(x, y) === 0)
 }
 // PIR-49: whether a comment is a PI review for the PI (a path, "PI 26.4"): its heading names that PI.
 export function isReviewFor(comment: Pick<WorkItemComment, 'text'>, pi: string): boolean {
@@ -216,12 +217,7 @@ export const latestStoryReviewFor = (comments: WorkItemComment[], pi: string) =>
 
 // PIR-07: the latest comment of a Discussion — the newest by its date and time (an unreadable date counts as oldest; at
 // the same time the higher comment ID), whoever wrote it.
-export function latestComment(comments: WorkItemComment[]): WorkItemComment | undefined {
-  const time = (comment: WorkItemComment) => { const value = Date.parse(comment.date); return Number.isFinite(value) ? value : -Infinity }
-  let newest: WorkItemComment | undefined
-  for (const comment of comments) if (!newest || time(comment) > time(newest) || (time(comment) === time(newest) && comment.id > newest.id)) newest = comment
-  return newest
-}
+export const latestComment = (comments: readonly WorkItemComment[]): WorkItemComment | undefined => newestShown(comments)[0]
 
 // PIR-08: a review comment split by its headings — Struggles, Learnings and Move to next PI, or one of their synonyms
 // (headingWords). A heading counts only
@@ -259,8 +255,8 @@ export function configuredOption(field: ReviewOptionField | undefined, written: 
 }
 export function showOfValue(field: ReviewOptionField | undefined, written: string | undefined): ReviewShow | undefined {
   const option = configuredOption(field, written)
-  const set = option ? field?.shows?.[option] : undefined
-  if (set) return set
+  const set = option && field?.shows && Object.hasOwn(field.shows, option) ? field.shows[option] : undefined
+  if (isReviewShow(set)) return set
   const mode = reviewModeOf(written)
   return mode ? modeShow[mode] : undefined
 }
@@ -384,7 +380,8 @@ export function headingText(heading: string, reviewedPi: string) {
 const setupPatterns = new Map<string, HeadingPatterns>()
 function patternsFor(setup: PiFormSetup | undefined): HeadingPatterns {
   if (!setup) return builtInPatterns
-  const configured: HeadingWord[] = setup.fields.filter((field) => field.heading.trim()).map((field) => ({ section: field.id, pattern: headingPattern(field.heading), inline: true }))
+  // PIR-20: the headings in use first, then those of removed or renamed fields, so their text never lands in another field.
+  const configured: HeadingWord[] = [...setup.fields, ...(setup.former ?? [])].filter((field) => field.heading.trim()).map((field) => ({ section: field.id, pattern: headingPattern(field.heading), inline: true }))
   const key = JSON.stringify(configured)
   let found = setupPatterns.get(key)
   if (!found) { found = patternsOf([...configured, ...headingWords]); if (setupPatterns.size > 20) setupPatterns.clear(); setupPatterns.set(key, found) }

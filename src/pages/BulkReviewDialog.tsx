@@ -40,7 +40,7 @@ const kindLabel: Record<RowKind, string> = { post: 'Post', replace: 'Replace', u
 const kindTone: Record<RowKind, 'open' | 'warning' | 'neutral' | 'danger'> = { post: 'open', replace: 'warning', unchanged: 'neutral', blocked: 'danger' }
 function resultDetail(row: BulkRow, result: RowResult) {
   if (result.kind === 'blocked') return result.reason
-  if (result.kind === 'unchanged') return 'Same as your review: not written.'
+  if (result.kind === 'unchanged') return row.start.from === 'other' ? `Same as ${row.start.comment?.author ?? 'the other'}’s review: not written. Change a field to post your own.` : 'Same as your review: not written.'
   if (result.kind === 'replace') return `Replaces your review of ${formatDateTime(row.target.replace!.date)}.`
   if (row.start.from === 'old') return `${oldFormatStays}.`
   if (row.start.from === 'other' && row.start.comment) return `New comment (${row.start.comment.author}’s review stays).`
@@ -51,7 +51,7 @@ const ids = (list: readonly BulkRow[]) => list.map((row) => `#${row.target.item.
 // PIR-84, PIR-130: what saving does — in the pop-up's ⓘ.
 export const bulkNote = 'Each Feature gets its own review, every field in its own row, preloaded from its review of this PI (yours, else the latest one, else your old-format comment; a Feature without one starts with the form’s defaults): a new comment where you have no review of this PI yet, your review replaced where you have one, nothing written where the review would stay the same.'
 
-export function BulkReviewDialog({ writing, blocked, blockOf, onPost, onClose }: { writing: BulkWriting; blocked: string; blockOf: (item: BulkRow['target']['item']) => string; onPost: (jobs: BulkJob[], skipped: BulkOutcome[]) => void; onClose: () => void }) {
+export function BulkReviewDialog({ writing, blocked, blockOf, onPost, onClose }: { writing: BulkWriting; blocked: string; blockOf: (item: BulkRow['target']['item']) => string; onPost: (jobs: BulkJob[], skipped: BulkOutcome[]) => boolean; onClose: () => void }) {
   const { pi, setup, moveNote, moveShort, moveWarn, problem, initial } = writing
   const [rows, setRows] = useState(writing.rows)
   const [all, setAll] = useState<Record<string, string>>({})
@@ -65,6 +65,7 @@ export function BulkReviewDialog({ writing, blocked, blockOf, onPost, onClose }:
   const results = rows.map((row) => rowResultOf(row, setup, blockOf(row.target.item), initial.reviewedPi))
   const pick = (kind: RowKind) => rows.filter((_, index) => results[index].kind === kind)
   const writes = rows.flatMap((row, index) => results[index].kind === 'post' || results[index].kind === 'replace' ? [{ row, result: results[index] }] : [])
+  const copied = pick('post').filter((row) => row.start.from === 'other')
   const problems = writes.flatMap(({ row, result }) => result.problems.map((text) => `#${row.target.item.id}: ${text}`))
   const stop = blocked || problem || (!writes.length ? 'Nothing to write: every review is unchanged or blocked.' : '')
   const why = stop || (tried && problems.length ? 'Fix the rows marked first.' : '')
@@ -96,7 +97,8 @@ export function BulkReviewDialog({ writing, blocked, blockOf, onPost, onClose }:
     if (sent.current) return
     sent.current = true
     setConfirming(false)
-    onPost(writes.map(({ row, result }) => ({ target: row.target, form: result.form, text: result.text })),
+    // PIR-37: refused while another bulk post runs: this one can be sent again.
+    sent.current = onPost(writes.map(({ row, result }) => ({ target: row.target, form: result.form, text: result.text })),
       rows.flatMap((row, index): BulkOutcome[] => results[index].kind === 'unchanged' ? [{ item: row.target.item, result: 'unchanged' }] : results[index].kind === 'blocked' ? [{ item: row.target.item, result: 'blocked', reason: results[index].reason }] : []))
   }
 
@@ -138,7 +140,8 @@ export function BulkReviewDialog({ writing, blocked, blockOf, onPost, onClose }:
     if ((column.id === 'movePi' || column.id === 'moveReason') && row.values.move !== 'Yes') return <td key={column.id}><span className="muted">{column.id === 'moveReason' && row.values.moveReason.trim() ? 'Kept, not posted with No' : '—'}</span></td>
     if (column.id === 'movePi') return <td key={column.id}><input aria-label={name} value={value} required onKeyDown={onKeyDown} onChange={(event) => setRow(index, column.id, event.target.value)} /></td>
     if (column.id === 'moveReason') return <td key={column.id}><textarea rows={2} aria-label={name} value={value} onKeyDown={onKeyDown} onChange={(event) => setRow(index, column.id, event.target.value)} /></td>
-    return <td key={column.id}><select aria-label={name} required={column.required} value={value} onKeyDown={onKeyDown} onChange={(event) => setRow(index, column.id, event.target.value)}>{!value && <option value="">Choose…</option>}{optionsOf(column.id).map((option) => <option key={option}>{option}</option>)}</select></td>
+    const missingChoice = tried && column.required && !value
+    return <td key={column.id}><select aria-label={name} required={column.required} aria-invalid={missingChoice || undefined} value={value} onKeyDown={onKeyDown} onChange={(event) => setRow(index, column.id, event.target.value)}>{!value && <option value="">Choose…</option>}{optionsOf(column.id).map((option) => <option key={option}>{option}</option>)}</select>{missingChoice && <small className="danger-text">Choose a value.</small>}</td>
   }
   const current = rows[active], currentResult = results[active]
   const counts = [[pick('post').length, 'new'], [pick('replace').length, 'replaced'], [pick('unchanged').length, 'unchanged (not written)'], [pick('blocked').length, 'blocked']] as const
@@ -165,9 +168,10 @@ export function BulkReviewDialog({ writing, blocked, blockOf, onPost, onClose }:
           })}</tbody>
         </table></div>
         {current && currentResult && <section className="pir-review-preview pir-bulk-preview" aria-label="Preview">
-          <h3>Preview of #{current.target.item.id} <Info iconOnly label="About the preview">The comment of the active row (click or focus a row), as it will look in Azure DevOps: the heading “Feature Review for” the reviewed PI first, then a bulleted list. The last line marks it as posted from this app.</Info></h3>
+          <h3>Preview of #{current.target.item.id} <Info iconOnly label="About the preview">The comment of the active row, as it will look in Azure DevOps.</Info></h3>
           <ReviewPreview heading={reviewHeadingFor(currentResult.form)} blocks={reviewBlocks(currentResult.form, setup)} />
         </section>}
+        {writing.waiting && <Notice tone="warning">{writing.waiting}</Notice>}
         {tried && problems.length > 0 && <Notice tone="error">{problems.join(' ')}</Notice>}
       </div>
       <div className="modal-actions"><WriteBlocked reason={why} /><button type="button" className="ghost" onClick={onClose}>Cancel</button><button type="submit" className="primary" disabled={Boolean(stop)} title={stop || undefined}>Post to {features(writes.length)}</button></div>
@@ -180,11 +184,12 @@ export function BulkReviewDialog({ writing, blocked, blockOf, onPost, onClose }:
       <p>In Azure DevOps, as you (your PAT), each Feature with its own review:</p>
       <ul>
         {pick('post').length > 0 && <li>A new comment in the Discussion of {features(pick('post').length)}: {ids(pick('post'))}.</li>}
+        {copied.length > 0 && <li>Started from another person’s review, with your changes: {ids(copied)}.</li>}
         {pick('replace').length > 0 && <li>Your review comment replaced on {features(pick('replace').length)}: {ids(pick('replace'))}.</li>}
         {pick('unchanged').length > 0 && <li>Not written (unchanged): {ids(pick('unchanged'))}.</li>}
         {pick('blocked').length > 0 && <li>Not written (blocked): {ids(pick('blocked'))}.</li>}
       </ul>
-      <p className="muted">It runs in the background (the top bar), 3 Features at a time; a Feature that fails does not stop the others and can be retried (Retry failed). A new comment cannot be deleted from this app.</p>
+      <p className="muted">It runs in the background, 3 Features at a time. A failed Feature can be retried (Retry failed). A posted comment cannot be deleted from this app.</p>
       <div className="modal-actions"><button type="button" className="ghost" onClick={() => setConfirming(false)}>Cancel</button><button type="button" className="primary" onClick={post}>Post review to {features(writes.length)}</button></div>
     </Modal>}
   </Modal>

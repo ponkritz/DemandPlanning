@@ -11,7 +11,7 @@
 // request edits those shared lines.
 // Usage: node scripts/release-changes.mjs --check            validate the waiting notes
 //        node scripts/release-changes.mjs --apply [date]     write the release; prints the new version, or nothing
-//        node scripts/release-changes.mjs --counts           write the counts of DFMEA.md §7 and KNOWN-ISSUES.md
+//        node scripts/release-changes.mjs --counts           write the counts of the DFMEA.md summary and KNOWN-ISSUES.md
 //        node scripts/release-changes.mjs --pr-check <base>  a pull request adds a note and leaves the version alone
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -25,9 +25,11 @@ export const changesDir = 'docs/changes'
 // A note: "---\nbump: minor\n---\n" then the text (at least one "- " line). The name: lower-case letters, digits, hyphens.
 export function parseChange(text, file = 'note') {
   if (!/^[a-z0-9][a-z0-9-]{0,79}\.md$/.test(file.split('/').pop())) throw new Error(`${file}: name it with lower-case letters, digits and hyphens, ending .md`)
-  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(text)
+  const match = /^\uFEFF?---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(text)
   if (!match) throw new Error(`${file}: start with front matter "---\\nbump: minor\\n---"`)
-  const fields = Object.fromEntries(match[1].split(/\r?\n/).filter((line) => line.trim()).map((line) => { const at = line.indexOf(':'); return [line.slice(0, at).trim(), line.slice(at + 1).trim()] }))
+  const lines = match[1].split(/\r?\n/).filter((line) => line.trim()).map((line) => { const at = line.indexOf(':'); return [line.slice(0, at).trim(), line.slice(at + 1).trim()] })
+  const fields = Object.fromEntries(lines)
+  if (lines.length !== Object.keys(fields).length) throw new Error(`${file}: write bump once`)
   if (!bumps.includes(fields.bump)) throw new Error(`${file}: bump must be major, minor or patch`)
   const body = match[2].replace(/\r\n/g, '\n').trim()
   if (!/^- \S/m.test(body)) throw new Error(`${file}: list at least one change as a "- " line`)
@@ -36,6 +38,7 @@ export function parseChange(text, file = 'note') {
 }
 
 export function nextVersion(version, kinds) {
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`package.json: the version ${version} is not x.y.z`)
   const [major, minor, patch] = version.split('.').map(Number)
   const top = Math.max(...kinds.map((kind) => bumps.indexOf(kind)))
   if (top === 2) return `${major + 1}.0.0`
@@ -47,7 +50,9 @@ export function nextVersion(version, kinds) {
 export const prOf = (subject) => /\(#(\d+)\)\s*$/.exec(subject ?? '')?.[1]
 
 // DOC-15: the author's name of that commit (never an email); without markdown signs, so the entry stays one line of text.
-export const byAuthor = (name) => { const clean = (name ?? '').replace(/[^\p{L}\p{N} .'’-]/gu, ' ').replace(/\s+/g, ' ').trim().replace(/\.+$/, '').slice(0, 80); return clean ? ` by ${clean}` : '' }
+// The app's author merges with these GitHub accounts: the documents name the person, not the account.
+const authorOf = { ponkritz: 'Krithikha', 'neurolooom-eng': 'Krithikha' }
+export const byAuthor = (account) => { const name = Object.hasOwn(authorOf, account ?? '') ? authorOf[account] : account; const clean = (name ?? '').replace(/[^\p{L}\p{N} .'’-]/gu, ' ').replace(/\s+/g, ' ').trim().replace(/\.+$/, '').slice(0, 80); return clean ? ` by ${clean}` : '' }
 
 // The new entry goes above the newest "## vX.Y.Z — date" heading; each note ends with its PR unless it names it.
 export function withEntry(notes, version, date, changes) {
@@ -74,18 +79,26 @@ function replaceLine(text, pattern, line, what) {
   if (found.length !== 1) throw new Error(`${what}: expected one count line, found ${found.length}`)
   return text.replace(new RegExp(pattern.source, 'm'), () => line)
 }
-export const withDfmeaCount = (text) => replaceLine(text, /^\| Failure modes analysed \| \d+ \|/, `| Failure modes analysed | ${[...text.matchAll(/^\| DF-\d+ \|/gm)].length} |`, 'DFMEA.md')
-export function withIssueCounts(text) {
+export function withDfmeaCount(text) {
+  const rows = [...text.matchAll(/^\| DF-\d+ \|.*$/gm)].map((match) => match[0].split(/(?<!\\)\|/).slice(1, -1).map((cell) => cell.trim()))
+  const residual = (row) => Number(/(\d+)\D*$/.exec(row[10] ?? '')?.[1] ?? 0)
+  const counts = [['With S = 5', (row) => row[5] === '5'], ['Initial RPN ≥ 40', (row) => Number(row[8]) >= 40], ['Residual RPN ≥ 15', (row) => residual(row) >= 15]]
+  let out = replaceLine(text, /^\| Failure modes analysed \| \d+ \|/, `| Failure modes analysed | ${rows.length} |`, 'DFMEA.md')
+  for (const [name, test] of counts) if (out.includes(`\n| ${name} |`)) out = replaceLine(out, new RegExp(`^\\| ${name} \\| \\d+ \\|`), `| ${name} | ${rows.filter(test).length} |`, `DFMEA.md, ${name}`)
+  return out
+}
+// KNOWN-ISSUES.md holds the count line and the open rows, FIXED-ISSUES.md the fixed ones (DOC-30).
+export function withIssueCounts(text, fixedText) {
   const counts = {}
   let section = ''
-  for (const line of text.split(/\r?\n/)) {
+  for (const line of `${text}\n${fixedText}`.split(/\r?\n/)) {
     if (/^#{2,4} /.test(line)) section = /^#### Scope/.test(line) ? 'scope' : /^### (\d\.\d)/.exec(line)?.[1] ?? ''
     const id = /^\| (KB|OI|R|LIM)-\d+ \|/.exec(line)
     if (id) counts[`${section} ${id[1]}`] = (counts[`${section} ${id[1]}`] ?? 0) + 1
   }
   const known = ['1.1 KB', '1.2 OI', '1.3 R', '1.4 LIM', 'scope LIM', '2.1 KB', '2.2 OI', '2.3 R', '2.4 LIM']
   const stray = Object.keys(counts).filter((key) => !known.includes(key))
-  if (stray.length) throw new Error(`KNOWN-ISSUES.md: rows in a table of another kind (section and kind: ${stray.join(', ')})`)
+  if (stray.length) throw new Error(`KNOWN-ISSUES.md / FIXED-ISSUES.md: rows in a table of another kind (section and kind: ${stray.join(', ')})`)
   const [kb, oi, risks, limits, scope, fixedKb, fixedOi, fixedRisks, fixedLimits] = known.map((key) => counts[key] ?? 0)
   const some = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
   return replaceLine(text, /^\*\*Open: .*? · Fixed: \d+\*\* \([^)]*\)/, `**Open: ${some(kb, 'known bug')}, ${some(oi, 'open issue')}, ${some(risks, 'accepted residual risk')}, ${some(limits, 'accepted limitation')} (and ${some(scope, 'scope note')}) · Fixed: ${fixedKb + fixedOi + fixedRisks + fixedLimits}** (${some(fixedKb, 'bug')}, ${some(fixedOi, 'open issue')}, ${some(fixedRisks, 'residual risk')}, ${some(fixedLimits, 'limitation')})`, 'KNOWN-ISSUES.md')
@@ -115,11 +128,12 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       for (const note of notes) rmSync(path(note.file))
       console.log(version)
     } else if (mode === '--counts') {
-      for (const [file, write] of [['docs/DFMEA.md', withDfmeaCount], ['docs/KNOWN-ISSUES.md', withIssueCounts]]) writeFileSync(path(file), write(readFileSync(path(file), 'utf8')))
+      for (const [file, write] of [['docs/DFMEA.md', withDfmeaCount], ['docs/KNOWN-ISSUES.md', (text) => withIssueCounts(text, readFileSync(path('docs/FIXED-ISSUES.md'), 'utf8'))]]) writeFileSync(path(file), write(readFileSync(path(file), 'utf8')))
     } else if (mode === '--pr-check') {
       const base = process.argv[3] ?? ''
       if (!/^[0-9a-f]{40}$/.test(base)) throw new Error('give the base commit (40 hex characters)')
       const added = git('diff', '--name-only', '--diff-filter=A', `${base}...HEAD`, '--', changesDir).split('\n').filter((file) => file.endsWith('.md') && !file.endsWith('/README.md'))
+      const deep = added.filter((file) => file.slice(changesDir.length + 1).includes('/'))
       // A base without package.json is the first import of the app into a repository: no version to keep.
       const baseFiles = git('ls-tree', '--name-only', base).split('\n')
       const baseVersion = baseFiles.includes('package.json') ? JSON.parse(git('show', `${base}:package.json`)).version : undefined
@@ -128,6 +142,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
       const before = versionToKeep(baseVersion, git('log', '--format=%s', `${base}..HEAD`).split('\n'))
       const now = JSON.parse(readFileSync(path('package.json'), 'utf8')).version
       const problems = []
+      if (deep.length) problems.push(`Move ${deep.join(', ')} to ${changesDir}/: a note in a folder below it is not released.`)
       if (!added.length) problems.push(`Add a change note ${changesDir}/<name>.md (see ${changesDir}/README.md).`)
       if (before !== undefined && before !== now) problems.push(`Leave the version in package.json at ${before}: CI sets it from the change notes after the merge.`)
       readNotes()

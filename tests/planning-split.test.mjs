@@ -2,8 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { applyPlanningData, parsePlanning, planningData, serializePlanning } from '../src/gitStorage.ts'
 import * as gitStorage from '../src/gitStorage.ts'
-import { blobSha, isPlanningPath, joinPlanning, partOfPath, partPath, partPaths, planningParts, readPlanning, serializePart, setupFolderOf, splitPlanning, writePlanning } from '../src/planningSplit.ts'
+import { blobSha, changedParts, isPlanningPath, keepAllowed, partRights, joinPlanning, partOfPath, partPath, partPaths, planningParts, readPlanning, serializePart, setupFolderOf, splitPlanning, writePlanning } from '../src/planningSplit.ts'
 import { fileLabel, pagesOfFile } from '../src/gitWatch.ts'
+import { actions as actionGroups } from '../src/access.ts'
+import { maySavePart, setPlanningRights } from '../src/accessSave.ts'
+import { replacedCapacityValues, replacedText } from '../src/capacity.ts'
 import { fakeGitHub } from '../e2e/fakeGitHub.mjs'
 
 // GIT-41…GIT-45: the planning data as one file per part in setup/ next to the configured data file. Synthetic data only.
@@ -163,4 +166,53 @@ test('GIT-41: a part file in Git is planning data for the newer-data check and t
   assert.deepEqual(pagesOfFile('setup/capacity.json', 'planning-data.json'), { pages: ['admin:*', 'people'], quiet: 'planning', loader: 'planning' })
   assert.deepEqual(pagesOfFile('data/setup/people.json', 'data/planning-data.json').loader, 'planning')
   assert.deepEqual(pagesOfFile('planning-data.json', 'planning-data.json').loader, 'planning')
+})
+
+test('TC-GIT-64: a save writes only the parts the person may change, keeps the others as loaded and names them (GIT-69)', async () => {
+  const mayOnly = (...list) => (part) => list.includes(part)
+  const before = planningData(state)
+  const mixed = planningData({ ...state, tableDefaults: { defaultDensity: 'comfortable' }, capacitySettings: { ...state.capacitySettings, hoursPerDay: 6 } })
+  assert.deepEqual(changedParts(mixed, before, mayOnly('table-defaults')), { allowed: ['table-defaults'], leftOut: ['capacity'] })
+  assert.deepEqual(changedParts(before, before, () => false), { allowed: [], leftOut: [] })
+  // Later saves: the part without a right is not written, also when its file is missing in Git.
+  const github = fakeGitHub({ files: splitFiles(before) })
+  github.put('setup/people.json', null)
+  const read = await readPlanning(config, 'token', github.fetch)
+  const saved = await writePlanning(config, 'token', mixed, read, 'x', github.fetch, { loaded: before, may: mayOnly('table-defaults') })
+  assert.deepEqual(saved.written, ['table-defaults']); assert.deepEqual(github.writes.at(-1).paths, ['setup/table-defaults.json'])
+  assert.equal(JSON.parse(github.read('setup/capacity.json')).capacitySettings.hoursPerDay, 8)
+  const count = github.writes.length
+  assert.equal(await writePlanning(config, 'token', mixed, saved.base, 'x', github.fetch, { loaded: before, may: () => false }), null, 'no right at all: nothing is written')
+  assert.equal(github.writes.length, count)
+  // The move from the single file writes every part, so nothing is lost: a part without a right as it was loaded.
+  const single = fakeGitHub({ files: { 'planning-data.json': oldText } })
+  const moved = await writePlanning(config, 'token', mixed, await readPlanning(config, 'token', single.fetch), 'move', single.fetch, { loaded: before, may: mayOnly('table-defaults') })
+  assert.equal(moved.written.length, 7)
+  assert.equal(JSON.parse(single.read('setup/capacity.json')).capacitySettings.hoursPerDay, 8, 'as loaded, not as changed here')
+  assert.equal(JSON.parse(single.read('setup/table-defaults.json')).tableDefaults.defaultDensity, 'comfortable')
+  const refused = fakeGitHub({ files: { 'planning-data.json': oldText } })
+  assert.equal(await writePlanning(config, 'token', mixed, await readPlanning(config, 'token', refused.fetch), 'move', refused.fetch, { loaded: before, may: () => false }), null)
+  // Nothing in Git yet: a part without a right is not made up.
+  assert.equal(keepAllowed(mixed, null, mayOnly('people')).capacitySettings, undefined)
+  // Every part has a right, and each right exists; without the roles nobody saves a part.
+  const known = new Set(actionGroups.map((entry) => entry.key))
+  for (const { part } of planningParts) { assert.ok(partRights[part].length); for (const right of partRights[part]) assert.ok(known.has(right), right) }
+  setPlanningRights(null); assert.equal(maySavePart('people'), false)
+  setPlanningRights((right) => right === 'capacity.time'); assert.equal(maySavePart('capacity'), true); assert.equal(maySavePart('people'), false)
+  setPlanningRights(null)
+})
+const splitFiles = (data) => Object.fromEntries(Object.entries(splitPlanning(data)).map(([part, text]) => [partPath('planning-data.json', part), text]))
+
+test('TC-SET-50: capacity values read from Git that are not valid are named with the value used (SET-81)', async () => {
+  const wrong = { ...state.capacitySettings, hoursPerDay: 'eight', overloadedAt: 70, planLockDay: 40 }
+  const expected = [['Funded hours per day', 'eight', '8'], ['Overloaded above (%)', '70', '100'], ['Last day to update the plan', '40', '5']]
+  const rows = (list) => list.map((entry) => [entry.label, entry.stored, entry.used])
+  assert.deepEqual(rows(replacedCapacityValues(wrong)), expected)
+  assert.deepEqual(replacedCapacityValues(state.capacitySettings), []); assert.deepEqual(replacedCapacityValues({}), [], 'a missing value is an older file, not a wrong one'); assert.deepEqual(replacedCapacityValues(undefined), [])
+  assert.deepEqual(rows(replacedCapacityValues({ hoursPerDay: '7.5', defaultJoinedOn: '2026-13-01', npraHoursPerMonth: null })), [['NPRA maximum (h)', 'null', '20'], ['Time tracking started', '2026-13-01', '2026-05-01']], 'a number kept as text is valid')
+  assert.equal(replacedText(replacedCapacityValues({ hoursPerDay: 0 })), 'Funded hours per day: 0 is not valid, 8 is used')
+  const parts = fakeGitHub({ files: { 'setup/capacity.json': JSON.stringify({ schema: 1, part: 'capacity', capacitySettings: wrong }) } })
+  assert.deepEqual(rows((await readPlanning(config, 'token', parts.fetch)).replaced), expected)
+  const single = fakeGitHub({ files: { 'planning-data.json': JSON.stringify({ schema: 1, capacitySettings: wrong }) } })
+  assert.deepEqual(rows((await readPlanning(config, 'token', single.fetch)).replaced), expected, 'the single file too')
 })

@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1716" height="1028" viewBox="0 0 1716 1028" font-family="Inter,Segoe UI,Arial,sans-serif">
+<title>From view to view: which page feeds which</title>
+<defs><marker id="end0" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#526070"/></marker><marker id="end1" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#8a6100"/></marker><marker id="end2" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2563a8"/></marker><marker id="end3" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2f7d4f"/></marker><marker id="end4" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#7e3fa3"/></marker><marker id="end5" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b4540a"/></marker></defs>
+<rect width="1716" height="1028" fill="#f6f8fa"/>
+<text x="118" y="40" font-size="13" font-weight="700" letter-spacing="1.2" fill="#526070" text-anchor="middle">DATA COMES FROM</text>
+<text x="414" y="40" font-size="13" font-weight="700" letter-spacing="1.2" fill="#526070" text-anchor="middle">SET UP, OWN TABLES</text>
+<text x="710" y="40" font-size="13" font-weight="700" letter-spacing="1.2" fill="#526070" text-anchor="middle">ENTER AND FETCH</text>
+<text x="1006" y="40" font-size="13" font-weight="700" letter-spacing="1.2" fill="#526070" text-anchor="middle">PLAN</text>
+<text x="1302" y="40" font-size="13" font-weight="700" letter-spacing="1.2" fill="#526070" text-anchor="middle">CHECK AND REVIEW</text>
+<text x="1598" y="40" font-size="13" font-weight="700" letter-spacing="1.2" fill="#526070" text-anchor="middle">SEE THE WHOLE</text>
+<path class="flow" d="M206 448C266 448 266 481 326 481L502 481C557.5 481 557.5 530 613 530" fill="none" stroke="#526070" stroke-width="1.8" marker-end="url(#end0)"/>
+<path class="flow" d="M206 428C266 428 266 439 326 439L502 439C562 439 562 465 622 465L798 465C853.5 465 853.5 471 909 471" fill="none" stroke="#526070" stroke-width="1.8" marker-end="url(#end0)"/>
+<path class="flow" d="M206 408C266 408 266 324 326 324L502 324C557.5 324 557.5 271 613 271" fill="none" stroke="#526070" stroke-width="1.8" marker-end="url(#end0)"/>
+<path class="flow" d="M206 609C266 609 266 602 326 602L502 602C557.5 602 557.5 644 613 644" fill="none" stroke="#526070" stroke-width="1.8" marker-end="url(#end0)"/>
+<path class="flow" d="M206 677C266 677 266 644 326 644L502 644C557.5 644 557.5 664 613 664" fill="none" stroke="#526070" stroke-width="1.8" marker-end="url(#end0)"/>
+<path class="flow" d="M206 758C266 758 266 686 326 686L502 686C557.5 686 557.5 684 613 684" fill="none" stroke="#526070" stroke-width="1.8" marker-end="url(#end0)"/>
+<path class="flow" d="M206 778C261.5 778 261.5 821 317 821" fill="none" stroke="#526070" stroke-width="1.8" marker-end="url(#end0)"/>
+<path class="flow" d="M502 741C557.5 741 557.5 704 613 704" fill="none" stroke="#8a6100" stroke-width="1.8" marker-end="url(#end1)"/>
+<path class="flow" d="M502 384C562 384 562 423 622 423L798 423C853.5 423 853.5 451 909 451" fill="none" stroke="#8a6100" stroke-width="1.8" marker-end="url(#end1)"/>
+<path class="flow" d="M502 529C557.5 529 557.5 550 613 550" fill="none" stroke="#8a6100" stroke-width="1.8" marker-end="url(#end1)"/>
+<path class="flow" d="M502 549C562 549 562 597 622 597L798 597C853.5 597 853.5 675 909 675" fill="none" stroke="#8a6100" stroke-width="1.8" marker-end="url(#end1)"/>
+<path class="flow" d="M502 921C562 921 562 868 622 868L798 868C853.5 868 853.5 695 909 695" fill="none" stroke="#8a6100" stroke-width="1.8" marker-end="url(#end1)"/>
+<path class="flow" d="M798 550C853.5 550 853.5 655 909 655" fill="none" stroke="#2563a8" stroke-width="1.8" marker-end="url(#end2)"/>
+<path class="flow" d="M798 530C858 530 858 575 918 575L1094 575C1154 575 1154 590 1214 590L1390 590C1445.5 590 1445.5 541 1501 541" fill="none" stroke="#2563a8" stroke-width="1.8" marker-end="url(#end2)"/>
+<path class="flow" d="M502 801C557.5 801 557.5 724 613 724" fill="none" stroke="#8a6100" stroke-width="1.8" marker-end="url(#end1)"/>
+<path class="flow" d="M502 841C562 841 562 826 622 826L798 826C858 826 858 917 918 917L1094 917C1154 917 1154 988 1214 988L1390 988C1445.5 988 1445.5 886 1501 886" fill="none" stroke="#8a6100" stroke-width="1.8" marker-end="url(#end1)"/>
+<path class="flow" d="M502 821C562 821 562 784 622 784L798 784C858 784 858 847 918 847L1094 847C1154 847 1154 884 1214 884L1390 884C1445.5 884 1445.5 561 1501 561" fill="none" stroke="#8a6100" stroke-width="1.8" marker-end="url(#end1)"/>
+<path class="flow" d="M798 664C853.5 664 853.5 491 909 491" fill="none" stroke="#2563a8" stroke-width="1.8" marker-end="url(#end2)"/>
+<path class="flow" d="M798 684C858 684 858 752 918 752L1094 752C1154 752 1154 800 1214 800L1390 800C1445.5 800 1445.5 732 1501 732" fill="none" stroke="#2563a8" stroke-width="1.8" marker-end="url(#end2)"/>
+<path class="flow" d="M798 704C858 704 858 794 918 794L1094 794C1154 794 1154 842 1214 842L1390 842C1445.5 842 1445.5 866 1501 866" fill="none" stroke="#2563a8" stroke-width="1.8" marker-end="url(#end2)"/>
+<path class="flow" d="M1094 451C1149.5 451 1149.5 368 1205 368" fill="none" stroke="#2f7d4f" stroke-width="1.8" marker-end="url(#end3)"/>
+<path class="flow" d="M1094 491C1149.5 491 1149.5 493 1205 493" fill="none" stroke="#2f7d4f" stroke-width="1.8" marker-end="url(#end3)"/>
+<path class="flow" d="M1094 431C1149.5 431 1149.5 286 1205 286" fill="none" stroke="#2f7d4f" stroke-width="1.8" marker-end="url(#end3)"/>
+<path class="flow" d="M1094 471C1154 471 1154 438 1214 438L1390 438C1445.5 438 1445.5 434 1501 434" fill="none" stroke="#2f7d4f" stroke-width="1.8" marker-end="url(#end3)"/>
+<path class="flow" d="M1094 511C1154 511 1154 548 1214 548L1390 548C1445.5 548 1445.5 692 1501 692" fill="none" stroke="#2f7d4f" stroke-width="1.8" marker-end="url(#end3)"/>
+<path class="flow" d="M798 261C858 261 858 199 918 199L1094 199C1149.5 199 1149.5 107 1205 107" fill="none" stroke="#2563a8" stroke-width="1.8" marker-end="url(#end2)"/>
+<path class="flow" d="M798 281C858 281 858 261 918 261L1094 261C1154 261 1154 231 1214 231L1390 231C1445.5 231 1445.5 521 1501 521" fill="none" stroke="#2563a8" stroke-width="1.8" marker-end="url(#end2)"/>
+<path class="flow" d="M1094 705C1154 705 1154 758 1214 758L1390 758C1445.5 758 1445.5 846 1501 846" fill="none" stroke="#2f7d4f" stroke-width="1.8" marker-end="url(#end3)"/>
+<path class="flow" d="M1094 685C1154 685 1154 716 1214 716L1390 716C1445.5 716 1445.5 712 1501 712" fill="none" stroke="#2f7d4f" stroke-width="1.8" marker-end="url(#end3)"/>
+<path class="flow" d="M1094 645C1154 645 1154 632 1214 632L1390 632C1445.5 632 1445.5 454 1501 454" fill="none" stroke="#2f7d4f" stroke-width="1.8" marker-end="url(#end3)"/>
+<path class="flow" d="M1390 286C1445.5 286 1445.5 394 1501 394" fill="none" stroke="#7e3fa3" stroke-width="1.8" marker-end="url(#end4)"/>
+<path class="flow" d="M1390 368C1445.5 368 1445.5 414 1501 414" fill="none" stroke="#7e3fa3" stroke-width="1.8" marker-end="url(#end4)"/>
+<path class="flow" d="M1390 493C1445.5 493 1445.5 613 1501 613" fill="none" stroke="#7e3fa3" stroke-width="1.8" marker-end="url(#end4)"/>
+<path class="flow" d="M1094 665C1154 665 1154 674 1214 674L1390 674C1445.5 674 1445.5 633 1501 633" fill="none" stroke="#2f7d4f" stroke-width="1.8" marker-end="url(#end3)"/>
+<rect x="30" y="393" width="176" height="70" rx="10" fill="#526070"/><text class="view" x="118" y="433" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Azure DevOps cloud</text>
+<rect x="30" y="586" width="176" height="46" rx="10" fill="#526070"/><text class="view" x="118" y="614" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">On-premises servers</text>
+<rect x="30" y="654" width="176" height="46" rx="10" fill="#526070"/><text class="view" x="118" y="682" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Windchill</text>
+<rect x="30" y="743" width="176" height="50" rx="10" fill="#526070"/><text class="view" x="118" y="773" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Files you upload</text>
+<rect x="326" y="361" width="176" height="46" rx="10" fill="#8a6100"/><text class="view" x="414" y="389" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Feature setup</text>
+<rect x="326" y="718" width="176" height="46" rx="10" fill="#8a6100"/><text class="view" x="414" y="746" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Streams</text>
+<rect x="326" y="786" width="176" height="70" rx="10" fill="#8a6100"/><text class="view" x="414" y="826" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">On-Demand</text>
+<rect x="326" y="514" width="176" height="50" rx="10" fill="#8a6100"/><text class="view" x="414" y="544" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Capacity &amp; time</text>
+<rect x="326" y="898" width="176" height="46" rx="10" fill="#8a6100"/><text class="view" x="414" y="926" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">People &amp; access</text>
+<rect x="622" y="629" width="176" height="110" rx="10" fill="#2563a8"/><text class="view" x="710" y="689" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Release details</text>
+<rect x="622" y="515" width="176" height="50" rx="10" fill="#2563a8"/><text class="view" x="710" y="545" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Time Writing</text>
+<rect x="622" y="246" width="176" height="50" rx="10" fill="#2563a8"/><text class="view" x="710" y="276" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">My Tasks [Board]</text>
+<rect x="918" y="416" width="176" height="110" rx="10" fill="#2f7d4f"/><text class="view" x="1006" y="476" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Backlogs</text>
+<rect x="918" y="630" width="176" height="90" rx="10" fill="#2f7d4f"/><text class="view" x="1006" y="680" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Team Capacity</text>
+<rect x="1214" y="470" width="176" height="46" rx="10" fill="#7e3fa3"/><text class="view" x="1302" y="498" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Backlog Health</text>
+<rect x="1214" y="263" width="176" height="46" rx="10" fill="#7e3fa3"/><text class="view" x="1302" y="291" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">My PI Review</text>
+<rect x="1214" y="330.5" width="176" height="75" rx="10" fill="#7e3fa3"/><text class="view" x="1302" y="356" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Risks,</text><text x="1302" y="373" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Improvements,</text><text x="1302" y="390" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">AI Initiatives</text>
+<rect x="1214" y="84" width="176" height="46" rx="10" fill="#7e3fa3"/><text class="view" x="1302" y="112" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Sprint check</text>
+<rect x="1510" y="598" width="176" height="50" rx="10" fill="#b4540a"/><text class="view" x="1598" y="628" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Home</text>
+<rect x="1510" y="379" width="176" height="90" rx="10" fill="#b4540a"/><text class="view" x="1598" y="429" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">PI Review</text>
+<rect x="1510" y="677" width="176" height="70" rx="10" fill="#b4540a"/><text class="view" x="1598" y="717" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Pulse Check</text>
+<rect x="1510" y="831" width="176" height="70" rx="10" fill="#b4540a"/><text class="view" x="1598" y="871" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">Dashboards</text>
+<rect x="1510" y="506" width="176" height="70" rx="10" fill="#b4540a"/><text class="view" x="1598" y="546" font-size="14" font-weight="700" fill="#fff" text-anchor="middle">My dashboard</text>
+<circle cx="598" cy="530" r="9" fill="#fff" stroke="#526070" stroke-width="1.4"/><text x="598" y="534" font-size="11" font-weight="700" fill="#526070" text-anchor="middle">1</text>
+<circle cx="894" cy="471" r="9" fill="#fff" stroke="#526070" stroke-width="1.4"/><text x="894" y="475" font-size="11" font-weight="700" fill="#526070" text-anchor="middle">2</text>
+<circle cx="598" cy="271" r="9" fill="#fff" stroke="#526070" stroke-width="1.4"/><text x="598" y="275" font-size="11" font-weight="700" fill="#526070" text-anchor="middle">3</text>
+<circle cx="598" cy="644" r="9" fill="#fff" stroke="#526070" stroke-width="1.4"/><text x="598" y="648" font-size="11" font-weight="700" fill="#526070" text-anchor="middle">4</text>
+<circle cx="598" cy="664" r="9" fill="#fff" stroke="#526070" stroke-width="1.4"/><text x="598" y="668" font-size="11" font-weight="700" fill="#526070" text-anchor="middle">5</text>
+<circle cx="598" cy="684" r="9" fill="#fff" stroke="#526070" stroke-width="1.4"/><text x="598" y="688" font-size="11" font-weight="700" fill="#526070" text-anchor="middle">6</text>
+<circle cx="302" cy="821" r="9" fill="#fff" stroke="#526070" stroke-width="1.4"/><text x="302" y="825" font-size="11" font-weight="700" fill="#526070" text-anchor="middle">7</text>
+<circle cx="598" cy="704" r="9" fill="#fff" stroke="#8a6100" stroke-width="1.4"/><text x="598" y="708" font-size="11" font-weight="700" fill="#8a6100" text-anchor="middle">8</text>
+<circle cx="894" cy="451" r="9" fill="#fff" stroke="#8a6100" stroke-width="1.4"/><text x="894" y="455" font-size="11" font-weight="700" fill="#8a6100" text-anchor="middle">9</text>
+<circle cx="598" cy="550" r="9" fill="#fff" stroke="#8a6100" stroke-width="1.4"/><text x="598" y="554" font-size="11" font-weight="700" fill="#8a6100" text-anchor="middle">10</text>
+<circle cx="894" cy="675" r="9" fill="#fff" stroke="#8a6100" stroke-width="1.4"/><text x="894" y="679" font-size="11" font-weight="700" fill="#8a6100" text-anchor="middle">11</text>
+<circle cx="894" cy="695" r="9" fill="#fff" stroke="#8a6100" stroke-width="1.4"/><text x="894" y="699" font-size="11" font-weight="700" fill="#8a6100" text-anchor="middle">12</text>
+<circle cx="894" cy="655" r="9" fill="#fff" stroke="#2563a8" stroke-width="1.4"/><text x="894" y="659" font-size="11" font-weight="700" fill="#2563a8" text-anchor="middle">13</text>
+<circle cx="1486" cy="541" r="9" fill="#fff" stroke="#2563a8" stroke-width="1.4"/><text x="1486" y="545" font-size="11" font-weight="700" fill="#2563a8" text-anchor="middle">14</text>
+<circle cx="598" cy="724" r="9" fill="#fff" stroke="#8a6100" stroke-width="1.4"/><text x="598" y="728" font-size="11" font-weight="700" fill="#8a6100" text-anchor="middle">15</text>
+<circle cx="1486" cy="886" r="9" fill="#fff" stroke="#8a6100" stroke-width="1.4"/><text x="1486" y="890" font-size="11" font-weight="700" fill="#8a6100" text-anchor="middle">16</text>
+<circle cx="1486" cy="561" r="9" fill="#fff" stroke="#8a6100" stroke-width="1.4"/><text x="1486" y="565" font-size="11" font-weight="700" fill="#8a6100" text-anchor="middle">17</text>
+<circle cx="894" cy="491" r="9" fill="#fff" stroke="#2563a8" stroke-width="1.4"/><text x="894" y="495" font-size="11" font-weight="700" fill="#2563a8" text-anchor="middle">18</text>
+<circle cx="1486" cy="732" r="9" fill="#fff" stroke="#2563a8" stroke-width="1.4"/><text x="1486" y="736" font-size="11" font-weight="700" fill="#2563a8" text-anchor="middle">19</text>
+<circle cx="1486" cy="866" r="9" fill="#fff" stroke="#2563a8" stroke-width="1.4"/><text x="1486" y="870" font-size="11" font-weight="700" fill="#2563a8" text-anchor="middle">20</text>
+<circle cx="1190" cy="368" r="9" fill="#fff" stroke="#2f7d4f" stroke-width="1.4"/><text x="1190" y="372" font-size="11" font-weight="700" fill="#2f7d4f" text-anchor="middle">21</text>
+<circle cx="1190" cy="493" r="9" fill="#fff" stroke="#2f7d4f" stroke-width="1.4"/><text x="1190" y="497" font-size="11" font-weight="700" fill="#2f7d4f" text-anchor="middle">22</text>
+<circle cx="1190" cy="286" r="9" fill="#fff" stroke="#2f7d4f" stroke-width="1.4"/><text x="1190" y="290" font-size="11" font-weight="700" fill="#2f7d4f" text-anchor="middle">23</text>
+<circle cx="1486" cy="434" r="9" fill="#fff" stroke="#2f7d4f" stroke-width="1.4"/><text x="1486" y="438" font-size="11" font-weight="700" fill="#2f7d4f" text-anchor="middle">24</text>
+<circle cx="1486" cy="692" r="9" fill="#fff" stroke="#2f7d4f" stroke-width="1.4"/><text x="1486" y="696" font-size="11" font-weight="700" fill="#2f7d4f" text-anchor="middle">25</text>
+<circle cx="1190" cy="107" r="9" fill="#fff" stroke="#2563a8" stroke-width="1.4"/><text x="1190" y="111" font-size="11" font-weight="700" fill="#2563a8" text-anchor="middle">26</text>
+<circle cx="1486" cy="521" r="9" fill="#fff" stroke="#2563a8" stroke-width="1.4"/><text x="1486" y="525" font-size="11" font-weight="700" fill="#2563a8" text-anchor="middle">27</text>
+<circle cx="1486" cy="846" r="9" fill="#fff" stroke="#2f7d4f" stroke-width="1.4"/><text x="1486" y="850" font-size="11" font-weight="700" fill="#2f7d4f" text-anchor="middle">28</text>
+<circle cx="1486" cy="712" r="9" fill="#fff" stroke="#2f7d4f" stroke-width="1.4"/><text x="1486" y="716" font-size="11" font-weight="700" fill="#2f7d4f" text-anchor="middle">29</text>
+<circle cx="1486" cy="454" r="9" fill="#fff" stroke="#2f7d4f" stroke-width="1.4"/><text x="1486" y="458" font-size="11" font-weight="700" fill="#2f7d4f" text-anchor="middle">30</text>
+<circle cx="1486" cy="394" r="9" fill="#fff" stroke="#7e3fa3" stroke-width="1.4"/><text x="1486" y="398" font-size="11" font-weight="700" fill="#7e3fa3" text-anchor="middle">31</text>
+<circle cx="1486" cy="414" r="9" fill="#fff" stroke="#7e3fa3" stroke-width="1.4"/><text x="1486" y="418" font-size="11" font-weight="700" fill="#7e3fa3" text-anchor="middle">32</text>
+<circle cx="1486" cy="613" r="9" fill="#fff" stroke="#7e3fa3" stroke-width="1.4"/><text x="1486" y="617" font-size="11" font-weight="700" fill="#7e3fa3" text-anchor="middle">33</text>
+<circle cx="1486" cy="633" r="9" fill="#fff" stroke="#2f7d4f" stroke-width="1.4"/><text x="1486" y="637" font-size="11" font-weight="700" fill="#2f7d4f" text-anchor="middle">34</text>
+</svg>

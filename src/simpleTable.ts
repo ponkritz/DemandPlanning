@@ -11,9 +11,9 @@ export const maxListFields = 30, maxListLimit = 10000
 // A slide of the PI Review Meeting shows at most this many rows of a Simple table (as a Pivot table's 50 categories).
 export const maxListSlideRows = 50, maxListSlideCell = 120
 export const emptyList = (): ListSpec => ({ fields: [] })
-// The columns that can be listed: every column of the source but a Formula column (its values are worked out on the
-// table page, not kept with the rows).
-export const listChoices = (page: OnDemandPage) => page.columns.filter((column) => column.type !== 'formula')
+// The columns that can be listed: every column of the source; a Formula column comes as a column of its result type
+// (OND-207, chartPage).
+export const listChoices = (page: OnDemandPage) => page.columns
 // The columns shown: the ticked ones still on the source, in their order — an id no longer there is left out (CHT-88).
 export function listColumns(page: OnDemandPage, spec: ListSpec | undefined): OnDemandColumn[] {
   return (spec?.fields ?? []).flatMap((id) => { const column = listChoices(page).find((entry) => entry.id === id); return column ? [column] : [] })

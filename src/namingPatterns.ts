@@ -77,9 +77,8 @@ export function matchPatterns(title: string, patterns: NamingPattern[]): Pattern
     const release = found ? text.slice(found.start, found.end) : ''
     const name = release.replace(/^[\s|:–-]+|[\s|:–-]+$/g, '').trim()
     if (!found || !/[\p{L}\p{N}]/u.test(name)) continue
-    // The document is the Title without the name's text where it first occurs.
-    const at = text.indexOf(release)
-    const document = `${text.slice(0, at)}${text.slice(at + release.length)}`.replace(/^[\s|:_–-]+|[\s|:_–-]+$/g, '').trim()
+    // The document is the Title without the name's text where the pattern found it.
+    const document = `${text.slice(0, found.start)}${text.slice(found.end)}`.replace(/^[\s|:_–-]+|[\s|:_–-]+$/g, '').trim()
     return { group: entry.label.trim(), name, document }
   }
   return undefined

@@ -10,9 +10,9 @@ import type { Scope } from './components/ScopeChip'
 // SET-48…SET-51) and the page ⚙ "Settings for <page>", which lists the settings used on the page (pageSettingRows,
 // SET-52). Both are shown only to people who hold a right that changes the setting (SET-53; in View as the viewed
 // person's or role's rights). Personal settings and Design defaults stay in Admin / My settings.
-export type SettingsPage = 'activities' | 'mywork' | 'release' | 'mydash' | 'overview' | 'teamcapacity' | 'pulse' | 'risks' | 'improvements' | 'initiatives'
+export type SettingsPage = 'activities' | 'mywork' | 'release' | 'mydash' | 'teamcapacity' | 'pulse' | 'risks' | 'improvements' | 'initiatives'
 
-// The eight insights of Team overview (the `group` of insightThresholds.ts thresholdFields), one setting each.
+// The eight insights of Team Capacity (the `group` of insightThresholds.ts thresholdFields), one setting each.
 export const insightSettings = {
   'thr:forecast': 'Month-end forecast',
   'thr:accuracy': 'Plan accuracy',
@@ -77,7 +77,7 @@ export const settingsCatalogue: Record<SettingId, SettingDef> = {
   'thr:health': insight('thr:health'),
   'thr:persistent': insight('thr:persistent'),
   'thr:concentration': insight('thr:concentration'),
-  // Team overview's panel "Repeated overload & concentration" shows both insights: one pop-up with both (SET-49).
+  // Team Capacity's panel "People to look at" shows both insights: one pop-up with both (SET-49).
   'thr:monitor': def('thr:monitor', 'Insight thresholds: Persistent overload and Concentration', 'capacity', 'thresholds', ['capacity.rules'], ['insightThresholds'], { groups: [insightSettings['thr:persistent'], insightSettings['thr:concentration']] }),
   locks: def('locks', 'Month locks', 'capacity', 'locks', ['capacity.periods'], ['planLockDay', 'actualsLockDay', 'monthLocks'], { wide: true }),
   mapping: def('mapping', 'Stream mapping', 'connections', 'mapping', ['streams.manage', 'streams.options'], ['the stream’s mapping row'], { wide: true }),
@@ -101,9 +101,9 @@ export const settingOf = (id: SettingId): SettingDef => settingsCatalogue[id]
 // SET-52: the settings each page lists, in this order, each with where on the page it counts.
 const row = (id: SettingId, where: string) => ({ id, where })
 const insightRows = [
-  row('thr:forecast', 'Where the month is heading'), row('thr:accuracy', 'How well do plans predict the hours?'), row('thr:momentum', 'Which streams gain or lose effort?'),
-  row('thr:resilience', 'Where does the team depend on one person?'), row('thr:unusual', 'Which months stand out for a person?'), row('thr:health', 'How healthy is the plan?'),
-  row('thr:persistent', 'Repeated overload & concentration'), row('thr:concentration', 'Repeated overload & concentration'),
+  row('thr:forecast', 'Where the month is heading'), row('thr:accuracy', 'How well do plans predict the hours?'), row('thr:momentum', 'Planned demand and effort per stream'),
+  row('thr:resilience', 'Who works on each stream'), row('thr:unusual', 'People to look at: Unusual months'), row('thr:health', 'How healthy is the plan?'),
+  row('thr:persistent', 'People to look at'), row('thr:concentration', 'People to look at'),
 ]
 export const pageSettingRows: Record<SettingsPage, { id: SettingId; where: string }[]> = {
   activities: [
@@ -116,17 +116,12 @@ export const pageSettingRows: Record<SettingsPage, { id: SettingId; where: strin
     row('deductions', 'My hours: the Standard deductions (h) and Available (h) columns'), row('hoursPerDay', 'My hours: the Full capacity (h) and Available (h) columns'), row('bands', 'My hours: Plan status, Actual status and when the utilization turns red'), row('profiles', 'How the capacity is worked out'),
     row('bucketRules', 'Which hours count as absence, training or NPRA'), row('sharedTime', 'Holidays taken off the capacity'), row('absenceEpic', 'My open work: work under it is left out'),
   ],
-  overview: [
-    row('bands', 'Planned utilization and the overloaded / has capacity counts'), row('deductions', 'Unplanned capacity and every capacity figure'), row('hoursPerDay', 'Every capacity figure'),
-    row('profiles', 'The Utilization tab’s profile and formula'), row('capacityRoles', 'Who is left out of the capacity'), row('bucketRules', 'Which hours count as absence, training or NPRA'),
-    row('sharedTime', 'Holidays and common activities in the hours'), ...insightRows,
-  ],
   teamcapacity: [
-    row('deductions', 'The tile and column Standard deductions (h)'), row('hoursPerDay', 'Full capacity (h)'), row('sharedTime', 'Holidays (h)'), row('bucketRules', 'PTO (h): which Tasks are PTO'),
+    row('deductions', 'The tile and column Standard deductions (h)'), row('hoursPerDay', 'Full capacity (h)'), row('sharedTime', 'Holidays (h)'), row('bucketRules', 'Leave (h): which Tasks are PTO, sick or unplanned leave'),
     row('capacityRoles', 'Who is left out of the capacity'), row('absenceEpic', 'Leave under it counts as PTO'),
     row('bands', 'Plan status, Actual status, the utilization colours, Planning not completed and Actuals not completed (the Actual work tile)'),
-    // CAP-89: Team overview's tiles and tabs on Team Capacity — the same settings as there.
-    row('profiles', 'How the utilization is worked out'), ...insightRows,
+    // CAP-89: the tabs over a period.
+    row('profiles', 'The Utilization tab’s profile and formula'), ...insightRows,
   ],
   pulse: [row('pack', 'The Monthly pack tab'), row('profiles', 'Last month: how the utilization is worked out'), row('npra', 'Last month: the Maximum of the NPRA table')],
   // SET-51: a Release Details page — its stream's row of Stream mapping, and the
@@ -145,13 +140,10 @@ export const itemSettings: Record<SettingsPage, Record<string, SettingId>> = {
   activities: { capacity: 'deductions', lastDay: 'locks', holidays: 'sharedTime' },
   mywork: { tasksMissing: 'absenceEpic' },
   mydash: { planned: 'deductions', utilization: 'bands', openWork: 'absenceEpic' },
-  overview: {
-    plannedUtilization: 'bands', unplannedCapacity: 'deductions', health: 'thr:health', forecast: 'thr:forecast', accuracy: 'thr:accuracy', momentum: 'thr:momentum',
-    resilience: 'thr:resilience', unusual: 'thr:unusual', monitor: 'thr:monitor', profileLine: 'profiles',
-  },
   teamcapacity: {
     deductions: 'deductions', fullCapacity: 'hoursPerDay', holidays: 'sharedTime', pto: 'bucketRules', actual: 'bands',
-    // CAP-89: the panels of Team overview's tabs, the same item ⚙s as there.
+    // CAP-89: the tiles and panels of the tabs over a period.
+    plannedUtilization: 'bands', unplannedCapacity: 'deductions', profileLine: 'profiles',
     health: 'thr:health', forecast: 'thr:forecast', accuracy: 'thr:accuracy', momentum: 'thr:momentum', resilience: 'thr:resilience', unusual: 'thr:unusual', monitor: 'thr:monitor',
   },
   pulse: { pack: 'pack', npra: 'npra' },
@@ -194,10 +186,10 @@ export const settingsEyebrow = (pageName: string) => `SETTINGS · ${pageName.toU
 
 // SET-46: "Also used by …" — the other pages whose list names the setting (thr:monitor: its two insights).
 export const settingsPageNames: Record<SettingsPage, string> = {
-  activities: 'Time Writing', mywork: 'My Tasks [Board]', mydash: 'My dashboard', overview: 'Team overview', teamcapacity: 'Team Capacity',
+  activities: 'Time Writing', mywork: 'My Tasks [Board]', mydash: 'My dashboard', teamcapacity: 'Team Capacity',
   pulse: 'Pulse Check', release: 'the Release Details pages', risks: 'Risks', improvements: 'Improvements', initiatives: 'AI Initiatives',
 }
-const listOrder: SettingsPage[] = ['activities', 'mywork', 'mydash', 'overview', 'teamcapacity', 'pulse', 'release', 'risks', 'improvements', 'initiatives']
+const listOrder: SettingsPage[] = ['activities', 'mywork', 'mydash', 'teamcapacity', 'pulse', 'release', 'risks', 'improvements', 'initiatives']
 const sentence = (names: string[]) => names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 export function alsoUsedBy(id: SettingId, page: SettingsPage | null): string {
   const ids: SettingId[] = id === 'thr:monitor' ? ['thr:persistent', 'thr:concentration'] : [id]
@@ -207,7 +199,8 @@ export function alsoUsedBy(id: SettingId, page: SettingsPage | null): string {
 
 // The app page a settings list belongs to (a Release Details page is a read-only stream view or a Windchill export).
 export function settingsPageOf(page: string, releaseStream?: string): SettingsPage | null {
-  if (page === 'activities' || page === 'mywork' || page === 'mydash' || page === 'overview' || page === 'pulse' || page === 'teamcapacity' || page === 'risks' || page === 'improvements' || page === 'initiatives') return page
+  if (page === 'actuals') return 'activities'
+  if (page === 'activities' || page === 'mywork' || page === 'mydash' || page === 'pulse' || page === 'teamcapacity' || page === 'risks' || page === 'improvements' || page === 'initiatives') return page
   if ((page === 'board' || page === 'windchill') && releaseStream) return 'release'
   return null
 }

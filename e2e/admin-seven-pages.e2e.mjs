@@ -30,7 +30,7 @@ const tabs = async (page) => (await page.getByRole('tablist', { name: 'Sections'
 const adminGroup = (page) => page.locator('.sidebar .nav-section', { has: page.locator('button.nav-group', { hasText: 'ADMIN' }) })
 const adminMenu = async (page) => (await adminGroup(page).locator('.nav-items button').allTextContents()).map((label) => label.replace(/^\W+/, '').trim())
 const openAdmin = async (page, label) => { await adminGroup(page).locator('.nav-items button', { hasText: label }).first().click(); await page.locator('header.topbar h1', { hasText: label }).waitFor(); await page.locator('.page-loading').waitFor({ state: 'detached' }) }
-const pages = ['Overview', 'Streams', 'Feature setup', 'PO & Team mapping', 'People & access', 'Capacity & time', 'Pages & reports', 'Design defaults', 'Data & history']
+const pages = ['Overview', 'Streams', 'Feature setup', 'PO & Team mapping', 'People & access', 'Capacity & time', 'Holiday and Leave Calendar', 'Pages & reports', 'Design defaults', 'Data & history']
 // Opens the app with an Admin page (and its sections) remembered from before, as a browser of an older version had them.
 // UI-42: waits until the page's top-level panels alternate — the 1st, 3rd, … the plain --surface, the 2nd, 4th, … the
 // --section-alt tint (resolved in the theme in use) — and returns how many there are.
@@ -48,14 +48,14 @@ const parts = ['Dates and reminders', 'Review form', 'Meeting presentation', 'Te
 const setupParts = async (page) => (await page.getByRole('navigation', { name: 'Setup sections' }).getByRole('link').allInnerTexts()).map((label) => label.trim())
 const inView = (page, key) => page.waitForFunction((id) => { const box = document.querySelector(id).getBoundingClientRect(); return box.top < innerHeight && box.bottom > 0 }, `#pi-setup-${key}`)
 
-test('TC-SET-13: Admin has nine pages in order, opening on the Overview; old keys open their new place; old names found by the search', async () => {
+test('TC-SET-13: Admin has ten pages in order, opening on the Overview; old keys open their new place; old names found by the search', async () => {
   const { page, context, errors } = await openPage(app, { roles: true, width: 1440, height: 1000, scale: shots ? 2 : undefined })
   await page.emulateMedia({ colorScheme: 'light' })
   await loadSample(page)
   // The seven pages, in order, in the ADMIN group of the menu.
   await adminGroup(page).locator('.nav-items button', { hasText: 'Data & history' }).waitFor({ state: 'attached' })
   const menu = await adminMenu(page)
-  assert.deepEqual(menu, pages, 'the nine pages, in order (UI-52: Design defaults)')
+  assert.deepEqual(menu, pages, 'the ten pages, in order (UI-52: Design defaults)')
   for (const old of ['Stream options', 'Epic & Feature setup', 'PI Review Setup', 'People & roles', 'Reports', 'Data & sharing', 'Pages & menu', 'History']) assert.ok(!menu.includes(old), `no ${old}`)
   // Admin (the Home tile, the first page) opens on the Overview.
   await openAdmin(page, 'Overview')
@@ -72,7 +72,7 @@ test('TC-SET-13: Admin has nine pages in order, opening on the Overview; old key
   const epics = page.getByRole('dialog', { name: 'Epics to match Digital Platform Features in' })
   await epics.waitFor()
   assert.equal(await epics.getByLabel('Stream for Feature matching').count(), 0, 'the pop-up is for DP only')
-  await epics.getByRole('button', { name: 'Done' }).click()
+  await epics.getByRole('button', { name: 'Cancel' }).click()
   await epics.waitFor({ state: 'detached' })
   await shot(page, 'admin-7-pages-streams')
   await page.getByRole('tab', { name: 'Bulk creation' }).click()
@@ -92,7 +92,7 @@ test('TC-SET-13: Admin has nine pages in order, opening on the Overview; old key
   await openAdmin(page, 'People & access')
   assert.deepEqual(await tabs(page), ['People', 'Role rights', 'Change log'], 'the Team tree is PO & Team mapping → Team members (SET-40); PAL-08: the Change log after Role rights')
   await openAdmin(page, 'Pages & reports')
-  assert.deepEqual(await tabs(page), ['Menu groups & pages', 'Monthly pack', 'Broadcasts', 'App address', 'Risks, improvements, AI initiatives'])
+  assert.deepEqual(await tabs(page), ['Menu groups & pages', 'Home & pins per role', 'Monthly pack', 'Reminders', 'App address', 'Risks, improvements, AI initiatives'])
   // UI-52: Design defaults is a page of its own, an index of the kinds of component (UI-63).
   await openAdmin(page, 'Design defaults')
   // The page loads with its first use: wait for its tab row, not for a time.
@@ -122,12 +122,12 @@ test('TC-SET-13: Admin has nine pages in order, opening on the Overview; old key
   await opened.page.getByRole('tab', { name: 'Month locks', selected: true }).waitFor()
   await openAdmin(opened.page, 'Data & history')
   await opened.page.getByRole('tab', { name: 'Other views', selected: true }).waitFor()
-  // The old names still find the new place in Search pages and settings (Ctrl K), which opens it.
+  // The old names still find the new place in Search the app (Ctrl K), which opens it.
   for (const [words, header, section] of [['stream options', 'Streams', 'Stream mapping'], ['pi review setup', 'PI Review', 'Setup'], ['review start', 'PI Review', 'Setup'], ['monthly pack slides', 'Pulse Check', /^Monthly pack/], ['workload', 'Team Capacity', 'Workload'], ['history audit', 'Data & history', 'Git history'], ['synthetic sample', 'Data & history', 'Demo data'], ['period control', 'Capacity & time', 'Month locks']]) {
     await opened.page.keyboard.press('Control+k')
-    const search = opened.page.getByRole('dialog').filter({ hasText: 'Search pages and settings' })
-    await search.getByLabel('Search pages and settings').fill(words)
-    await search.getByLabel('Search pages and settings').press('Enter')
+    const search = opened.page.getByRole('dialog').filter({ hasText: 'Search the app' })
+    await search.getByLabel('Search the app').fill(words)
+    await search.getByLabel('Search the app').press('Enter')
     await search.waitFor({ state: 'detached' })
     await opened.page.locator('header.topbar h1', { hasText: header }).waitFor()
     await opened.page.getByRole('tab', { name: section, exact: typeof section === 'string', selected: true }).waitFor()
@@ -258,12 +258,12 @@ test('TC-SET-21: the Tool Owner finds PO & Team mapping after Feature setup — 
   await inView(page, 'groups')
   await openAdmin(page, 'People & access')
   assert.deepEqual(await tabs(page), ['People', 'Role rights', 'Change log'])
-  // Search pages and settings (Ctrl K) finds each by its former words.
+  // Search the app (Ctrl K) finds each by its former words.
   for (const [words, section, header] of [['team tree', 'Team members', 'PO & Team mapping'], ['product owner', 'Product Owners', 'PO & Team mapping'], ['presenting teams', 'Setup', 'PI Review']]) {
     await page.keyboard.press('Control+k')
-    const search = page.getByRole('dialog').filter({ hasText: 'Search pages and settings' })
-    await search.getByLabel('Search pages and settings').fill(words)
-    await search.getByLabel('Search pages and settings').press('Enter')
+    const search = page.getByRole('dialog').filter({ hasText: 'Search the app' })
+    await search.getByLabel('Search the app').fill(words)
+    await search.getByLabel('Search the app').press('Enter')
     await search.waitFor({ state: 'detached' })
     await page.locator('header.topbar h1', { hasText: header }).waitFor()
     await page.getByRole('tab', { name: section, exact: true, selected: true }).waitFor()
@@ -349,7 +349,7 @@ test('TC-CAP-80: People is a page of its own with the list and editor of Admin �
   assert.deepEqual(errors, [])
   await context.close()
   const member = await withGit(gh, 'member@example.com')
-  await member.page.locator('.sidebar nav button', { hasText: 'Documentation' }).waitFor({ state: 'attached' })
+  await member.page.locator('.sidebar nav button', { hasText: 'Tool Documentation' }).waitFor({ state: 'attached' })
   assert.equal(await member.page.locator('.sidebar nav button', { hasText: /^\W*People$/ }).count(), 0, 'not without the right')
   await member.context.close()
 })

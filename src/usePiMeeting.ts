@@ -101,7 +101,7 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
   const shown = canConductMeeting(viewer.can)
   const name = meetingPi(pi)
   // PIR-40: why the button is disabled ('' when it is not).
-  const why = !pi ? 'Choose a PI first.' : !inRange ? `${name} is before PI Review starts (${reviewStartLabel(start)}).` : !rows.length ? 'No Features in this PI.' : building ? 'Building the PI Review Meeting — see Background jobs.' : ''
+  const why = !pi ? 'Choose a PI first.' : !inRange ? `${name} is before PI Review starts (${reviewStartLabel(start)}).` : !rows.length ? 'No Features in this PI.' : context?.historyLoading ? 'The Historical hours are still being read from Git: wait a moment.' : building ? 'Building the PI Review Meeting — see Background jobs.' : ''
   // PIR-47: why the copy cannot be kept in Git; the download is never blocked by it.
   const saveWhy = meetingSaveBlock({ viewingAs: viewer.viewingAs, rolesMissing: viewer.readOnly, isSample: viewer.isSample || Boolean(git?.isSample), connected: Boolean(git?.connected), readOnly: Boolean(git?.readOnly) })
   const listable = Boolean(lists && pi && git?.connected && !git.isSample && !viewer.isSample)
@@ -233,8 +233,8 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
       progress('Building the PowerPoint deck…')
       const deck = await buildMeetingPptx(meeting, template, at), pptxFile = meetingPptxName(file)
       downloadPptx(deck.bytes, pptxFile)
-      const text = `Downloaded ${pptxFile} (${deck.slides} slides, ${deck.builtIn ? 'the built-in layout' : 'the team template'}).${deck.charts ? ` The charts of ${deck.charts} slide${deck.charts === 1 ? '' : 's'} are shown as their tables.` : ''}${templateNote}${readNote}`
-      setNote({ tone: templateNote || readNote ? 'warning' : 'success', text }, meetingFolder(pi))
+      const text = `Downloaded ${pptxFile} (${deck.slides} slides, ${deck.builtIn ? 'the built-in layout' : 'the team template'}).${deck.charts ? ` The charts of ${deck.charts} slide${deck.charts === 1 ? '' : 's'} are shown as their tables.` : ''}${deck.warnings.length ? ` ${deck.warnings.join(' ')}` : ''}${templateNote}${readNote}`
+      setNote({ tone: deck.warnings.length || templateNote || readNote ? 'warning' : 'success', text }, meetingFolder(pi))
       return { text }
     }
     // PIR-167…PIR-173: the HTML deck in the template's look (its Title, dividers, Feature slides, closing slide and
@@ -292,11 +292,12 @@ export function usePiMeeting({ pi, rows, setup, start, inRange, config, pat, rea
     if (reviewWhy) return
     const { at, file, prepare } = prepareAt(scoped), pi = name
     runInBackground(meetingJobKey, `${meetingName} · ${pi} · on screen`, async (progress) => {
-      const prepared = await prepare(progress), readNote = prepared.readNote
+      const prepared = await prepare(progress)
       // PIR-409: the preview — a slide per reviewed Feature and the Learnings and Struggles, without this PI's arrangement.
       const meeting = preview ? myPresentation(prepared.meeting) : prepared.meeting
       if (!preview) progress('Reading the slide arrangement…')
-      const saved = preview ? { arrangement: emptyArrangement(), savedBy: '', note: '', base: null, blocked: '' } : await readSaved(pi, true), { template } = await readTemplate(git, 'html')
+      const saved = preview ? { arrangement: emptyArrangement(), savedBy: '', note: '', base: null, blocked: '' } : await readSaved(pi, true), { template, templateNote } = await readTemplate(git, 'html')
+      const readNote = prepared.readNote + templateNote
       // PIR-255, PIR-257: the whole deck reads the team's actions; a scoped deck has none (LIM-576).
       const actions = scoped ? null : await readActions(filePi)
       if (!deckFor({ pi }, chosen.current)) return { text: `${meetingTitle(pi)} was built but not opened: ${chosen.current || 'another PI'} is chosen on the page now. Choose ${pi} and open the meeting again.`, failed: true }

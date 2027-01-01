@@ -1,8 +1,9 @@
 import { periodMonths, periodOf, type Period } from './dashboard.ts'
 import { hoursSource, hoursSourceName, isToolSource, narrowRows, pageDataset, pageSource, type Dashboard, type DashboardBlock, type Dataset, type ViewerFilter } from './dashboardPages.ts'
 import { fieldText, narrowInsightRows, periodText, readChoice, resolveFilterSetup, type ViewerChoice } from './insightFilters.ts'
-import { hiddenFigure, lastUpdate, pageLookups, withFormulaValues, withoutHidden, type ColorPins, type Insight, type InsightFilterSetup, type OnDemandColumn, type OnDemandPage, type OnDemandRow } from './onDemand.ts'
-import { noneLabel } from './onDemandInsights.ts'
+import { hiddenFigure, lastUpdate, pageLookups, withFormulaValues, chartPage, type ColorPins, type Insight, type InsightFilterSetup, type OnDemandColumn, type OnDemandPage, type OnDemandRow } from './onDemand.ts'
+import { bucketsOf, noneLabel } from './onDemandInsights.ts'
+import { periodBefore } from './narratives.ts'
 import { localToday } from './onDemandFormula.ts'
 import { readReport, type PublishedReport } from './publishReport.ts'
 
@@ -16,11 +17,13 @@ import { readReport, type PublishedReport } from './publishReport.ts'
 export const publishedSchema = 1
 // The id of the file's JSON data block (src/standaloneHtml.ts writes it, the viewer reads it).
 export const dataElementId = 'dp-published'
-// A row as published: its id, key and number, who added it and when, who changed it last and when, and its cells — no
+// A row as published: its id, key and number, when it was added and last changed, by whom (a name, never an address), and its cells — no
 // update log (old values), no hidden flag.
 export interface PublishedRow { id: string; key?: string; seq?: number; addedBy?: string; addedAt?: string; updatedBy?: string; updatedAt?: string; cells: OnDemandRow['cells'] }
+// compare (OND-91): the rows of the period before the cut that a Narrative compares with — only the cells it reads, never
+// listed or counted.
 // A table page as published: all — its rows that are not hidden; rows — those that pass the cut.
-export interface PublishedSource { id: string; name: string; description: string; keyPrefix: string; columns: OnDemandColumn[]; insights: Insight[]; insightFilters?: InsightFilterSetup; colors?: ColorPins; rows: PublishedRow[]; all: number }
+export interface PublishedSource { id: string; name: string; description: string; keyPrefix: string; columns: OnDemandColumn[]; insights: Insight[]; insightFilters?: InsightFilterSetup; colors?: ColorPins; rows: PublishedRow[]; all: number; compare?: PublishedRow[] }
 export interface PublishedDashboard { tabs: Dashboard['tabs']; filters: ViewerFilter[]; blocks: DashboardBlock[]; colors?: ColorPins }
 // by / at: "Published by {by} on {at}" (at in the publisher's time zone, OND-71); cut: the filters the data was cut
 // with, one entry each ("Found on: Q3 2026", "Department: QRE"), empty = every row; rows / all: rows in the file and
@@ -79,14 +82,18 @@ export function readCut(raw: unknown): PublishCut | undefined {
   return { kind: 'dashboard', period: periodOf(value.period, noPeriod()), choices, ...(value.hours !== undefined ? { hours: readHoursChoices(value.hours) } : {}) }
 }
 
+// OND-213: who added or changed a row is published only when it is a name: a work email address leaves the app's rights
+// with the file, so it is left out.
+const publishedAuthor = (by: string | undefined) => by && !by.includes('@') ? by : undefined
 export function publishedRow(row: OnDemandRow): PublishedRow {
   const last = lastUpdate(row)
   const out: PublishedRow = { id: row.id, cells: row.cells }
   if (row.key) out.key = row.key
   if (row.seq) out.seq = row.seq
-  if (row.addedBy) out.addedBy = row.addedBy
+  const added = publishedAuthor(row.addedBy)
+  if (added) out.addedBy = added
   if (row.addedAt) out.addedAt = row.addedAt
-  if (last && (last.at !== row.addedAt || last.by !== (row.addedBy ?? ''))) { out.updatedBy = last.by; out.updatedAt = last.at }
+  if (last && (last.at !== row.addedAt || last.by !== (row.addedBy ?? ''))) { const by = publishedAuthor(last.by); if (by) out.updatedBy = by; out.updatedAt = last.at }
   return out
 }
 function source(page: OnDemandPage, rows: OnDemandRow[], all: number, charts: boolean, today?: string): PublishedSource {
@@ -102,6 +109,27 @@ export function sourcePage(published: PublishedSource): OnDemandPage {
   return { schema: 1, kind: 'on-demand-page', id: published.id, name: published.name, description: published.description, keyPrefix: published.keyPrefix, columns: published.columns, insights: published.insights, ...(published.insightFilters ? { insightFilters: published.insightFilters } : {}), ...(published.colors ? { colors: published.colors } : {}),
     rows: published.rows.map((row) => ({ id: row.id, key: row.key, seq: row.seq, addedBy: row.addedBy, addedAt: row.addedAt, cells: row.cells })) }
 }
+// CHT-62: the published page with the rows a Narrative compares with; null when the file has none.
+export function compareSourcePage(published: PublishedSource): OnDemandPage | null {
+  return published.compare?.length ? sourcePage({ ...published, rows: [...published.rows, ...published.compare] }) : null
+}
+// The rows of the periods just before those kept, for the Narratives given (their own period column and grain): base —
+// the rows that pass the filters without the period; fields — the filter columns kept beside the Narrative's own.
+function compareRows(page: OnDemandPage, kept: OnDemandRow[], narratives: { insight: Pick<Insight, 'narrative'>; base?: OnDemandPage }[], fields: string[]): PublishedRow[] {
+  const inFile = new Set(kept.map((row) => row.id)), found = new Map<string, OnDemandRow>(), used = new Set(fields)
+  for (const { insight, base } of narratives) {
+    const column = page.columns.find((entry) => entry.id === insight.narrative?.period && entry.type === 'date')
+    if (!base || !column) continue
+    const grain = insight.narrative?.grain ?? 'month'
+    const keyOf = (row: OnDemandRow) => bucketsOf(column, row.cells[column.id], grain)[0]?.key ?? ''
+    const before = new Set([...new Set(kept.map(keyOf))].filter((key) => /^\d{4}/.test(key)).map((key) => periodBefore(key, grain).key))
+    const text = JSON.stringify(insight)
+    for (const entry of page.columns) if (text.includes(JSON.stringify(entry.id))) used.add(entry.id)
+    for (const row of base.rows) if (!inFile.has(row.id) && before.has(keyOf(row))) found.set(row.id, row)
+  }
+  return [...found.values()].map((row) => ({ id: row.id, cells: Object.fromEntries(Object.entries(row.cells).filter(([id]) => used.has(id))) }))
+}
+const compareNote = (count: number) => `${rowsText(count)} of the period before ${count === 1 ? 'is' : 'are'} in the file only for the comparisons in its narratives.`
 export const sampleRefusal = (name: string) => `Sample data is shown for ${name}: switch to Live to publish.`
 const rowsText = (count: number) => `${count} row${count === 1 ? '' : 's'}`
 
@@ -109,20 +137,22 @@ const rowsText = (count: number) => `${count} row${count === 1 ? '' : 's'}`
 // as the charts count them, OND-54); a Table page (no Insights) or one without a filter row: every row not hidden.
 export function cutTablePage(page: OnDemandPage, { kind, choice, publishedBy, now, at, scheduled = false }: { kind: string; choice: ViewerChoice; publishedBy: string; now: Date; at: string; scheduled?: boolean }): PublishedFile {
   if (page.sample) throw new Error(sampleRefusal(page.name))
-  const visible = withoutHidden(page)
+  const visible = chartPage(page, localToday(now)) // OND-207: the filter row may use a Formula column's values
   const charts = kind === 'table-insights'
   const currentYear = Number(now.toISOString().slice(0, 4))
   const setup = charts ? resolveFilterSetup(visible) : { fields: [], dropped: [] }
   const narrowed = narrowInsightRows(visible, setup, choice, currentYear)
   const cut = !narrowed.active ? [] : [
-    setup.period && narrowed.months ? `${setup.period.name}: ${periodText(narrowed.months, currentYear, choice.period)}` : '',
+    setup.period && narrowed.months ? `${setup.period.name}: ${periodText(narrowed.months, currentYear, choice.period, now.toISOString().slice(0, 7))}` : '',
     ...setup.fields.map((column) => fieldText(column, choice.fields[column.id], narrowed.currencies[column.id])),
   ].filter(Boolean)
   const notes = narrowed.noDate && setup.period ? [`${rowsText(narrowed.noDate)} without a date in ${setup.period.name} left out by the period.`] : []
   const rows = narrowed.page.rows
+  const compare = charts ? compareRows(visible, rows, visible.insights.filter((insight) => insight.type === 'narrative').map((insight) => ({ insight, base: narrowed.base })), setup.fields.map((column) => column.id)) : []
+  if (compare.length) notes.push(compareNote(compare.length))
   return { schema: 1, kind: 'table', name: page.name, description: page.description, charts: charts && visible.insights.length > 0,
     meta: { by: publishedBy, at, atIso: now.toISOString(), cut, rows: rows.length, all: visible.rows.length, notes, ...(scheduled ? { scheduled } : {}) },
-    sources: [source(visible, rows, visible.rows.length, charts, localToday(now))] }
+    sources: [{ ...source(visible, rows, visible.rows.length, charts, localToday(now)), ...(compare.length ? { compare } : {}) }] }
 }
 
 // OND-92 The rows of one data source a dashboard counts: those that pass at least one block over it (its period
@@ -163,10 +193,10 @@ export const hoursTotalsNote = 'Time Writing hours are published as totals by st
 export const hoursSmallGroupsNote = `A figure of the Time Writing hours from fewer than ${hoursMinPeople} people shows “${hiddenFigure}” instead of the hours, and so does every total that includes one: those hours are not in this file.`
 export const hoursSampleRefusal = 'Sample data is shown for the Time Writing hours: load your Azure DevOps data to publish them.'
 export const withheldTitle = '(title withheld: names a team member)'
-export const hoursNamesNote = 'This file contains the Time Writing hours of named team members: anyone who receives it can read each person’s hours, also people who may not see Team overview in the app.'
+export const hoursNamesNote = 'This file contains the Time Writing hours of named team members: anyone who receives it can read each person’s hours, also people who may not see Team Capacity in the app.'
 export const hoursSmallShownNote = `Figures of the Time Writing hours from fewer than ${hoursMinPeople} people are not hidden in this file: a reader who knows who works on a stream or Feature can tell one person’s hours.`
 export const hoursSampleNote = 'Sample data: the Time Writing hours in this file are the synthetic sample’s made-up hours of made-up people, not real figures.'
-const hoursFields = (block: DashboardBlock) => [block.category, block.second, block.rows2, block.rows3, block.second2, block.value, block.period, block.narrative?.period, ...(block.list?.fields ?? []), block.list?.sortBy, ...block.filters.map((filter) => filter.column)].filter((id): id is string => Boolean(id))
+const hoursFields = (block: DashboardBlock) => [block.category, block.second, block.rows2, block.rows3, block.second2, block.value, block.options?.plan, block.period, block.narrative?.period, ...(block.list?.fields ?? []), block.list?.sortBy, ...block.filters.map((filter) => filter.column)].filter((id): id is string => Boolean(id))
 // The team members of the hours (Unassigned is not a person; a name under 3 characters would match too much).
 export const hoursNames = (dataset: Dataset) => [...new Set(dataset.page.rows.map((row) => String(row.cells['tw-person'] ?? '').trim()))].filter((name) => name.length >= 3 && name !== 'Unassigned')
 const namesIn = (text: string, names: string[]) => { const lower = text.toLowerCase(); return names.some((name) => lower.includes(name.toLowerCase())) }
@@ -220,7 +250,8 @@ function cutHours(dashboard: Dashboard, dataset: Dataset | undefined, months: st
       const cells = Object.fromEntries(keys.map((column) => [column.id, scrub(String(row.cells[column.id] ?? ''))]))
       const key = JSON.stringify(keys.map((column) => cells[column.id]))
       const entry = groups.get(key) ?? { cells, sums: sums.map(() => 0), people: sums.map(() => new Set<string>()) }
-      const person = samePerson(String(row.cells['tw-person'] ?? ''))
+      // Unassigned is not a person (as in hoursNames): it never helps a total over the limit.
+      const who = String(row.cells['tw-person'] ?? '').trim(), person = who.toLowerCase() === 'unassigned' ? '' : samePerson(who)
       sums.forEach((column, at) => { const value = Number(row.cells[column.id]); if (Number.isFinite(value)) { entry.sums[at] += value; if (person && value !== 0) entry.people[at].add(person) } })
       groups.set(key, entry)
     }
@@ -247,7 +278,7 @@ export function cutDashboard({ name, description, dashboard, pageOf, period, cho
     if (!id || pages.has(id)) continue
     const found = pageOf(id)
     if (found?.sample) throw new Error(sampleRefusal(found.name))
-    if (found) pages.set(id, withoutHidden(found))
+    if (found) pages.set(id, chartPage(found, localToday(now)))
   }
   const currentYear = Number(now.toISOString().slice(0, 4))
   const months = periodMonths(period, currentYear)
@@ -275,12 +306,15 @@ export function cutDashboard({ name, description, dashboard, pageOf, period, cho
   const sources: PublishedSource[] = []
   for (const page of pages.values()) {
     const dataset = pageDataset(page)
-    sources.push(source(page, dashboardRows(pageBlocks, dataset, months, filters, kept), page.rows.length, false))
+    const rows = dashboardRows(pageBlocks, dataset, months, filters, kept)
+    const compare = compareRows(page, rows, pageBlocks.filter((block) => block.type === 'narrative' && block.source === dataset.key).map((block) => ({ insight: block as Pick<Insight, 'narrative'>, base: narrowRows(dataset, block, months, filters, kept).base })), filters.filter((filter) => filter.source === dataset.key).map((filter) => filter.column))
+    if (compare.length) notes.push(compareNote(compare.length))
+    sources.push({ ...source(page, rows, page.rows.length, false), ...(compare.length ? { compare } : {}) })
   }
   if (hoursCut.source) sources.push(hoursCut.source)
   const sourceOf = (key: string) => sources.find((entry) => pageSource(entry.id) === key)
   const cut = [
-    blocks.some((block) => block.period) ? `Period: ${periodText(months, currentYear, period)}` : '',
+    blocks.some((block) => block.period) ? `Period: ${periodText(months, currentYear, period, now.toISOString().slice(0, 7))}` : '',
     ...filters.filter((filter) => kept[filter.id]?.length).map((filter) => `${dashboardFilterLabel(filter, filters, sourceOf)}: ${kept[filter.id].map((value) => (hoursFilters.has(filter.id) ? hoursCut.scrub(value) : value) || noneLabel).join(', ')}`),
   ].filter(Boolean)
   const out: PublishedDashboard = { tabs: dashboard.tabs, filters, blocks }
@@ -309,6 +343,9 @@ export function readPublished(text: string | null | undefined): PublishedFile | 
     if (!value || value.schema !== publishedSchema || (value.kind !== 'table' && value.kind !== 'dashboard' && value.kind !== 'page') || !Array.isArray(value.sources) || !value.meta || typeof value.name !== 'string') return null
     // PUB-11: a report page's tiles and tables, read strictly.
     if (value.kind === 'page') { const page = readReport(value.page); return page ? { ...value, page } as PublishedFile : null }
+    // Each source with its rows, cells and columns: the viewer reads them without asking again.
+    if (!Array.isArray(value.meta.cut) || !Array.isArray(value.meta.notes) || (value.kind === 'table' && !value.sources.length)) return null
+    if (!value.sources.every((entry) => entry && typeof entry.id === 'string' && Array.isArray(entry.columns) && Array.isArray(entry.insights) && Array.isArray(entry.rows) && entry.rows.every((row) => row && typeof row.cells === 'object' && row.cells))) return null
     if (value.kind === 'dashboard' && (!value.dashboard || !Array.isArray(value.dashboard.blocks))) return null
     return value as PublishedFile
   } catch { return null }

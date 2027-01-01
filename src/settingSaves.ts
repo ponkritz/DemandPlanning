@@ -65,7 +65,7 @@ export function applyCapacityPart(current: unknown, part: CapacityPart, input: R
   return { settings, detail: `NPRA maximum: ${String(settings.npraHoursPerMonth)}h per person per month` }
 }
 
-// SET-47: the Insight thresholds of some insights only (an item ⚙ of Team overview): the fields of those groups, and a
+// SET-47: the Insight thresholds of some insights only (an item ⚙ of Team Capacity): the fields of those groups, and a
 // save that takes the edited groups from the draft and every other threshold from what is saved.
 export const thresholdFieldsOf = (groups?: string[]) => groups ? thresholdFields.filter((field) => groups.includes(field.group)) : thresholdFields
 export function mergeThresholdGroups(saved: InsightThresholds, groups: string[] | undefined, edited: Partial<Record<ThresholdKey, number>>): InsightThresholds {

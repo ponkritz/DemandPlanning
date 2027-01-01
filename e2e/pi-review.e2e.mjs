@@ -187,11 +187,11 @@ test('TC-PIR-09: after Read all Discussions the five columns show each Feature\'
   await page.locator('.pir-table thead th[aria-sort="ascending"]', { hasText: 'Date and Time of Comment' }).waitFor()
   assert.deepEqual(await rowKeys(page), [...descending].reverse())
   await page.getByRole('button', { name: /^Move to next PI:/ }).click()
-  await page.getByRole('listbox', { name: 'Move to next PI' }).getByRole('checkbox', { name: 'Yes', exact: true }).check()
+  await page.getByRole('group', { name: 'Move to next PI' }).getByRole('checkbox', { name: 'Yes', exact: true }).check()
   await page.locator('.pir-table tr[data-row-key="example/project/202"]').waitFor({ state: 'detached' })
   assert.deepEqual(await rowKeys(page), ['example/project/201'])
   await page.keyboard.press('Escape')
-  await page.getByRole('listbox', { name: 'Move to next PI' }).waitFor({ state: 'detached' })
+  await page.getByRole('group', { name: 'Move to next PI' }).waitFor({ state: 'detached' })
   await page.getByRole('button', { name: 'Reset filters' }).click()
   await page.locator('.pir-table tr[data-row-key="example/project/202"]').waitFor()
   // PIR-09: Export carries the five columns, the whole comment with its line breaks.
@@ -241,11 +241,11 @@ test('TC-PIR-11: a newest comment without headings has its Struggles, Learnings 
   assert.equal(await page.locator('.pir-table tr[data-row-key="example/project/201"] .pir-suggested').count(), 0)
   // PIR-09, PIR-11: the Move filter uses the suggested value too.
   await page.getByRole('button', { name: /^Move to next PI:/ }).click()
-  await page.getByRole('listbox', { name: 'Move to next PI' }).getByRole('checkbox', { name: 'Partly', exact: true }).check()
+  await page.getByRole('group', { name: 'Move to next PI' }).getByRole('checkbox', { name: 'Partly', exact: true }).check()
   await page.locator('.pir-table tr[data-row-key="example/project/201"]').waitFor({ state: 'detached' })
   assert.deepEqual(await rowKeys(page), [row])
   await page.keyboard.press('Escape')
-  await page.getByRole('listbox', { name: 'Move to next PI' }).waitFor({ state: 'detached' })
+  await page.getByRole('group', { name: 'Move to next PI' }).waitFor({ state: 'detached' })
   await page.getByRole('button', { name: 'Reset filters' }).click()
   await page.locator('.pir-table tr[data-row-key="example/project/201"]').waitFor()
   if (shots) { mkdirSync(shots, { recursive: true }); await page.emulateMedia({ colorScheme: 'light' }); await page.locator('.pir-table .data-table-scroll').evaluate((box) => { box.scrollLeft = box.scrollWidth }); await page.screenshot({ path: `${shots}/pi-review-split-1440-light.png` }) }

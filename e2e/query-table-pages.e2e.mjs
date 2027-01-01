@@ -162,6 +162,13 @@ test('TC-PGB-18, TC-PGB-17, TC-PGB-19: a Tool Owner adds a Table (Query) + Insig
   const chart = page.getByRole('dialog', { name: 'Add a chart or table' })
   await chart.getByLabel('Title').fill('Defects by severity')
   await chart.getByRole('radio', { name: 'Bar / column' }).check()
+  // KB-416: the mouse rests on the last bar while the chart is redrawn with fewer bars.
+  await chart.getByLabel('Categories by').selectOption({ label: 'Title (Text)' })
+  const bars = chart.getByRole('region', { name: 'Preview' }).locator('svg[role="img"]')
+  const torque = bars.locator('title', { hasText: 'Wrong torque' })
+  await torque.first().waitFor({ state: 'attached' })
+  await torque.last().locator('xpath=..').hover({ force: true })
+  await chart.locator('.viz-tooltip').waitFor()
   await chart.getByLabel('Categories by').selectOption({ label: 'Severity (Dropdown)' })
   await chart.getByRole('region', { name: 'Preview' }).locator('svg[role="img"] title', { hasText: '2 - High 2' }).waitFor({ state: 'attached' })
   await chart.getByRole('button', { name: 'Add chart' }).click()

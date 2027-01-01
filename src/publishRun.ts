@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { recordJob, runInBackground } from './backgroundJobs'
+import { isRunning, recordJob, runInBackground } from './backgroundJobs'
 import { periodOf } from './dashboard'
 import { viewerKey, type Dashboard, type Dataset } from './dashboardPages'
 import { emptyChoice, insightsLocalKey, insightsViewerKey, readChoice, type ViewerChoice } from './insightFilters'
@@ -60,9 +60,15 @@ export async function buildPageHtml(data: PublishedFile) {
 
 // ---- the schedules of this computer (localStorage), shared by the pages and the scheduler ----
 const listeners = new Set<() => void>()
-let snapshot: Record<string, PublishSchedule> | null = null
+// Read again whenever the stored text changed, so another tab's change (a schedule removed, a run counted) is seen before
+// every check and never written back over. unsaved: storage refused the last write, so this visit's copy counts.
+let snapshot: Record<string, PublishSchedule> = {}, storedText: string | null | undefined, unsaved = false
 export function readSchedules(): Record<string, PublishSchedule> {
-  if (!snapshot) { try { snapshot = parseSchedules(localStorage.getItem(scheduleKey)) } catch { snapshot = {} } }
+  if (unsaved) return snapshot
+  try {
+    const text = localStorage.getItem(scheduleKey)
+    if (text !== storedText) { storedText = text; snapshot = parseSchedules(text) }
+  } catch { /* storage cannot be read: what this visit knows */ }
   return snapshot
 }
 export function writeSchedule(pageId: string, change: (current: PublishSchedule | undefined) => PublishSchedule | undefined) {
@@ -70,10 +76,16 @@ export function writeSchedule(pageId: string, change: (current: PublishSchedule 
   const value = change(next[pageId])
   if (value) next[pageId] = value; else delete next[pageId]
   snapshot = next
-  try { localStorage.setItem(scheduleKey, JSON.stringify(next)) } catch { /* this visit only */ }
+  const text = JSON.stringify(next)
+  try { localStorage.setItem(scheduleKey, text); storedText = text; unsaved = false } catch { unsaved = true /* this visit only */ }
   for (const listener of listeners) listener()
 }
-const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
+const otherTab = (event: StorageEvent) => { if (event.key === scheduleKey || event.key === null) for (const listener of listeners) listener() }
+const subscribe = (listener: () => void) => {
+  if (!listeners.size) window.addEventListener('storage', otherTab)
+  listeners.add(listener)
+  return () => { listeners.delete(listener); if (!listeners.size) window.removeEventListener('storage', otherTab) }
+}
 export const useSchedules = () => useSyncExternalStore(subscribe, readSchedules, readSchedules)
 
 // OND-76, OND-94: one publish of a page as a Background job; interactive — from the person's click (the browser may ask
@@ -108,19 +120,25 @@ export function runPublish({ pageId, name, prepare, interactive, scheduled = fal
 
 // PUB-13, PUB-19: a report page's schedule (id from reportTargetId) is run by the page itself while it is drawn
 // (useReportSchedule), never by this scheduler.
+export const runningReason = (name: string) => `${name} is being published already. Try again when it is done (see Background jobs).`
+export const otherRepoReason = 'This schedule was saved for another data repository: open Publish interactive HTML… on the page and save it again.'
 export const isReportSchedule = (id: string) => id.startsWith('report--')
 // OND-78, OND-79, OND-96: the scheduler — at the start and every minute while the app is open, each due page of this
 // computer is published with the filters saved with its schedule (a run missed while the app was closed runs now,
 // once). allowed(id): the person may still publish it; dashboardOf(id): the dashboard as in Git (else as last read here).
-export interface SchedulerInput { store: OnDemandStore; views?: PersonalViewsStore; publishedBy: string; kindOf: (id: string) => string; allowed: (id: string) => string; dashboardOf: (id: string) => Promise<Dashboard | null>; hours?: HoursOf; ready?: boolean }
+export interface SchedulerInput { store: OnDemandStore; views?: PersonalViewsStore; publishedBy: string; kindOf: (id: string) => string; allowed: (id: string) => string; dashboardOf: (id: string) => Promise<Dashboard | null>; hours?: HoursOf; ready: boolean; repo?: string }
 // One check of the schedules: each due page is published (usePublishScheduler.ts calls it at the start and every minute).
-export function publishDue({ store: current, views: personal, publishedBy: name, kindOf: kind, allowed: reason, dashboardOf: readDashboard, hours: hoursOf }: SchedulerInput) {
+export function publishDue({ store: current, views: personal, publishedBy: name, kindOf: kind, allowed: reason, dashboardOf: readDashboard, hours: hoursOf, repo }: SchedulerInput) {
+  // The pages could not be read from Git: the run waits, uncounted, rather than publish this browser's older copy.
+  if (current.errors.length) return
   const now = new Date()
   for (const [id, schedule] of Object.entries(readSchedules())) {
-    if (isReportSchedule(id) || !isDue(schedule, now)) continue
-    const page = current.full(id), type = kind(id)
+    // A publish of this page is running: the scheduled one comes after it.
+    if (isReportSchedule(id) || !isDue(schedule, now) || isRunning(`publish:${id}`)) continue
+    // The page as it is in Git, without this browser's unsaved changes.
+    const page = current.isSample(id) ? current.full(id) : current.stored(id), type = kind(id)
     writeSchedule(id, (entry) => entry && { ...entry, lastRun: now.toISOString() })
-    const why = !page ? 'The page is no longer there.' : !hasTable(type) && type !== 'dashboard' ? 'The page is no longer a table page or a dashboard.' : page.sample && type !== 'dashboard' ? sampleRefusal(page.name) : reason(id)
+    const why = schedule.repo && repo && schedule.repo !== repo ? otherRepoReason : !page ? 'The page is no longer there.' : !hasTable(type) && type !== 'dashboard' ? 'The page is no longer a table page or a dashboard.' : page.sample && type !== 'dashboard' ? sampleRefusal(page.name) : reason(id)
     const fail = (text: string) => { writeSchedule(id, (entry) => entry && { ...entry, lastOk: false, lastText: text }); recordJob(`publish:${id}`, `Scheduled publish · ${page?.name ?? id}`, { text, failed: true }) }
     if (why || !page) { fail(why); continue }
     const cut = schedule.cut ?? rememberedCut(id, type, personal)

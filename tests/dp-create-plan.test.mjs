@@ -17,22 +17,21 @@ const release = (id, fields) => ({ id, title: `${fields['Custom.PsName'] ?? 'Rel
 const epic = { id: 100, key: 'tw:100', title: 'DP releases', workItemType: 'Epic', state: 'Active', assignedTo: '', assignedToEmail: '', fields: {} }
 const qeTask = { id: 300, key: 'tw:300', title: 'Old month | Admin', workItemType: 'Task', state: 'Active', assignedTo: 'Rita Gomez', assignedToEmail: 'rita.gomez@example.com', fields: {} }
 const board = [epic, qeTask]
-const context = { epicId: 100, setup: cleanSetup({ epicId: 100, featureDoD: 'DT is finished.', stories: [{ title: 'SFV : Review', sprintFrom: 'DRfHDate' }] }), qe: { rows: [{ product: 'Viewer', qe: 'Rita Gomez' }] }, classes: { values: [], fieldIndex: -1, label: 'Release Classification', rules: [] }, dateColumns: dpBulkDateDefaults }
-const options = { board, featureMatch: () => undefined, fromStart: false, currentMonth: 'November 2026' }
+const context = { epicId: 100, setup: cleanSetup({ epicId: 100, featureDoD: 'DT is finished.', stories: [{ title: 'SFV : Review', sprintFrom: 'DRfHDate' }] }), classes: { values: [], fieldIndex: -1, label: 'Release Classification', rules: [] }, dateColumns: dpBulkDateDefaults }
+const options = { featureMatch: () => undefined, fromStart: false, currentMonth: 'November 2026' }
 
-test('DPF-17: the New Feature form from a DP release is prefilled by the bulk plan — Epic, title, QE, Start and Target dates; a prefixed field is read; a missing date is left empty with a short note (TC-DPF-17)', () => {
+test('DPF-17: the New Feature form from a DP release is prefilled by the bulk plan — Epic, title, Start and Target dates; a prefixed field is read; a missing date is left empty with a short note (TC-DPF-17)', () => {
   const both = release(501, { 'Custom.PsName': 'Viewer', 'Custom.Release': '4.2', 'Custom.DRPEDate': '2026-12-01T00:00:00Z', 'Custom.DDTDate': '2027-02-15T00:00:00Z' })
   const [line] = dpCreateLines([both], context, options)
   const prefill = dpFormPrefill(line, context, board)
   assert.equal(prefill.epic?.id, 100, 'the DP bulk creation Epic is the parent')
   assert.equal(prefill.epicNote, '')
   assert.equal(prefill.title, 'Imaging | Viewer | 4.2', 'the title bulk gives')
-  assert.deepEqual([prefill.email, prefill.qe], ['rita.gomez@example.com', 'Rita Gomez'], 'the QE from the QE page')
+  assert.equal(Object.keys(prefill).some((key) => /qe|email/i.test(key)), false, 'no person is prefilled: the form starts with me')
   assert.deepEqual([prefill.start, prefill.target, prefill.startNote, prefill.targetNote], ['2026-12-01', '2027-02-15', '', ''], 'Custom.DRPEDate and Custom.DDTDate: prefix allowed, UTC days')
   assert.deepEqual([prefill.startLabel, prefill.targetLabel], ['DRPE Date', 'DDT Date'])
   const missing = dpFormPrefill(dpCreateLines([release(502, { 'Custom.PsName': 'Lab', 'Custom.Release': '3.0', DRPEDate: '2026-12-02' })], context, options)[0], context, board)
   assert.deepEqual([missing.start, missing.target, missing.targetNote], ['2026-12-02', '', 'No DDT Date on this release'])
-  assert.match(missing.qeNote, /No QE on the QE page for this product: assigned to you unless you choose/)
   const local = dpFormPrefill(dpCreateLines([release(503, { 'Custom.PsName': 'Viewer', DRPEDate: '3/15/2027' })], context, options)[0], context, board)
   assert.deepEqual([local.start, local.startNote], ['', 'DRPE Date “3/15/2027” is not a date'], 'ISO only')
   // Start after Target: both prefilled; the form's own check (featureMonths, min on Target) says what is wrong.

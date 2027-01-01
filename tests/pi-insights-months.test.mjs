@@ -13,7 +13,7 @@ import { seedState } from '../src/seed.ts'
 // Synthetic data only: DP, IOCC and Tool Validations views as fetched, releases in September, October, November and December.
 const base = { state: 'Approved', assignedTo: '', iterationPath: 'DHP', tags: '', organization: 'o', project: 'p', syncedAt: '' }
 const item = (id, workItemType, title, extra = {}) => ({ ...base, key: `o/p/${id}`, id, workItemType, title, areaPath: 'DHP', url: `https://example.invalid/${id}`, ...extra })
-const source = (connectionId, items) => ({ connectionId, name: connectionId, role: 'reference', organization: 'o', project: 'p', query: 'q', fetchedAt: '2026-12-15T08:00:00Z', items })
+const source = (connectionId, items) => ({ connectionId, name: connectionId, role: 'reference', organization: '', project: '', query: '', fetchedAt: '2026-12-15T08:00:00Z', items })
 const dp = (id, name, release, date) => item(id, 'Release', `${name} ${release}`, { state: 'Active', areaPath: `DHP\\${name}`, fields: { PsName: name, Release: release, 'Custom.DDTDate': `${date}T00:00:00Z`, 'Custom.DDTStatus': 'Done' } })
 const iocc = (id, title, date) => item(id, 'Document', title, { areaPath: 'DHP\\IOCC\\Core', approvalDate: `${date}T10:00:00Z` })
 const tool = (id, name, date) => item(id, 'Document', `${name} Validation Report`, { areaPath: `DHP\\Tool Validations\\${name}`, approvalDate: `${date}T10:00:00Z` })

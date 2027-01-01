@@ -21,15 +21,26 @@
 .print-grid>.print-w-twothirds{grid-column:span 4}
 .print-grid>.print-w-full{grid-column:span 6}
 .print-chart>.panel,.print-card>*{margin:0;box-shadow:none}
-.print-root .viz-toolbar>:not(.viz-legend),.print-root .info-button,.print-root .chart-size-note,.print-root .od-currency-pick select{display:none!important}
+.print-root .viz-toolbar>:not(.viz-legend),.print-root .info-button,.print-root .chart-size-note,.print-root .od-currency-pick select,.print-root .data-table-controls{display:none!important}
 .print-footer{display:flex;justify-content:space-between;gap:12px;margin-top:16px;padding-top:6px;border-top:1px solid #cfd6de;font-size:11px;color:#555}
+/* OND-70: every row and column is printed — no scroll box; a wide table is made smaller to fit (PrintView). */
+.print-root :is(.azure-table,.od-pivot,.data-table-scroll,.viz-data-table){overflow:visible;max-height:none}
+.print-root :is(.azure-table,.viz-data-table) table{min-width:0;width:100%}
+.print-root :is(.azure-table,.viz-data-table) :is(th,td){position:static;white-space:normal;overflow-wrap:break-word}
+.print-chart:has(table)>.panel{overflow:visible;height:auto}
 @media print{
+  /* The colours of the charts, tiles and bands are part of the figures: printed also when the browser leaves out backgrounds. */
+  .print-root,.print-root *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   body.printing>:not(.print-root){display:none!important}
   body.printing .print-root{position:static;overflow:visible;background:#fff}
   .print-toolbar{display:none!important}
   .print-sheet{margin:0;padding:0;box-shadow:none}
   .print-chart,.print-card,.print-head{break-inside:avoid;page-break-inside:avoid}
+  .print-chart:has(table),.print-chart:has(table)>.panel{break-inside:auto;page-break-inside:auto}
+  .print-root thead{display:table-header-group}
+  .print-root tr{break-inside:avoid;page-break-inside:avoid}
   .print-numbered .print-footer{display:none}
+  .print-root:not(.print-numbered) .print-sheet{padding-bottom:10mm;-webkit-box-decoration-break:clone;box-decoration-break:clone}
   .print-root:not(.print-numbered) .print-footer{position:fixed;left:0;right:0;bottom:0;border:0;margin:0;background:#fff}
   .print-footer-pages{display:none}
 }

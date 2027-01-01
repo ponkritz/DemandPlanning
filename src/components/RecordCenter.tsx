@@ -21,6 +21,8 @@ export interface RecordCenterProps {
   // onSaved: the kind's page reads its file again.
   fields?: RecordFields
   onSeeAll?: () => void
+  // REC-36: opens My settings → Your work email, for a person whose name is not known yet.
+  onMySettings?: () => void
   onSaved?: () => void
   items: readonly AzureWorkItem[]
   // RCF-04: the team's display names for an Assigned To field.
@@ -28,8 +30,8 @@ export interface RecordCenterProps {
 }
 const kinds = { improvements: improvementRecords.any, initiatives: initiativeRecords.any }
 
-export function RecordCenter({ kind, git, onClose, name, email, viewingAs, isSample, fields, onSeeAll, onSaved, items, people }: RecordCenterProps) {
+export function RecordCenter({ kind, git, onClose, name, email, viewingAs, isSample, fields, onSeeAll, onMySettings, onSaved, items, people }: RecordCenterProps) {
   const records = kinds[kind]
   const store = useRecords(git, { name, viewingAs, isSample }, records)
-  return <RecordDialog kind={records} store={store} name={name} email={email.trim().toLowerCase()} fields={fields} people={people} onSeeAll={onSeeAll} onSaved={onSaved} items={items} onClose={onClose} />
+  return <RecordDialog kind={records} store={store} name={name} email={email.trim().toLowerCase()} fields={fields} people={people} onSeeAll={onSeeAll} onMySettings={onMySettings} onSaved={onSaved} items={items} onClose={onClose} />
 }

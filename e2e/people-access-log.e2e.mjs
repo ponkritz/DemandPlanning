@@ -56,7 +56,7 @@ test('TC-PAL-14: a drawer change is one commit with its log; another manager see
   await drawer.getByRole('button', { name: 'Edit', exact: true }).click()
   await drawer.getByLabel('Region', { exact: true }).selectOption('India')
   await drawer.getByRole('button', { name: /^App access roles: / }).click()
-  const list = a.page.getByRole('listbox', { name: 'App access roles' })
+  const list = a.page.getByRole('group', { name: 'App access roles' })
   await list.getByRole('checkbox', { name: 'Scrum Master', exact: true }).check()
   await a.page.keyboard.press('Escape')
   await list.waitFor({ state: 'detached' })
@@ -94,7 +94,7 @@ test('TC-PAL-14: a drawer change is one commit with its log; another manager see
   await log.getByRole('button', { name: 'Info' }).first().hover()
   const tip = a.page.getByRole('tooltip')
   await tip.waitFor()
-  assert.match(await text(tip), /saved by this app.*not verified \(CON-41\).*Git history of people-access-log\/ is the record of such edits.*does not keep the files from people who can read the repository/)
+  assert.match(await text(tip), /saved by this app.*not verified.*Git history of people-access-log\/ is the record of such edits.*does not keep the files from people who can read the repository/)
   await a.page.keyboard.press('Escape')
 
   // The Tool Owner fills the log from the Git history (TC-PAL-10): the confirmation names what will be read.

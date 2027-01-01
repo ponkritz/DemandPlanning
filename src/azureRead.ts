@@ -1,4 +1,5 @@
 // Reading from Azure DevOps: iterations, the backlog fetch and its mapping to work items, field names and team members.
+import type { DeclaredType } from './queryView.ts'
 import { isFinishedState } from './workStates.ts'
 import { utcToday } from './businessTime.ts'
 import { fillClosedDates } from './closedHistory.ts'
@@ -24,7 +25,7 @@ export function projectIterationPaths(root: IterationNode): AzureIteration[] {
 export async function readAzureIterations(config: AzureConfig, pat: string, transport: AzureTransport = requestAzure): Promise<AzureIteration[]> {
   if (!pat.trim()) throw new Error('Configure your PAT first to load iteration paths.')
   const results = await Promise.allSettled([
-    transport({ ...config, pat, operation: 'iterations' }),
+    transport({ ...config, team: config.team || config.project, pat, operation: 'iterations' }),
     transport({ ...config, pat, operation: 'iteration-tree' }),
   ])
   const options = new Map<string, AzureIteration>()
@@ -51,13 +52,20 @@ function scheduledIterationPairs(iterations: AzureIteration[], date: Date, sched
     return schedule === 'current' ? start <= today && today <= finish : schedule === 'future' ? start > today : finish < today
   })
   const under = (child: string, parent: string) => child.toLowerCase().startsWith(`${parent.toLowerCase()}\\`)
+  // NAV-59 (M01-021): a project whose Sprints sit right under it, with no level between: the project stands for the PI.
+  const flat = !iterations.some((item) => item.path.split('\\').length > 2)
+  const projectOf = (sprint: AzureIteration): AzureIteration | undefined => {
+    if (!flat || !sprint.path.includes('\\') || /\b(?:pi(?:\b|(?=\d))|program\s*increment\b)/i.test(sprint.name)) return undefined
+    const path = sprint.path.split('\\')[0]
+    return iterations.find((item) => item.path.toLowerCase() === path.toLowerCase()) ?? { name: path, path }
+  }
   const pairs = eligible.filter((item) => !dated.some((child) => under(child.path, item.path))).flatMap((sprint) => {
     const ancestors = iterations.filter((pi) => under(sprint.path, pi.path) && pi.path.includes('\\')).sort((a, b) => b.path.length - a.path.length)
     // Teams commonly date only the Sprint. Prefer an active PI, but safely use
     // the closest PI-named parent when the PI itself has no dates.
     // An ended Sprint's PI may still run or have ended too: any dated ancestor holding it counts (NAV-59).
     const pi = ancestors.find((item) => (schedule === 'ended' ? dated : eligible).some((current) => current.path.toLowerCase() === item.path.toLowerCase()))
-      ?? ancestors.find((item) => /\b(?:pi|program\s*increment)\b/i.test(item.name))
+      ?? ancestors.find((item) => /\b(?:pi|program\s*increment)\b/i.test(item.name)) ?? projectOf(sprint)
     return pi ? [{ pi, sprint }] : []
   })
   const teamPairs = pairs.filter((pair) => pair.sprint.teamConfigured)
@@ -304,13 +312,21 @@ function parentFromRelation(item: RawItem) {
 }
 
 
-// Display names of the project's work-item fields (reference name → name), for query-view column headings.
-// Read-only; when it fails the view falls back to readable reference names.
-export async function readFieldNames(config: AzureConfig, pat: string, transport: AzureTransport = requestAzure): Promise<Record<string, string>> {
+// The project's work-item fields: their display names (reference name → name) for query-view column headings, and which
+// hold numbers or dates (QFC-07). Read-only; when it fails the view falls back to readable reference names.
+const declaredTypes: Record<string, DeclaredType> = { integer: 'number', double: 'number', picklistinteger: 'number', picklistdouble: 'number', datetime: 'date' }
+export async function readFields(config: AzureConfig, pat: string, transport: AzureTransport = requestAzure): Promise<{ names: Record<string, string>; types: Record<string, DeclaredType> }> {
   try {
-    const response = await transport({ ...config, team: config.team || config.project, pat, operation: 'fields' }) as { value?: { referenceName?: unknown; name?: unknown }[] }
-    return Object.fromEntries((response.value ?? []).flatMap((field) => typeof field.referenceName === 'string' && typeof field.name === 'string' ? [[field.referenceName, field.name]] : []))
-  } catch { return {} }
+    const response = await transport({ ...config, team: config.team || config.project, pat, operation: 'fields' }) as { value?: { referenceName?: unknown; name?: unknown; type?: unknown }[] }
+    const names: Record<string, string> = {}, types: Record<string, DeclaredType> = {}
+    for (const { referenceName, name, type } of response.value ?? []) {
+      if (typeof referenceName !== 'string' || typeof name !== 'string') continue
+      names[referenceName] = name
+      const declared = typeof type === 'string' ? declaredTypes[type.toLowerCase()] : undefined
+      if (declared) types[referenceName] = declared
+    }
+    return { names, types }
+  } catch { return { names: {}, types: {} } }
 }
 
 // The members of the connection's team (CAP-30): read only, for Admin → People & access → People. Needs a PAT that may read the

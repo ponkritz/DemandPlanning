@@ -70,9 +70,10 @@ test('CI-09: a pull request keeps the version of the newest release commit it to
 test('CI-11: the counts of the DFMEA and Known issues rows are written by the release commit (TC-CI-07)', () => {
   assert.equal(withDfmeaCount('| DF-01 | a |\n| DF-1601 | b |\n\n| Failure modes analysed | 9 |\n'), '| DF-01 | a |\n| DF-1601 | b |\n\n| Failure modes analysed | 2 |\n')
   assert.throws(() => withDfmeaCount('| DF-01 | a |\n'), /expected one count line, found 0/)
-  const register = (counts) => `**Open: ${counts} — by CI.\n\n### 1.1 Known bugs (KB)\n| KB-01 | a |\n### 1.4 Accepted limitations\n| LIM-01 | a |\n| LIM-02 | a |\n#### Scope notes\n| LIM-03 | a |\n## 2. Fixed\n### 2.1 Fixed bugs (KB)\n| KB-02 | a |\n| KB-03 | a |\n`
+  const register = (counts) => `**Open: ${counts} — by CI.\n\n### 1.1 Known bugs (KB)\n| KB-01 | a |\n### 1.4 Accepted limitations\n| LIM-01 | a |\n| LIM-02 | a |\n#### Scope notes\n| LIM-03 | a |\n`
+  const fixed = '## 2. Fixed\n### 2.1 Fixed bugs (KB)\n| KB-02 | a |\n| KB-03 | a |\n'
   const current = register('1 known bug, 0 open issues, 0 accepted residual risks, 2 accepted limitations (and 1 scope note) · Fixed: 2** (2 bugs, 0 open issues, 0 residual risks, 0 limitations)')
-  assert.equal(withIssueCounts(register('9 known bugs (and 9 scope notes) · Fixed: 9** (9 bugs)')), current)
-  assert.equal(withIssueCounts(current), current, 'written twice, the same')
-  assert.throws(() => withIssueCounts(current.replace('| KB-02 |', '| OI-02 |')), /another kind.*2\.1 OI/, 'a row in the wrong table is named')
+  assert.equal(withIssueCounts(register('9 known bugs (and 9 scope notes) · Fixed: 9** (9 bugs)'), fixed), current)
+  assert.equal(withIssueCounts(current, fixed), current, 'written twice, the same')
+  assert.throws(() => withIssueCounts(current, fixed.replace('| KB-02 |', '| OI-02 |')), /another kind.*2\.1 OI/, 'a row in the wrong table is named')
 })

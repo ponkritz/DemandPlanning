@@ -325,7 +325,7 @@ test('ACT-43: a new row whose Task was added but whose hours were not saved carr
   // no Task → failed (stays ticked with its hours).
   assert.match(saveAll, /taskId = result\.task\.id/)
   // MON-26: a new Task is created with its hours (one write); a Task that existed meanwhile takes them through the writer.
-  assert.match(saveAll, /const updated = result\.status === 'exists' \? await updateAzureTimeWritingEffort\(config, pat, result\.task\.id, effort\.plan, effort\.actual\) : result\.task\s+written = true/)
+  assert.match(saveAll, /const updated = result\.status === 'exists' \? await updateAzureTimeWritingEffort\(config, pat, result\.task\.id, effort\.plan, effort\.actual, false, undefined, undefined, unseenHours\) : result\.task\s+written = true/)
   assert.match(saveAll, /else \{ createdKeys\.push\(row\.key\); if \(written\) savedKeys\.push\(row\.key\); else moved\[row\.key\] = `task:\$\{taskId\}` \}/)
   // The key of a month Task's row is "task:<id>" — the key the hours are moved to.
   assert.match(page, /return \{ key: `task:\$\{task\.id\}`,/)
@@ -421,7 +421,7 @@ test('ACT-48: the lock and the tint of a running save apply only in the month an
   assert.equal(page.split('rowSaveSnapshot').length - 1, 2, 'imported and read in that one place')
   assert.equal(page.split(', scope)').length - 1, 4, 'rowSaveFor and the three jobs that hold rows')
   // The scope is the month, the chosen name and the person viewed as (the app's, the same string as the page's key).
-  assert.match(app, /const timeWritingScope = `\$\{month\}\|\$\{my\.chosenName\}\|\$\{viewAs\?\.kind === 'person' \? viewAs\.email \|\| viewAs\.name : ''\}`/)
+  assert.match(app, /const timeWritingScope = `\$\{page === 'actuals' \? actualsMonth : month\}\|\$\{my\.chosenName\}\|\$\{viewAs\?\.kind === 'person' \? viewAs\.email \|\| viewAs\.name : ''\}`/)
   assert.match(app, /<MyActivitiesPage key=\{timeWritingScope\} scope=\{timeWritingScope\} /)
 })
 
@@ -440,7 +440,7 @@ test('ACT-48: the end of a save of one month and person does not drop the hours 
   assert.match(page, /const \[ticked, setTicked\] = useState<Record<string, boolean>>\(\{\}\)/)
   // … and another month or person is another mount (the key), whose state the ended save's setters do not reach.
   assert.match(app, /<MyActivitiesPage key=\{timeWritingScope\} scope=\{timeWritingScope\} /)
-  assert.match(app, /const timeWritingScope = `\$\{month\}\|\$\{my\.chosenName\}\|/)
+  assert.match(app, /const timeWritingScope = `\$\{page === 'actuals' \? actualsMonth : month\}\|\$\{my\.chosenName\}\|/)
   // Nothing typed is shared between mounts: the module holds the locked keys only, never drafts.
   const store = readFileSync(new URL('../src/timeWritingSave.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.deepEqual([...store.matchAll(/^let (\w+)/gm)].map((match) => match[1]), ['rowSave'], 'one module-level value: the rows held')
@@ -472,7 +472,7 @@ test('ACT-50: after Discard changes a row of the running save that fails keeps n
   assert.match(page, /const discardTyped = useCallback\(\(\) => \{ setHours\(\{\}\); setTicked\(\{\}\); setNewHours\(\{\}\); setClosing\(\{\}\); setCloseMode\(false\) \}, \[\]\)/)
   // The result: the job returns the text that names each failed row with its reason, and says that it failed …
   assert.match(saveAll, /const text = `\$\{created\} activit\$\{created === 1 \? 'y' : 'ies'\} added, \$\{saved\} updated for \$\{label\}\.\$\{notes\.map\(\(note\) => ` \$\{note\}`\)\.join\(''\)\}\$\{failed\.length \? ` \$\{failed\.length\} failed — \$\{failed\.join\(' · '\)\}` : ''\}`/)
-  assert.match(saveAll, /return \{ text, failed: failed\.length > 0 \}/)
+  assert.match(saveAll, /const problems = failed\.length \+ unconfirmed > 0[\s\S]*return \{ text, failed: problems \}/)
   assert.match(saveAll, /failed\.push\(`#\$\{task\.id\}: \$\{failure instanceof Error \? failure\.message : 'failed'\}`\)/)
   // … which does not depend on the page still being shown: the text is built from the job's own lists, not from state.
   const job = saveAll.slice(saveAll.indexOf("runInBackground('activities:save'"))

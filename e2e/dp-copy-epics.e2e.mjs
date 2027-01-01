@@ -57,7 +57,7 @@ async function releasesOf(page, menuName) {
   await page.locator('.page-loading').waitFor({ state: 'detached' })
   const fetch = page.getByRole('button', { name: /^(Fetch|Refresh) from Azure$/ }).first()
   if (await fetch.count()) await fetch.click()
-  await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'All months' }).click()
+  await page.getByLabel('Period', { exact: true }).selectOption('all')
   const table = page.locator('.panel', { has: page.locator('h2', { hasText: /^Releases/ }) }).first()
   await table.locator('tbody tr', { hasText: 'Viewer' }).first().waitFor()
   await table.locator('tbody tr', { hasText: 'Lab' }).first().waitFor()

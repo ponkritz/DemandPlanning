@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { askConfirm, confirmParagraphs, watchConfirm } from '../src/confirm.ts'
+import { askChoice, askConfirm, confirmParagraphs, watchConfirm } from '../src/confirm.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 // Line endings as checked out (CRLF on Windows) are read as LF.
@@ -50,6 +50,12 @@ test('UI-84: askConfirm answers yes only from the action, one question at a time
   assert.equal(shown.at(-1).title, 'Remove B?', 'then the next question')
   shown.at(-1).answer(true)
   assert.equal(await second, true, 'the action: yes')
+  const choice = askChoice({ eyebrow: 'C', title: 'Upload?', body: 'b', action: 'Add', other: 'Replace' })
+  shown.at(-1).answer('other')
+  assert.equal(await choice, 'other', 'the second action is told apart from the main one')
+  const plain = askConfirm({ eyebrow: 'D', title: 'D?', body: 'b', action: 'D', other: 'E' })
+  shown.at(-1).answer('other')
+  assert.equal(await plain, false, 'askConfirm is yes only from the main action')
   assert.equal(shown.at(-1), null, 'nothing left to ask')
   stop()
   assert.deepEqual(confirmParagraphs('One?\r\n\r\n1. a\n2. b\n\n'), ['One?', '1. a\n2. b'])
@@ -60,7 +66,7 @@ test('UI-84: the pop-up is a Modal with Cancel first and the action last, mounte
   const host = /export function ConfirmHost\(\) \{([\s\S]*?)\n\}\n/.exec(ui)?.[1] ?? ''
   assert.match(host, /<Modal key=\{question\.id\} eyebrow=\{question\.eyebrow\} title=\{question\.title\} guard=\{false\} onClose=\{\(\) => question\.answer\(false\)\}>/, 'Escape and × answer no; a click beside it does nothing (UI-19)')
   assert.doesNotMatch(host, /form=\{false\}/)
-  assert.match(host, /<div className="modal-actions"><button type="button" className="ghost" onClick=\{\(\) => question\.answer\(false\)\}>Cancel<\/button><button ref=\{action\} type="button" className=\{question\.danger \? 'danger-button' : 'primary'\} onClick=\{\(\) => question\.answer\(true\)\}>\{question\.action\}<\/button><\/div>/)
+  assert.match(host, /<div className="modal-actions"><button type="button" className="ghost" onClick=\{\(\) => question\.answer\(false\)\}>Cancel<\/button>\{question\.other && <button type="button" className="danger-button" onClick=\{\(\) => question\.answer\('other'\)\}>\{question\.other\}<\/button>\}<button ref=\{action\} type="button" className=\{question\.danger \? 'danger-button' : 'primary'\} onClick=\{\(\) => question\.answer\(true\)\}>\{question\.action\}<\/button><\/div>/)
   assert.match(host, /event\.key === 'Enter' && box && event\.target === box/, 'Enter on the pop-up itself is the action; Enter on Cancel stays Cancel')
   assert.doesNotMatch(host, /autoFocus/, 'the focus lands on the pop-up, not on the action')
   assert.equal(read('src/App.tsx').match(/<ConfirmHost \/>/g)?.length, 1)

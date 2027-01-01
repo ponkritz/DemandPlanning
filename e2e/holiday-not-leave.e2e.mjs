@@ -161,7 +161,7 @@ test('TC-ACT-27: Add a new activity — a User Story can go under my own Feature
   await box.click()
   await dialog.getByRole('listbox', { name: 'Feature' }).getByRole('option', { name: /#37783/ }).click()
   await dialog.locator('.act-absence-hint').waitFor()
-  assert.match(await text(dialog.locator('.act-absence-hint')), /count as leave unless it is training: say the type in its title — PTO, Sick Leave, Unplanned Leave or Training\.$/)
+  assert.match(await text(dialog.locator('.act-absence-hint')), /hours count as leave, except training\. Put the type in the title: PTO, Sick Leave, Unplanned Leave or Training\.$/)
   await shot(page, 'holiday-add-story')
   // Task: the same Epics; back on Time Writing task the absence Epic goes and counts as no Epic chosen.
   await dialog.getByRole('radio', { name: 'Task', exact: true }).check()

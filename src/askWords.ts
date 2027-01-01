@@ -20,7 +20,7 @@ const phrases: [RegExp, string][] = [
   [/\bget (?:it |them |this |that )?back\b/g, 'restore'],
   [/\b(?:without|no) (?:the )?(?:internet|network|connection)\b/g, 'offline'],
   [/\bhalf days?\b/g, 'part time'],
-  [/\b(?:warn|tell|notify|inform) (?:everybody|everyone|the team|all people)\b/g, 'broadcast'],
+  [/\b(?:warn|tell|notify|inform) (?:everybody|everyone|the team|all people)\b/g, 'reminder'],
   [/\b(?:that |which )?(?:i|we) (?:no longer|dont|do not) (?:need|use|want)(?: any ?more)?\b/g, ''],
   [/\bwho (?:has |have )?changed\b/g, 'change log'],
   [/\bmonth (?:is |gets |will be )?close[sd]?\b|\bclos(?:e|es|ed|ing) (?:a|the|this) month\b/g, 'month lock'],
@@ -30,7 +30,7 @@ export const readPhrases = (normalized: string) => phrases.reduce((text, [said, 
 
 // Words that mean the same in this app: any word of a row finds the others (light stems, so one form is enough).
 const synonymRows = [
-  'greyed disabled inactive', 'notice announcement broadcast', 'overloaded overbooked overworked', 'holiday vacation leave absence pto',
+  'greyed disabled inactive', 'notice announcement broadcast reminder', 'overloaded overbooked overworked', 'holiday vacation leave absence pto',
   'refresh reload fetch', 'split group', 'empty missing blank', 'accidentally mistake', 'undo revert restore', 'slow fast speed', 'connect connection', 'spreadsheet file', 'latest newest newer', 'token pat', 'error fail', 'role right permission access', 'person people colleague member',
   'formula calculate computed', 'excel csv spreadsheet', 'powerpoint slide presentation deck', 'publish send', 'remove delete',
   'create new', 'change edit modify update', 'upload import', 'lock close freeze', 'stored kept saved', 'chart graph diagram', 'choose select pick',

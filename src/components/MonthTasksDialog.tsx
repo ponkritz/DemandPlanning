@@ -3,16 +3,18 @@ import { useMemo, useState } from 'react'
 import type { AzureWorkItem } from '../domain'
 import type { AzureConfig } from '../azureDevOps'
 import { utcMonthLabel } from '../azureDevOps'
+import { isTimeWritingStory } from '../azureInsights'
 import { setupHours, type FeatureSetups } from '../featureSetup'
 import { isFutureMonth, monthKeyOfLabel, monthLabelOfKey } from '../featureMonths'
 import { existingMonthNotice, existingMonthTasks, overrideConfirmText, startMonthTasksJob, storyTargetOf } from '../monthTaskAction'
 import { useStoryHoursStore } from '../useStoryHours'
 import { assignablePeople, featureOf } from '../myWork'
-import { adhocAfterLock } from '../planningLock'
+import { absenceEpicNow, adhocAfterLock } from '../planningLock'
 import { isAdhocTask } from '../workItemEdit'
 import { Modal, Notice, WriteBlocked } from './ui'
 import { PersonPicker } from './PersonPicker'
 import { askConfirm } from '../confirm'
+import { plainDecimal } from '../capacity'
 
 // BKL-34 "＋ Time Writing Task": the months to add a Time Writing Task for — the month in the header first — each with
 // its hours (Original Estimate; Completed Work for a month not in the future), "＋ Add month" for the next one, any month
@@ -26,14 +28,17 @@ const nextKey = (key: string) => { const [year, month] = key.split('-').map(Numb
 
 export function MonthTasksDialog({ item, items, config, pat, me, canChoose = false, month, featureSetup, onDone, onFailed, onClose }: { item: AzureWorkItem; items: AzureWorkItem[]; config: AzureConfig; pat: string; me: string; canChoose?: boolean; month?: string; featureSetup?: FeatureSetups | null; onDone: (text: string, changed: AzureWorkItem[]) => void; onFailed?: (text: string, changed: AzureWorkItem[]) => void; onClose: () => void }) {
   const todayLabel = utcMonthLabel()
-  const start = month && /^\d{4}-\d{2}$/.test(month) ? month : monthKeyOfLabel(todayLabel) ?? ''
+  const start = month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : monthKeyOfLabel(todayLabel) ?? ''
   const [rows, setRows] = useState<Row[]>([{ key: start, plan: '', done: '' }])
   const [error, setError] = useState('')
   // CON-102: the hours need "Enter planned and actual hours"; without it the Tasks can still be created, without hours.
   const write = useWriteBlock(), hoursReason = write.why('work.hours')
   const feature = featureOf(items, item)
   // BKL-56: on a Feature that tracks hours per User Story, a User Story row holds its own month Tasks.
-  const storyHours = useStoryHoursStore()?.file
+  // Until it is known which Features do (first use, another repository), nothing is added for a User Story: the Task
+  // could land under the wrong story.
+  const storyHoursStore = useStoryHoursStore(), storyHours = storyHoursStore?.file
+  const waiting = item.workItemType === 'User Story' && !isTimeWritingStory(item) ? storyHoursStore?.unknown ?? '' : ''
   const story = storyTargetOf(items, item, storyHours)
   const holderTitle = story?.title ?? feature?.title
   const people = useMemo(() => assignablePeople(items), [items])
@@ -46,7 +51,7 @@ export function MonthTasksDialog({ item, items, config, pat, me, canChoose = fal
     const byId = new Map(items.map((entry) => [entry.id, entry]))
     let epic: AzureWorkItem | undefined = feature
     for (let guard = 0; epic && epic.workItemType !== 'Epic' && guard < 6; guard += 1) epic = epic.parentId == null ? undefined : byId.get(epic.parentId)
-    return setupHours(featureSetup, epic?.id)
+    return setupHours(featureSetup, epic?.id, absenceEpicNow())
   }, [items, feature, featureSetup])
   // The assignee's month Tasks already under this Feature (any story), by month.
   const mine = useMemo(() => existingMonthTasks(items, feature, assignee, story), [items, feature, assignee, story])
@@ -57,10 +62,10 @@ export function MonthTasksDialog({ item, items, config, pat, me, canChoose = fal
 
   async function save() {
     if (!feature) { setError(`#${item.id} has no Feature above it to hold a Time Writing Task.`); return }
-    if (rows.some((row) => !/^\d{4}-\d{2}$/.test(row.key))) { setError('Choose a month for every row.'); return }
+    if (rows.some((row) => !/^\d{4}-(0[1-9]|1[0-2])$/.test(row.key))) { setError('Choose a month for every row.'); return }
     if (duplicate) { setError(`${monthLabelOfKey(duplicate)} is listed twice.`); return }
     if (!assignee) { setError('Choose who the Time Writing Tasks are assigned to.'); return }
-    const hours = (value: string, what: string) => { if (!value.trim()) return undefined; const number = Number(value); if (!Number.isFinite(number) || number < 0 || number > 1000000) throw new Error(`${what} must be a number from 0 to 1,000,000.`); return number }
+    const hours = (value: string, what: string) => { if (!value.trim()) return undefined; const number = plainDecimal(value); if (!Number.isFinite(number) || number < 0 || number > 1000000) throw new Error(`${what} must be a number from 0 to 1,000,000.`); return number }
     let entries
     // MON-26: an estimate typed before a month's existing Task was found locked is not sent (the field is disabled).
     const planOf = (row: Row) => { const task = mine.get(row.key); return task && (adhocAfterLock(monthLabelOfKey(row.key)) || isAdhocTask(task.tags)) ? '' : row.plan }
@@ -100,9 +105,10 @@ export function MonthTasksDialog({ item, items, config, pat, me, canChoose = fal
       </table>
       <div className="button-row"><button type="button" className="ghost" onClick={addMonth}>＋ Add month</button></div>
       {duplicate && <Notice tone="warning">{monthLabelOfKey(duplicate)} is listed twice.</Notice>}
+      {waiting && <Notice tone="info">{waiting}</Notice>}
       {error && <div className="notice error" role="alert">{error}</div>}
       <div className="modal-actions"><button type="button" className="ghost" onClick={onClose}>Cancel</button>
-        <button type="button" className="primary" disabled={Boolean(duplicate) || !assignee} onClick={() => void save()}>{`Add ${rows.length} month${rows.length === 1 ? '' : 's'}`}</button></div>
+        <button type="button" className="primary" disabled={Boolean(duplicate) || !assignee || Boolean(waiting)} onClick={() => void save()}>{`Add ${rows.length} month${rows.length === 1 ? '' : 's'}`}</button></div>
     </div>
   </Modal>
 }

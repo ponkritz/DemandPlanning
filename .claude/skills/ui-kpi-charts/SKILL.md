@@ -10,7 +10,7 @@ description: How to build KPI tiles and charts in the Demand Planning app — Me
 - `Metrics` — `src/components/ui.tsx` (the tile row)
 - `Metric` — `src/components/ui.tsx` (`label`, `value`, `hint`, `tone: 'positive' | 'negative'`, `setting`: the item ⚙ after the label, `band`: the band tint, `delta`: the change of the figure)
 - `MetricDelta` — `src/metricDelta.ts` (`{ value, against, good?: 'up' | 'down', unit?, format?, percent? }`; `deltaText` / `deltaTone` the text and colour)
-- `DeltaValue` — `src/components/ui.tsx` (the difference alone, inline in a sentence or a Team overview headline tile)
+- `DeltaValue` — `src/components/ui.tsx` (the difference alone, inline in a sentence or a Team Capacity headline tile)
 - `MetricPair` — `src/components/ui.tsx` (two counts of one subject in the space of one tile: `label`, `parts` of `{ label, value, note?, band? }`)
 - `BandTint` — `src/components/ui.tsx` (`'warning' | 'over' | 'balanced' | 'spare'`)
 - `.band-tint` — `src/fresh.css` (the tint of a tile or cell from the `--hl-*` tokens, with `.band-tint-warning` / `-over` / `-balanced` / `-spare`)

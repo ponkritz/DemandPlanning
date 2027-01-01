@@ -3,6 +3,7 @@ import { myPendingWork, selfOf, type Me } from './myWork'
 import type { AzureWorkspace } from './useAzureWorkspace'
 import type { PageProps } from './pages/types'
 import { capacityContext } from './capacity'
+import { rulesOf } from './bucketRules'
 import { teamPeople } from './people'
 
 const nameKey = 'demand-planning-my-name-v1'
@@ -21,7 +22,7 @@ export function useMyWork(azure: AzureWorkspace, store: PageProps['store'], view
   const capacity = capacityContext(store.state)
   const absenceEpicId = capacity.absenceEpicId
   // ATM-34: My Tasks [Board] and the menu's pending count list the person's training under the absence Epic; leave stays out.
-  const pending = known ? myPendingWork(azure.items, me, absenceEpicId, { training: true }) : []
+  const pending = known ? myPendingWork(azure.items, me, absenceEpicId, { training: true, rules: rulesOf(capacity) }) : []
   // NAV-47: My dashboard is always the person themselves — their work email, else the name they chose as theirs before
   // an email was set (or the person viewed as); the person picker of the person-based pages does not change it.
   const selfMe: Me = selfOf(email, nameFromEmail, chosen, viewed)

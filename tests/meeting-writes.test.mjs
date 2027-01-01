@@ -200,7 +200,7 @@ test('PIR-47, PIR-110, PIR-187, PCK-08: useAccess opens the meeting writers only
   policy.roles[leadRole] = { ...policy.roles[leadRole], actions: [...new Set([...(policy.roles[leadRole].actions ?? []), ...allRights])] }
   const text = serializeAccess(policy)
   assert.deepEqual(allRights.map((right) => rightsFor(policy, lead).actions.has(right)), [true, true, true, true, true], 'the lead holds every right in the policy')
-  stored.set('demand-planning-access-v1', text)
+  stored.set('demand-planning-access-v1', text); stored.set('demand-planning-access-scope-v1', 'example/storage@main:access.json')
   const writer = { config: repo, token: 't', isSample: false, readOnly: false }
   const refusals = () => Object.fromEntries(Object.keys(writers).map((kind) => [kind, meetingWriteRefusal(writer, kind)]))
   const none = /^Not saved: the access roles \(access\.json\) have not been read/

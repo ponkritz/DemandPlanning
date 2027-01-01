@@ -198,7 +198,7 @@ function ReleaseLockDialog({ page, title, lock, onCancel, onRelease }: { page: P
   const release = async () => { setBusy(true); setError(''); try { await onRelease() } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); setBusy(false) } }
   return <Modal eyebrow={eyebrowOf(page)} title="Release the lock" onClose={() => { if (!busy) onCancel() }}>
     <form onSubmit={(event) => { event.preventDefault(); void release() }}>
-      <p>Release the lock of <strong>{title}</strong> held by <strong>{lock.name}</strong> since {formatDateTime(lock.at)}? Use it when the lock is stuck (they left without saving). Anyone allowed to edit rows can then edit the row; if {lock.name} is still editing, their edit is closed at its next check and their unsaved values are kept as a draft in their browser.</p>
+      <p>Release the lock of <strong>{title}</strong> held by <strong>{lock.name}</strong> since {formatDateTime(lock.at)}? Do this only when it is stuck. If {lock.name} is still editing, their edit closes; their values stay as a draft in their browser.</p>
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions"><button type="button" className="ghost" disabled={busy} onClick={onCancel}>Cancel</button><button className="danger-button" disabled={busy}>{busy ? 'Releasing…' : 'Release lock'}</button></div>
     </form>

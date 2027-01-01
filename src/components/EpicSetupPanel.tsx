@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { AzureWorkItem } from '../domain'
-import { copyEpicFields, emptyEpicSetup, featureFromFields, fieldTypes, ifEmptyOptions, intoOptions, listUsedBy, maxEpicFields, newListId, parseEpicSetup, serializeEpicSetup, upsertEpicFields, upsertList, type EpicField, type EpicFields, type EpicSetupFile } from '../epicSetup'
+import { copyEpicFields, emptyEpicSetup, featureFromFields, fieldTypes, ifEmptyOptions, intoOptions, labelProblems, listUsedBy, maxEpicFields, newListId, parseEpicSetup, serializeEpicSetup, upsertEpicFields, upsertList, type EpicField, type EpicFields, type EpicSetupFile } from '../epicSetup'
 import { fieldKey } from '../featureSetup'
 import type { EpicSetupStore } from '../useEpicSetup'
 import type { GitStorage } from '../useGitStorage'
@@ -35,7 +35,7 @@ export function EpicSetupPanel({ setup, git, items, canEdit, canEditLists, secti
   const move = (index: number, by: number) => editEntry((next) => { const [field] = next.fields.splice(index, 1); next.fields.splice(index + by, 0, field) })
   const sample = entry.fields.map((field) => field.type === 'list' ? file.lists.find((list) => list.id === field.list)?.values[0] ?? field.label : field.type === 'date' ? '2026-12-01' : field.type === 'number' ? '1' : field.label)
   const preview = featureFromFields(entry, sample, 'Feature title')
-  const duplicateLabels = entry.fields.filter((field, index) => entry.fields.findIndex((other) => fieldKey(other.label) === fieldKey(field.label)) !== index || !fieldKey(field.label) || ['feature', 'month'].includes(fieldKey(field.label))).map((field) => field.label || '(no label)')
+  const duplicateLabels = labelProblems(entry.fields)
 
   async function save(event: React.FormEvent) {
     event.preventDefault()
@@ -58,7 +58,7 @@ export function EpicSetupPanel({ setup, git, items, canEdit, canEditLists, secti
     {setup.error && <Notice tone="error">{setup.error}</Notice>}
   </>
 
-  if (section === 'lists') return <Panel className="admin-section epic-lists" eyebrow="EPIC SETUP" title="Value lists" info="The drop-down values of the Epic setup's List fields, shared by every Epic (e.g. Platform: Platform 1.0, Platform 2.0). One value per line. A list used by a field cannot be removed.">
+  if (section === 'lists') return <Panel className="admin-section epic-lists" eyebrow="EPIC SETUP" title="Value lists" info="The values of the List fields, shared by every Epic. One per line. A list in use cannot be removed.">
     {notices}
     {!canEditLists && <p className="muted">View only: your role is not allowed “Edit Epic setup value lists and User Story templates”.</p>}
     {file.lists.length ? <div className="epic-list-grid">{[...file.lists].sort((a, b) => a.name.localeCompare(b.name)).map((list) => { const used = listUsedBy(file, list.id); return <div className="epic-list" key={list.id}>
@@ -72,7 +72,7 @@ export function EpicSetupPanel({ setup, git, items, canEdit, canEditLists, secti
     {result && <Notice tone={result.tone}>{result.text}</Notice>}
   </Panel>
 
-  return <Panel className="admin-section epic-setup" eyebrow="EPIC SETUP" title="Feature fields per Epic" info={<>The fields a new Feature under the Epic carries — New Feature and bulk creation, with or without a Feature setup. Each goes into the Feature's <strong>Description</strong> (“Label : value”), its <strong>Title</strong>, or both. <strong>If empty</strong>: Optional; Warn (created, and the empty field is listed); Block (New Feature waits for it; bulk creation skips that release). The <strong>title pattern</strong> uses the fields' placeholders, e.g. {'{program} | {service} | {version}'}; without one, the Title fields are joined with “ | ”. <strong>On-prem field</strong>: a Text field becomes a drop-down of that field's values in the fetched on-prem data, and is filled from the release's on-prem work item when there is one.</>}>
+  return <Panel className="admin-section epic-setup" eyebrow="EPIC SETUP" title="Feature fields per Epic" info={<><ul><li>The fields a new Feature under the Epic gets, in its <strong>Description</strong>, its <strong>Title</strong> or both.</li><li><strong>If empty</strong>: Optional; Warn (created, and listed); Block (New Feature waits; bulk creation skips the release).</li><li><strong>Title pattern</strong>: e.g. {'{program} | {service} | {version}'}. Without one, Title fields are joined with “ | ”.</li><li><strong>On-prem field</strong>: a Text field becomes a drop-down of that field’s values.</li></ul></>}>
     {notices}
     {!canEdit && <p className="muted">View only: your role is not allowed “Edit the Epic setup”.</p>}
     <div className="query-toolbar">

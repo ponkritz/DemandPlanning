@@ -58,6 +58,8 @@ a Notice as intro); the Windchill pages (S&S IT, ECP) have no `Page` wrapper.
 
 ## 3. Forms
 
+- **Saved settings are a list** (`SettingsSummary`, UI-90): one line per setting — name, value, its own **Edit…** at the
+  right end. Never blocks side by side.
 - **Shared settings**: the page shows a `SettingsSummary` of the saved values and an **Edit…** button that opens the
   form in a pop-up (§4). Nothing shared is saved on a keystroke or a single tick: every shared change has a Save.
 - **Layout**: one column; per field its label above the input and its help (`<small>`) under it. Group fields with
@@ -135,7 +137,8 @@ verbs for the main action; ~9 hand-built error boxes; 154 of 174 disabled button
 - **Confirmations** use a pop-up that names what will change (like the Close pop-up), **never** `window.confirm`
   (approved 2026-12-21, UI-84): a yes / no question is the shared `askConfirm` pop-up — eyebrow, the question as
   title, what will happen, **Cancel** first and the action last, a verb with its object (`danger-button` for a
-  removal); Cancel, × and Escape do nothing, a click beside it keeps it open.
+  removal); Cancel, × and Escape do nothing, a click beside it keeps it open. With two possible actions (`askChoice`),
+  the one that removes data stands between Cancel and the main action.
 
 **Today:** no `window.confirm` calls (UI-84, `pnpm test` fails on a new one); footers use three different classes; two titles in Title Case.
 
@@ -349,7 +352,7 @@ both ⟳ and ↻, both ✕ and ×, both ＋ and +.
   a table's toolbar and its Group by line, the filter rows of People, PI Review, My PI Review, Tool Validations, Insights and
   the Release pages, the period and source bars, the page actions and a panel heading's actions — **every** text, number,
   search and date field, select, `MultiSelect` button, segmented control and button (ghost, text, primary) is
-  **`--control-height` (36 px)** tall, `box-sizing: border-box`, and on one line the **bottoms** line up: a label above a field
+  **`--control-height` (36 px)** tall, `box-sizing: border-box`, without padding above or below so that its text is never cut (UI-88), and on one line the **bottoms** line up: a label above a field
   (PI, Person …) and a label beside it ("Expiring in the next [10] days", "Group by [ ]") both give the same row, a checkbox
   such as Wrap text stands on it at the same height. A button's label **never wraps** (`white-space: nowrap`); the row wraps
   onto a further line only when it must. It is **one shared rule** in `src/fresh.css` (the list of rows beside the rule; a new row
@@ -363,8 +366,10 @@ both ⟳ and ↻, both ✕ and ×, both ＋ and +.
 - **Start of the filter rows** (2026-12-18, UI-56): **Admin → Design defaults → Tabs & filters** sets whether every
   filter row (`FilterBar`) starts folded (built in: open) and whether the Filter by column row starts shown (built in:
   hidden). A row the person folded or opened keeps their choice.
-- **Period**: the top-bar month is the default everywhere. A page that needs another period offers one control,
-  **Show: Selected month / All months**, or one period picker — the same on every page.
+- **Period**: a page with one month only has it in the top bar. A page that offers another period has one drop-down,
+  **Period**, first in its **filter row**, then only the fields of the choice (`useReleasePeriod`, `MonthField`; Team
+  Capacity CAP-131, Pulse Check and the Release pages QV-134) and no month in the top bar. A page never shows two fields
+  for its date.
 
 **Today:** six tab implementations, and the chosen Settings tab is not highlighted; four chip styles; the Region filter
 in three forms; "Reset filters" and "Clear filters"; seven period controls.
@@ -379,7 +384,7 @@ next to the running and finished jobs — not into the page. Warnings about the 
 | Result of an action (success, error, partly done) | One entry in the top-bar **Background jobs** panel, next to the running and finished jobs; the top-bar button shows how many need a look | "Saved to Git." / "3 of 4 closed. #123: …" — the entry names the item and links to it |
 | Long work | A running job in the same panel, turning into its result when it ends | Job label names the item: "Close 2 Features · #123" |
 | Warning about the data shown | `Notice` warning on the page (it describes what is on screen, so it stays with it) | What is affected and what to do |
-| Help or explanation | ⓘ (`info`) | — |
+| Help or explanation | ⓘ (`info`) | What it is or what to do, in short sentences: at most 60 words per paragraph or list item (UI-89). No file names, requirement IDs or formulas that a definition already gives |
 | No data | `EmptyState` | Title ends with a full stop; the detail says what to do next |
 | Loading | `<p className="muted" role="status">` | "Loading {what}…" |
 
@@ -402,7 +407,7 @@ preview, Discard; FET-25); the other pages still show their results in the page.
   **±0**, the difference with its unit and an optional percentage (`+40h (+12.5%)`), **green** when the change goes the
   good way (`good: 'up'` or `'down'`), **red** when it goes the bad way, muted ±0, the plain text colour when neither way
   is good; then **against <label>** under the value — or, on a tile whose number is the change (a *Change* tile, no
-  `value`), under that number. Team overview's cards take the same `delta`; inline in a sentence use `DeltaValue`.
+  `value`), under that number. Team Capacity's cards take the same `delta`; inline in a sentence use `DeltaValue`.
   Never ▲ / ▼, a sign added by hand or "against …" written in a tile's value or hint: a static test fails on it.
 - **Tiles per row** (approved 2026-12-03): the shared grid of `Metrics` decides, never the page: up to **four** tiles
   in one row of four columns; **five** in one row; **six** in two rows of three; **seven or eight** in **two even rows of four** (not
@@ -429,6 +434,7 @@ preview, Discard; FET-25); the other pages still show their results in the page.
   than two halves; a third count is its own tile.
 - **Charts**: inside `ChartFrame` (`components/WorkloadCharts.tsx`) — legend, Data labels toggle and **Table / Chart**
   toggle, axis names (UI-17).
+- More than five values: the palette repeats in a lighter, then a darker shade (`shadeOf`), so two values never share a colour.
 - **Colours** of measures are the same everywhere: planned, actual and capacity use the `--viz-series-*` tokens.
 - **Size** (approved 2026-11-23): a chart or table panel takes **Width ⅓ / ½ / ⅔ / Full** of the 6-column chart grid
   and **Height Small / Medium / Large**; the owner's size is set in the chart's pop-up (Display), **Size…** or an
@@ -446,7 +452,7 @@ palettes for planned / actual / capacity.
 Every stream's Release page (DP, CP, IOCC, Content, Tool Validations, S&S IT, ECP) has the same parts in the same
 order; a stream leaves out a part it cannot have, and adds its own columns only after the common ones.
 
-1. **Source bar** — only the controls, right-aligned: **Show: Selected month / All months**, ↻ and ⋯; no view name, source,
+1. **Source bar** — only the controls, right-aligned: **Period** and its fields (§7), ↻ and ⋯; no view name, source,
    when fetched or ⓘ (the page title names the view). The first line of ⋯ (not an action) is the source · when
    fetched or imported; **About this source…** at the end of ⋯ opens a pop-up with that line and the details of the
    data (month filter, items fetched, milestone names, Git copy). Warnings about the data shown stay below the bar.
@@ -586,6 +592,8 @@ wrong for a real case as an Improvement to the standard.
 
 | Date | Change | Approved by |
 |---|---|---|
+| 2026-12-27 | §7 Period, §10 (1): **Period** is one drop-down with its fields in the filter row of Pulse Check and every Release page, with no month in the top bar (QV-134; replaces the toggle Show of 24 Nov 2026); no Product Owner filter on the Release pages. | Product owner, 2026-12-27 |
+| 2026-12-26 | §1, §4, §6, §7, §11: a tab row scrolls by itself at every width (UI-91); page actions wrap (UI-92); a pop-up's buttons stay in view (UI-96); tap targets on a phone at least 24 px (UI-97); text contrast at least 4.5 : 1 (UI-98). |
 | 2026-12-24 | §7 and §9: nothing left to convert — the filters of **Version history** and **Git history** stand on their table's line, and **six tiles** stand in two rows of three (LIM-395). |
 | 2026-12-24 | §4d **Split screens** added, as built for Setup per Epic (CON-163); §3 the one **Epic picker** in use everywhere (UI-85); §5 one shared **Rows drawn at most** and row count (UI-86). | Product owner ("Finish all pending work"), 2026-12-24 |
 | 2026-12-24 | §4d **Split screens** added, as built for Setup per Epic (CON-163); §3 the one **Epic picker** in use everywhere (UI-85); §5 one shared **Rows drawn at most** and row count (UI-86); §7 tabs and filters remembered in one way, with one switch (UI-87). | Product owner ("Finish all pending work"), 2026-12-24 |

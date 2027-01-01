@@ -27,20 +27,20 @@ export function elapsedShare(month: string, today: string) {
 // Month-end forecast for one month (meant for the current, partial month): the actual hours so far, scaled by the
 // share of the month's weekdays gone, project where each person lands. On track = within ±10% of the plan; ahead and
 // behind are beyond that; over capacity = the projection reaches the overloaded threshold (Admin → Capacity & time);
-// no data = nothing recorded yet.
-export type ForecastStatus = 'ahead' | 'on-track' | 'behind' | 'over-capacity' | 'no-data'
+// no data = nothing recorded yet; not started = no weekday of the month has gone, so nothing is projected.
+export type ForecastStatus = 'ahead' | 'on-track' | 'behind' | 'over-capacity' | 'no-data' | 'not-started'
 export interface Forecast { person: string; role?: string; plan: number; capacity: number; actual: number; projected: number; vsPlan: number; status: ForecastStatus }
 export function monthForecast(rows: PersonMonth[], month: string, today: string, bands: Bands = defaultBands) {
   const share = elapsedShare(month, today)
   const people: Forecast[] = rows.filter((row) => row.month === month).map((row) => {
     const projected = share > 0 ? round(row.actual / share) : 0
-    const vsPlan = round(projected - row.plan)
-    const status: ForecastStatus = row.actual <= 0 ? 'no-data' : row.capacity > 0 && bandOf(projected / row.capacity * 100, bands) === 'over' ? 'over-capacity' : row.plan > 0 && Math.abs(vsPlan) / row.plan <= th(bands).forecastOnTrack / 100 ? 'on-track' : vsPlan > 0 ? 'ahead' : 'behind'
+    const vsPlan = share > 0 ? round(projected - row.plan) : 0
+    const status: ForecastStatus = share <= 0 ? 'not-started' : row.actual <= 0 ? 'no-data' : row.capacity > 0 && bandOf(projected / row.capacity * 100, bands) === 'over' ? 'over-capacity' : row.plan > 0 && Math.abs(vsPlan) / row.plan <= th(bands).forecastOnTrack / 100 ? 'on-track' : vsPlan > 0 ? 'ahead' : 'behind'
     return { person: row.person, role: row.role, plan: row.plan, capacity: row.capacity, actual: row.actual, projected, vsPlan, status }
   }).sort((a, b) => Math.abs(b.vsPlan) - Math.abs(a.vsPlan))
   const plan = people.reduce((sum, entry) => sum + entry.plan, 0), projected = people.reduce((sum, entry) => sum + entry.projected, 0), actual = people.reduce((sum, entry) => sum + entry.actual, 0)
-  const counts = Object.fromEntries((['ahead', 'on-track', 'behind', 'over-capacity', 'no-data'] as ForecastStatus[]).map((status) => [status, people.filter((entry) => entry.status === status).length])) as Record<ForecastStatus, number>
-  return { month, share: Math.round(share * 100), plan: round(plan), actual: round(actual), projected: round(projected), vsPlan: round(projected - plan), people, counts }
+  const counts = Object.fromEntries((['ahead', 'on-track', 'behind', 'over-capacity', 'no-data', 'not-started'] as ForecastStatus[]).map((status) => [status, people.filter((entry) => entry.status === status).length])) as Record<ForecastStatus, number>
+  return { month, share: Math.round(share * 100), plan: round(plan), actual: round(actual), projected: round(projected), vsPlan: share > 0 ? round(projected - plan) : 0, people, counts }
 }
 
 // Plan accuracy over the elapsed months: per person the error (sum of |actual − plan| over sum of plan, in %) and the
@@ -124,21 +124,22 @@ export function resilience(rows: PersonMonth[], bands: Bands = defaultBands) {
 
 // Unusual months: a person's recorded hours in an elapsed month that differ from the median of their other elapsed
 // months by 50% or more and by at least 8 hours; needs at least 3 elapsed months with data for that person.
-export interface Anomaly { person: string; month: string; actual: number; typical: number; change: number; kind: 'spike' | 'drop' }
+export interface Anomaly { person: string; month: string; actual: number; typical: number; change: number | null; kind: 'spike' | 'drop' }
 export function anomalies(rows: PersonMonth[], bands: Bands = defaultBands): Anomaly[] {
   const t = th(bands)
   const found: Anomaly[] = []
   for (const group of groupBy(rows.filter((row) => row.status === 'elapsed'), (row) => row.person)) {
-    if (group.rows.length < t.unusualMinMonths) continue
+    if (group.rows.filter((row) => row.actual > 0).length < t.unusualMinMonths) continue
     for (const row of group.rows) {
       const typical = median(group.rows.filter((other) => other !== row).map((other) => other.actual))
       if (typical <= 0 && row.actual <= 0) continue
-      const change = typical > 0 ? pct(row.actual - typical, typical) : 100
-      if (change == null || Math.abs(row.actual - typical) < t.unusualMinHours || Math.abs(change) < t.unusualChange) continue
-      found.push({ person: row.person, month: row.month, actual: row.actual, typical: round(typical), change, kind: change > 0 ? 'spike' : 'drop' })
+      // Without a typical figure there is no percentage: the hours alone decide.
+      const change = typical > 0 ? pct(row.actual - typical, typical) : null
+      if (Math.abs(row.actual - typical) < t.unusualMinHours || (change != null && Math.abs(change) < t.unusualChange)) continue
+      found.push({ person: row.person, month: row.month, actual: row.actual, typical: round(typical), change, kind: row.actual > typical ? 'spike' : 'drop' })
     }
   }
-  return found.sort((a, b) => Math.abs(b.change) - Math.abs(a.change))
+  return found.sort((a, b) => Math.abs(b.change ?? Infinity) - Math.abs(a.change ?? Infinity) || b.actual - a.actual)
 }
 
 // Health score, 0–100 per month and overall: the average of the components that have data.

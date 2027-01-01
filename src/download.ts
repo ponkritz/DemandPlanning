@@ -15,6 +15,9 @@ export function exportStateJson(state: AppState) {
   saveBlob(JSON.stringify(withoutMyViews(state), null, 2), 'application/json', `demand-planning-backup-${new Date().toISOString().slice(0, 10)}.json`)
 }
 
+export function downloadJsonText(contents: string, filename: string) {
+  saveBlob(contents, 'application/json', filename)
+}
 
 export function downloadCsv(contents: string, filename: string) {
   saveBlob(`﻿${contents}`, 'text/csv;charset=utf-8', filename)

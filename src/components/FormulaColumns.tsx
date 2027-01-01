@@ -3,7 +3,7 @@ import { Info, Modal, Notice, RequiredLegend, RequiredMark, WriteBlocked } from 
 import { FormulaField } from './FormulaField'
 import type { DataColumn } from './DataTable'
 import { formulaFromStored, formulaSortValue, formulaText, formulaToStored, localToday, resultTypeLabel, type Evaluated, type FormulaColumn } from '../onDemandFormula'
-import { engineColumns, engineId, formulaTable, maxColumns, maxDescription, maxName, newFormulaId, removalProblem, setupError, tableKey, type FormulaSetup, type FormulaTable, type FormulaTableModel, type RawColumn } from '../tableFormulas'
+import { engineColumns, engineId, formulaTable, formulaTableName, maxColumns, maxDescription, maxName, newFormulaId, removalProblem, setupError, tableKey, type FormulaSetup, type FormulaTable, type FormulaTableModel, type RawColumn } from '../tableFormulas'
 import { useTableFormulasEnv } from '../useTableFormulas'
 import { usesLookup } from '../formulaLookups'
 
@@ -32,8 +32,8 @@ export function useFormulaColumns<T extends object>({ viewId, table, tableName, 
   </>
   const columnsExtra = <>
     <button type="button" className="text-button" aria-haspopup="dialog" onClick={() => setOpen(true)}>Formula columns…</button>
-    {open && <FormulaColumnsDialog tableLabel={table === 'source' ? 'SOURCE DATA' : 'RELEASES'} tableName={tableName} model={model} setups={setups} previews={rows.slice(0, 3)} canChange={env.canChange} why={env.why}
-      label={(row) => previewLabel(raw, row)} onSave={(next) => env.save(key, next, `${tableName} · ${table === 'source' ? 'Source data' : 'Releases'}`)} onClose={() => setOpen(false)} />}
+    {open && <FormulaColumnsDialog tableLabel={formulaTableName[table].toUpperCase()} tableName={tableName} model={model} setups={setups} previews={rows.slice(0, 3)} canChange={env.canChange} why={env.why}
+      label={(row) => previewLabel(raw, row)} onSave={(next) => env.save(key, next, table === 'team' ? tableName : `${tableName} · ${formulaTableName[table]}`)} onClose={() => setOpen(false)} />}
   </>
   return { columns, columnsExtra, notices, active: true }
 }
@@ -115,7 +115,7 @@ function FormulaColumnsDialog<T extends object>({ tableLabel, tableName, model, 
   return <Modal eyebrow={eyebrow} title="Formula columns" wide onClose={() => { if (!busy) onClose() }}>
     <form onSubmit={(event) => void submit(event)} className="od-columns-form">
       <RequiredLegend />
-      <p className="muted">{tableName}. A Formula column is computed for each row from the other columns of this table, like in Excel; only the formula is saved, in Git, for everyone. <Info label="Formula columns">The same formulas as an On-Demand table. The columns of the table — also the ones hidden — can be used as [Column name], and the other Formula columns of this table. A column that is Text in the table cannot be used where a number or a date is wanted. A row that cannot be computed shows “—” with the reason.</Info></p>
+      <p className="muted">{tableName}. A Formula column is computed for each row from the other columns of this table, like in Excel; only the formula is saved, in Git, for everyone. <Info label="Formula columns">The same formulas as an On-Demand table. Use other columns, also hidden ones, as [Column name].</Info></p>
       {!drafts.length && <p className="muted">No Formula column yet. Add the first one with ＋ Add formula column.</p>}
       <ol className="od-columns">{drafts.map((draft, index) => <li key={draft.id} className="od-column">
         <div className="od-column-head">

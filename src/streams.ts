@@ -84,6 +84,9 @@ export function streamArea(stream: StreamDef | undefined) {
   return area
 }
 export const streamNamed = (name: string | undefined) => allStreams().find((stream) => sameStream(stream.name, name)) ?? allStreams().find((stream) => stream.labelClaims && sameStream(stream.label, name))
+// STR-06: a setting kept by a stream's name (naming patterns, Monthly pack lines, the streams of a PI meeting) follows the
+// stream after a rename: its present name, found by the name or an earlier one; any other text as it is.
+export const currentStreamName = (name: string) => (allStreams().find((stream) => sameStream(stream.name, name)) ?? allStreams().find((stream) => (stream.aliases ?? []).some((alias) => sameStream(alias, name))))?.name ?? name
 // CMR-01: the name shown for a stream (its label, else its name); any other text is returned as it is.
 export const streamLabel = (name: string) => { const stream = allStreams().find((entry) => sameStream(entry.name, name)); return stream?.label ?? name }
 export const labelOf = (stream: Pick<StreamDef, 'name' | 'label'>) => stream.label ?? stream.name

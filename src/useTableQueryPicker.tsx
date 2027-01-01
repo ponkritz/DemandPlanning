@@ -65,7 +65,7 @@ export function useTableQueryPicker(azure: QueryPickerOptions, { onEdit, initial
       </label>
       <label className="query-field"><span className="field-label">WIQL<RequiredMark /></span>
         <textarea rows={6} required spellCheck={false} maxLength={maxWiqlText} value={text} placeholder={wiqlExample} onChange={(event) => { setText(event.target.value); edited() }} />
-        <small>Paste the query from Azure DevOps: open the query → Edit query → WIQL, and copy all of it. A flat list (SELECT … FROM WorkItems WHERE …) or a tree or direct-links query (SELECT … FROM WorkItemLinks WHERE … MODE (…)); the table’s columns and their order come from its SELECT and ORDER BY. Read only: nothing is written to Azure DevOps.</small>
+        <small>In Azure DevOps: open the query → Edit query → WIQL, and copy all of it. Flat, tree and direct-links queries work. SELECT gives the columns, ORDER BY the order. Read only.</small>
       </label>
       <div className="button-row">
         <button type="button" className="ghost" disabled={Boolean(testBlocked) || Boolean(shown?.running)} onClick={() => void runTest()}>{shown?.running ? 'Testing the query…' : 'Test query'}</button>

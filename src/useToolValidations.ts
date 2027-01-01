@@ -26,8 +26,9 @@ import type { DashboardAzure, DashboardHours } from './pages/CustomDashboardPage
 const core = () => Promise.all([import('./toolValidations'), import('./toolSources')]).then(([tv, sources]) => ({ ...tv, readSource: sources.readSource }))
 const cacheKey = 'demand-planning-tool-validations-v1'
 type Core = Awaited<ReturnType<typeof core>>
-function cached(tv: Core): { file: ToolValidationsFile; refused: Refused[] } { try { return tv.parseToolValidations(localStorage.getItem(cacheKey)) } catch { return { file: emptyFile(), refused: [] } } }
-function remember(text: string | null) { try { if (text) localStorage.setItem(cacheKey, text); else localStorage.removeItem(cacheKey) } catch { /* this visit only */ } }
+// One copy per Git repository, branch and folder, so the list of another one is never shown.
+function cached(tv: Core, scope: string): { file: ToolValidationsFile; refused: Refused[] } { try { return tv.parseToolValidations(localStorage.getItem(`${cacheKey}:${scope}`)) } catch { return { file: emptyFile(), refused: [] } } }
+function remember(scope: string, text: string | null) { try { localStorage.removeItem(cacheKey); if (text) localStorage.setItem(`${cacheKey}:${scope}`, text); else localStorage.removeItem(`${cacheKey}:${scope}`) } catch { /* this visit only */ } }
 
 // completionField: the completion date of the Tools query (TVL-20, releaseSourceSettings.toolValidations), the
 // validation date of its tools unless the mapping names another (TVL-29).
@@ -42,15 +43,19 @@ export function useToolValidations(git: GitStorage, stream: StreamData, writer: 
   const tv = useModule(core)
   const [state, setState] = useState<{ scope: string; file: ToolValidationsFile; refused: Refused[]; error: string; loaded: boolean; cache: boolean }>(() => ({ scope: '', file: emptyFile(), refused: [], error: '', loaded: false, cache: false }))
   // The copy kept in this browser applies once the reader is loaded, until the file is read.
-  useEffect(() => { if (tv) void Promise.resolve().then(() => setState((current) => current.cache || current.loaded ? current : { ...current, ...cached(tv), cache: true })) }, [tv])
+  useEffect(() => { if (tv && scope) void Promise.resolve().then(() => setState((current) => current.scope === scope && (current.cache || current.loaded) ? current : { scope, error: '', loaded: false, ...cached(tv, scope), cache: true })) }, [tv, scope])
+  const reads = useRef(0)
   const load = useCallback(async () => {
     if (!scope) return
+    // Only the read started last counts: an older one that ends later is not shown.
+    const turn = ++reads.current
     try {
       const [read, tvCore] = await Promise.all([readToolValidations(), loadModule(core)])
       const parsed = tvCore.parseToolValidations(read.text)
-      remember(read.text)
+      if (turn !== reads.current) return
+      remember(scope, read.text)
       setState({ scope, file: parsed.file, refused: parsed.refused, error: '', loaded: true, cache: true })
-    } catch (failure) { setState((current) => ({ ...current, scope, loaded: true, error: failure instanceof Error ? failure.message : String(failure) })) }
+    } catch (failure) { if (turn === reads.current) setState((current) => ({ ...current, scope, loaded: true, error: failure instanceof Error ? failure.message : String(failure) })) }
   }, [scope, readToolValidations])
   const gitLoading = git.status === 'loading'
   useEffect(() => { if (scope && !gitLoading) void Promise.resolve().then(load) }, [scope, gitLoading, load])
@@ -61,11 +66,12 @@ export function useToolValidations(git: GitStorage, stream: StreamData, writer: 
   const save = useCallback(async (next: ToolValidationsFile, message: string, label: string) => {
     const { parseToolValidations, serializeToolValidations } = await loadModule(core)
     const text = serializeToolValidations(next)
+    reads.current += 1
     setState((current) => ({ ...current, file: next }))
     try {
       const result = await git.writeToolValidations(text, message)
       const parsed = parseToolValidations(result.text)
-      remember(result.text)
+      remember(scope, result.text)
       setState((current) => ({ ...current, file: parsed.file, refused: parsed.refused }))
       recordJob('tool-validations', label, { text: outcomeText(result) })
       return result
@@ -74,7 +80,7 @@ export function useToolValidations(git: GitStorage, stream: StreamData, writer: 
       recordJob('tool-validations', label, { text: reason, failed: true })
       throw failure
     }
-  }, [git])
+  }, [git, scope])
 
   // TVL-04: the Tool Validations query's tools merged in memory, so everyone sees the latest fetch.
   const { items, fetchedAt, patterns, completionField } = stream
@@ -108,7 +114,7 @@ export function useToolValidations(git: GitStorage, stream: StreamData, writer: 
   const allowed = !reason
   useEffect(() => {
     if (!tv || !pending || !allowed || !loaded) return
-    const signature = `${fetchedAt}|${tv.serializeToolValidations(state.file).length}|${pending.added.length}/${pending.updated.length}/${pending.gone.length}/${pending.removed.length}`
+    const signature = `${fetchedAt}|${tv.serializeToolValidations(state.file)}|${pending.added.length}/${pending.updated.length}/${pending.gone.length}/${pending.removed.length}`
     if (tried.current === signature) return
     tried.current = signature
     const at = new Date().toISOString().slice(0, 19) + 'Z'
@@ -126,7 +132,7 @@ export function useToolValidations(git: GitStorage, stream: StreamData, writer: 
   reasonNow.current = reason
   useEffect(() => {
     if (!tv || !nextMerge || !allowed || merging.current || pending || queued.waiting || queued.failed) return
-    const signature = `${nextMerge.source.id}|${tv.serializeToolValidations(state.file).length}|${nextMerge.result.added.length}/${nextMerge.result.updated.length}`
+    const signature = `${nextMerge.source.id}|${tv.serializeToolValidations(state.file)}|${nextMerge.result.added.length}/${nextMerge.result.updated.length}`
     if (mergeTried.current === signature) return
     mergeTried.current = signature
     if (reasonNow.current) return
@@ -137,7 +143,7 @@ export function useToolValidations(git: GitStorage, stream: StreamData, writer: 
   }, [tv, nextMerge, allowed, pending, queued.waiting, queued.failed, state.file, save, by])
 
   return {
-    file: state.file, shown: pending?.file ?? state.file, pending, blocked, reason, refused: state.refused, error: fresh ? state.error : '', loaded, connected: Boolean(scope),
+    file: state.file, shown: pending?.file ?? state.file, pending, blocked, reason, refused: state.refused, error: fresh ? state.error : '', loaded, reading: Boolean(scope) && !(fresh && state.loaded), connected: Boolean(scope),
     save, reload: load, history: git.toolValidationsHistory, queue: git.queueState(toolValidationsFile), retry: () => git.retryQueued(toolValidationsFile),
   }
 }

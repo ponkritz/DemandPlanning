@@ -1,5 +1,6 @@
 import { csvCell, csvSafe } from './csv.ts'
 import { capLog, cellText, hasOptions, isEmpty, maxLongValue, maxRows, maxValue, moneyOf, newId, rowError, rowId, typedColumns, upsertRow, valuesOf, type OnDemandColumn, type OnDemandPage, type OnDemandRow, type OnDemandValue } from './onDemand.ts'
+import { hashText } from './sampleRows.ts'
 import { columnLetter, inlineList, readCsv, readXlsx, sheetName, sheetRef, type WorkbookSheet, type XlsxCell, type XlsxSheet, type XlsxValidation } from './xlsx.ts'
 import { formatInteger as fmt, pluralGrouped as plural } from './format.ts'
 
@@ -121,32 +122,42 @@ export const uploadName = (name: string) => printable(name.split(/[\\/]/).pop() 
 
 // A header as it is compared: upper and lower case and every space ignored.
 export const headerKey = (name: string) => name.toLowerCase().replace(/\s+/g, '')
-const idKeys = new Set([headerKey(rowIdHeader), 'id'])
 export interface HeaderMatch {
   idIndex: number
   // The file's column index of each matched page column, in the file's order.
   columns: { index: number; column: OnDemandColumn }[]
   ignored: string[]; duplicates: string[]; missingRequired: string[]
+  // OND-210: why the header cannot be matched for sure ('' when it can).
+  unclear: string
 }
 // OND-105: the header row matched to the page's columns by name (case and spaces ignored); "Row ID" (or "ID") finds the
 // row to update. A header that is no column of the page is ignored and listed; a column named twice is read from its
 // first place; required columns missing from the file are listed (rows added without them have errors).
-export function matchHeader(full: Pick<OnDemandPage, 'columns'>, header: string[]): HeaderMatch {
+export function matchHeader(full: Pick<OnDemandPage, 'columns'> & { rows?: OnDemandRow[] }, header: string[]): HeaderMatch {
   // OND-150: a header named like a Formula column is ignored (its values are computed).
   const page = typedColumns(full)
   const byKey = new Map(page.columns.map((column) => [headerKey(column.name), column]))
-  const match: HeaderMatch = { idIndex: -1, columns: [], ignored: [], duplicates: [], missingRequired: [] }
+  const keys = header.map((raw) => headerKey(raw.trim()))
+  // OND-209: the column that finds the rows comes first — "Row ID", else "ID" — also when the page has a column of that name.
+  const named = keys.indexOf(headerKey(rowIdHeader))
+  const match: HeaderMatch = { idIndex: named >= 0 ? named : keys.indexOf('id'), columns: [], ignored: [], duplicates: [], missingRequired: [], unclear: '' }
+  // One "ID" in the file and a column "ID" on the page: it is the page's column, and planUpload asks when there are rows.
+  if (named < 0 && byKey.has('id') && keys.indexOf('id', match.idIndex + 1) < 0) {
+    if (match.idIndex >= 0 && full.rows?.length) match.unclear = `The page has a column “${byKey.get('id')!.name}”, and the file has one column of that name. Add a column “${rowIdHeader}” to the file: with the ID of each row to update, empty for a new row. The template has it.`
+    match.idIndex = -1
+  }
+  const twice = page.columns.find((column) => byKey.get(headerKey(column.name)) !== column && keys.includes(headerKey(column.name)))
   const seen = new Set<string>()
   header.forEach((raw, index) => {
-    const name = raw.trim(), key = headerKey(name)
-    if (!key) return
+    const name = raw.trim(), key = keys[index]
+    if (!key || index === match.idIndex) return
     if (seen.has(key)) { match.duplicates.push(name); return }
     seen.add(key)
     const column = byKey.get(key)
     if (column) match.columns.push({ index, column })
-    else if (idKeys.has(key) && match.idIndex < 0) match.idIndex = index
     else match.ignored.push(name)
   })
+  if (twice) match.unclear = `The page has two columns named “${twice.name}”: the file cannot say which one it means. Rename one with Set up columns…, then download the template again.`
   match.missingRequired = page.columns.filter((column) => column.required && !match.columns.some((entry) => entry.column.id === column.id)).map((column) => column.name)
   return match
 }
@@ -157,7 +168,8 @@ export function pickSheet(page: Pick<OnDemandPage, 'name' | 'columns'>, sheets: 
   const exact = sheets.find((sheet) => sheet.name.toLowerCase() === named || sheet.name.toLowerCase() === page.name.toLowerCase())
   if (exact) return exact
   const score = (sheet: WorkbookSheet) => matchHeader(page, sheet.rows.find((row) => row.some((cell) => cell.trim())) ?? []).columns.length
-  return [...sheets].sort((a, b) => score(b) - score(a))[0]
+  const shown = sheets.filter((sheet) => !sheet.hidden)
+  return [...(shown.length ? shown : sheets)].sort((a, b) => score(b) - score(a))[0]
 }
 
 // ---- one cell (OND-105, OND-108) ----
@@ -204,13 +216,26 @@ function sameValue(column: OnDemandColumn, before: OnDemandValue | undefined, af
 }
 
 // ---- the plan (OND-105, OND-106) ----
+// OND-212: the ID of a row added from a file: made from the file's name, the row's cells and how many times the same
+// cells came before in the file. So a second Save to Git, the same file chosen again, or the file with its wrong rows
+// corrected, adds no row twice; two equal lines of one file stay two rows.
+function rowMarks(fileName: string) {
+  const seen = new Map<string, number>()
+  return (cells: string[]) => {
+    const text = JSON.stringify([uploadName(fileName).toLowerCase(), cells.map((cell) => (cell ?? '').trim()).join('\u0000').replace(/\u0000+$/, '')])
+    const times = (seen.get(text) ?? 0) + 1
+    seen.set(text, times)
+    return `r-${hashText(text).toString(36)}${hashText(`#${text}`).toString(36)}-${times}`
+  }
+}
 export interface PlannedRow {
   line: number; action: 'add' | 'update'
   // The row's id (an update) and its ID as shown.
   id: string; label: string
   // The values of the file's columns (an empty value clears the cell).
   cells: Record<string, OnDemandValue>
-  changes: { column: string; from: string; to: string }[]
+  // id: the column's ID (OND-210); its name is for display only.
+  changes: { id: string; column: string; from: string; to: string }[]
 }
 export interface UploadError { line: number; rowId: string; message: string }
 export interface UploadPlan {
@@ -230,18 +255,21 @@ export interface UploadPlan {
 // out) is checked — its Row ID found among the page's rows (also hidden ones; one not found is an error, "Row not found",
 // never added), every value parsed for its column, required values present, the row as a whole as the drawer checks it
 // (OND-04) — and becomes an add, an update, unchanged or an error. A Row ID twice in the file is an error the second time.
-export function planUpload(page: OnDemandPage, sheet: WorkbookSheet, { locked = new Set<string>() }: { locked?: Set<string> } = {}): UploadPlan {
+export function planUpload(page: OnDemandPage, sheet: WorkbookSheet, { locked = new Set<string>(), fileName = '' }: { locked?: Set<string>; fileName?: string } = {}): UploadPlan {
   const start = sheet.rows.findIndex((row) => row.some((cell) => (cell ?? '').trim()))
   const header = matchHeader(page, start < 0 ? [] : sheet.rows[start])
   const plan: UploadPlan = { sheet: sheet.name, added: [], updated: [], unchanged: 0, errors: [], locked: 0, neutralised: 0, header, lines: [], refused: '' }
   if (start < 0) { plan.refused = 'The file is empty.'; return plan }
   if (!header.columns.length) { plan.refused = `No column of ${page.name} was found in the first row of “${sheet.name}”: it needs the page’s column names (${page.columns.slice(0, 5).map((column) => column.name).join(', ')}${page.columns.length > 5 ? ' …' : ''}). Download the template from ⋯ → Download Excel template….`; return plan }
+  if (header.unclear) { plan.refused = header.unclear; return plan }
+  const markOf = rowMarks(fileName), rowIds = new Set(page.rows.map((row) => row.id))
   const data = sheet.rows.slice(start + 1).map((cells, offset) => ({ cells, line: start + offset + 2 })).filter(({ cells }) => cells.some((cell) => (cell ?? '').trim()))
   if (data.length > maxUploadRows) { plan.refused = `The file has ${fmt(data.length)} rows; an upload reads at most ${fmt(maxUploadRows)}. Keep only the rows to add or change.`; return plan }
   const byId = new Map<string, OnDemandRow>()
   for (const row of page.rows) { const id = rowId(page, row); if (id) byId.set(id.toUpperCase(), row); if (row.key) byId.set(row.key.toUpperCase(), row) }
   const seen = new Set<string>()
   for (const { cells, line } of data) {
+    const mark = markOf(cells)
     const given = header.idIndex >= 0 ? (cells[header.idIndex] ?? '').trim() : ''
     const fail = (message: string) => { plan.errors.push({ line, rowId: given, message }); plan.lines.push({ line, rowId: given, outcome: 'error', text: message }) }
     const existing = given ? byId.get(given.toUpperCase()) : undefined
@@ -252,9 +280,9 @@ export function planUpload(page: OnDemandPage, sheet: WorkbookSheet, { locked = 
     let neutralised = 0
     for (const { index, column } of header.columns) {
       const raw = cells[index] ?? ''
-      // A value the row holds already, exactly as the template wrote it, is kept as it is (also one "not in the list").
+      // A value the row holds already, exactly as the template or a CSV export (with its apostrophe) wrote it, is kept as it is (also one "not in the list").
       const before = existing?.cells[column.id]
-      if (existing && (raw.trim() === cellText(before).trim() || (column.type === 'multi' && raw.trim() === valuesOf(before).join(`${multiSeparator} `)))) { if (before !== undefined) values[column.id] = before; else values[column.id] = ''; continue }
+      if (existing && (raw.trim() === cellText(before).trim() || raw.trim() === csvSafe(cellText(before)).trim() || (column.type === 'multi' && raw.trim() === valuesOf(before).join(`${multiSeparator} `)))) { if (before !== undefined) values[column.id] = before; else values[column.id] = ''; continue }
       const parsed = parseCell(column, raw)
       if (parsed.error) problems.push(parsed.error)
       if (parsed.neutralised) neutralised++
@@ -264,22 +292,23 @@ export function planUpload(page: OnDemandPage, sheet: WorkbookSheet, { locked = 
     if (problems.length) { fail(`${problems.join('; ')}.`); continue }
     const label = existing ? rowId(page, existing) || existing.key || given : 'New row'
     if (existing) {
-      const changes = header.columns.filter(({ column }) => !sameValue(column, existing.cells[column.id], values[column.id])).map(({ column }) => ({ column: column.name, from: cellText(existing.cells[column.id]), to: cellText(values[column.id]) }))
+      const changes = header.columns.filter(({ column }) => !sameValue(column, existing.cells[column.id], values[column.id])).map(({ column }) => ({ id: column.id, column: column.name, from: cellText(existing.cells[column.id]), to: cellText(values[column.id]) }))
       if (!changes.length) { plan.unchanged++; plan.lines.push({ line, rowId: label, outcome: 'unchanged', text: 'No change' }); continue }
-      const merged = { ...existing.cells, ...Object.fromEntries(changes.map((change) => { const column = page.columns.find((entry) => entry.name === change.column)!; return [column.id, values[column.id]] })) }
+      const changed = Object.fromEntries(changes.map((change) => [change.id, values[change.id]]))
+      const merged = { ...existing.cells, ...changed }
       const whole = rowError(page.columns, merged)
       if (whole) { fail(whole); continue }
       if (existing.key && locked.has(existing.key)) { plan.locked++; plan.lines.push({ line, rowId: label, outcome: 'locked', text: 'Skipped: someone else is editing this row' }); continue }
       plan.neutralised += neutralised
-      const changed = Object.fromEntries(changes.map((change) => { const column = page.columns.find((entry) => entry.name === change.column)!; return [column.id, values[column.id]] }))
       plan.updated.push({ line, action: 'update', id: existing.id, label, cells: changed, changes })
       plan.lines.push({ line, rowId: label, outcome: 'update', text: changes.map((change) => `${change.column}: ${change.from || '(empty)'} → ${change.to || '(empty)'}`).join('; ') })
     } else {
+      if (rowIds.has(mark)) { plan.unchanged++; plan.lines.push({ line, rowId: '', outcome: 'unchanged', text: 'Already added from a file of this name. To add it again, rename the file.' }); continue }
       const whole = rowError(page.columns, values)
       if (whole) { fail(whole); continue }
       plan.neutralised += neutralised
-      const changes = header.columns.filter(({ column }) => !isEmpty(values[column.id])).map(({ column }) => ({ column: column.name, from: '', to: cellText(values[column.id]) }))
-      plan.added.push({ line, action: 'add', id: '', label, cells: values, changes })
+      const changes = header.columns.filter(({ column }) => !isEmpty(values[column.id])).map(({ column }) => ({ id: column.id, column: column.name, from: '', to: cellText(values[column.id]) }))
+      plan.added.push({ line, action: 'add', id: mark, label, cells: values, changes })
       plan.lines.push({ line, rowId: '', outcome: 'add', text: changes.map((change) => `${change.column}: ${change.to}`).join('; ') })
     }
   }
@@ -297,7 +326,7 @@ export const errorReportCsv = (plan: Pick<UploadPlan, 'errors' | 'sheet'>) => [[
 
 // ---- saving (OND-106) ----
 export interface UploadEdit { by?: string; fileName: string; locked?: Set<string>; random?: () => number; now?: () => number }
-export interface UploadDone { page: OnDemandPage; added: number; updated: number; locked: number; missing: number }
+export interface UploadDone { page: OnDemandPage; added: number; updated: number; locked: number; missing: number; repeated: number }
 // The page with the upload done, applied to the page as it is in Git when the save is made (GIT-17): each update to the
 // row with that id (hidden rows too) — only the file's columns change — and each add as a new row; every added or
 // changed row gets its update-log entry (OND-21) with the comment "Bulk upload from {file}". A row deleted meanwhile is
@@ -305,7 +334,7 @@ export interface UploadDone { page: OnDemandPage; added: number; updated: number
 export function applyUpload(page: OnDemandPage, plan: Pick<UploadPlan, 'added' | 'updated'>, edit: UploadEdit): UploadDone {
   const { random = Math.random, now = Date.now, locked = new Set<string>() } = edit
   const comment = `Bulk upload from ${uploadName(edit.fileName)}`.slice(0, 500)
-  const done: UploadDone = { page, added: 0, updated: 0, locked: 0, missing: 0 }
+  const done: UploadDone = { page, added: 0, updated: 0, locked: 0, missing: 0, repeated: 0 }
   const tag = (next: OnDemandPage, id: string) => ({ ...next, rows: next.rows.map((row) => { if (row.id !== id || !row.log?.length) return row; const log = [...row.log]; log[log.length - 1] = { ...log[log.length - 1], comment }; return { ...row, log: capLog(log) } }) })
   let current = page
   for (const planned of plan.updated) {
@@ -317,9 +346,13 @@ export function applyUpload(page: OnDemandPage, plan: Pick<UploadPlan, 'added' |
     current = tag(next, row.id); done.updated++
   }
   for (const planned of plan.added) {
-    const id = newId('r', random, now)
+    const id = planned.id || newId('r', random, now)
+    // OND-212: added already by the save before (its answer was lost, or it waits in the queue).
+    if (current.rows.some((row) => row.id === id)) { done.repeated++; continue }
     current = tag(upsertRow(current, { id, cells: planned.cells }, { by: edit.by, random, now }), id); done.added++
   }
+  // OND-211: the limit again, for the page as it is in Git now.
+  if (done.added && current.rows.length > maxRows) throw new Error(`${page.name} would have ${fmt(current.rows.length)} rows; a page holds at most ${fmt(maxRows)}. Someone added rows meanwhile. Nothing was saved.`)
   done.page = current
   return done
 }
@@ -328,6 +361,7 @@ export const uploadCommit = (page: Pick<OnDemandPage, 'name'>, fileName: string,
 export const uploadResult = (done: Omit<UploadDone, 'page'>, errors: number) => [
   `${plural(done.added, 'row')} added, ${plural(done.updated, 'row')} updated`,
   done.locked ? `${plural(done.locked, 'row')} being edited by someone else skipped` : '',
+  done.repeated ? `${plural(done.repeated, 'row')} already added from this file` : '',
   done.missing ? `${plural(done.missing, 'row')} deleted meanwhile skipped` : '',
   errors ? `${plural(errors, 'row')} with errors not saved` : '',
 ].filter(Boolean).join('; ')

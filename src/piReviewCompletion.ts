@@ -159,7 +159,7 @@ export function completionOf(input: SummaryInput): Completion {
   const { rows, totals } = piReviewSummaryOf(input)
   if (totals.notRead > 0 || totals.percent == null) {
     const period = reviewPeriodOf(input.pi), now = input.now ?? Date.now()
-    const failed = input.features.some((item) => reviewStatusOf(input.entryOf(item), item.assignedTo.trim() || undefined, period, input.setup, now, input.storedOf?.(item)).state === 'error')
+    const failed = input.features.some((item) => reviewStatusOf(input.entryOf(item), { email: item.assignedToEmail, name: item.assignedTo }, period, input.setup, now, input.storedOf?.(item)).state === 'error')
     return { known: false, why: failed ? 'failed' : 'reading' }
   }
   const people = rows.filter((row) => row.pending > 0).map((row) => ({ person: row.person, pending: row.pending, unassigned: row.key === '' }))

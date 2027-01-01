@@ -19,7 +19,7 @@ test('UI-49: the filter row — one line, More filters only when something does 
 
 test('UI-49: every table\'s filters and the dashboard filter rows use the one FilterBar (TC-UI-44)', () => {
   assert.match(read('components/DataTable.tsx'), /\{toolbar \? <FilterBar id=\{`table:\$\{id\}`\}>/)
-  for (const path of ['pages/DashboardPage.tsx', 'pages/CustomDashboardPage.tsx', 'pages/MyDashboardPage.tsx', 'components/BuiltinInsights.tsx', 'pages/OnDemandInsights.tsx', 'components/AzureWorkItemTree.tsx']) {
+  for (const path of ['useTeamFilters.tsx', 'pages/CustomDashboardPage.tsx', 'pages/MyDashboardPage.tsx', 'components/BuiltinInsights.tsx', 'pages/OnDemandInsights.tsx', 'components/AzureWorkItemTree.tsx']) {
     const source = read(path)
     assert.match(source, /<FilterBar id=/, path)
     assert.doesNotMatch(source, /<div className="dash-filters[^"]*" role="group"/, `${path}: no hand-built filter row`)

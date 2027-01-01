@@ -37,7 +37,8 @@
 // Pure: no DOM, Git or network.
 import { zipBytes } from './xlsx.ts'
 import { normalizePackage, resolveAlternateContent, type PartInfo } from './ooxmlNormalize.ts'
-import { endOf, escapeXml, fitScale, maxTemplateBytes, maxTemplateEntries, openPptxSafely, pPrOf, rPrOf, sizeOf, slidesOf, unescapeXml, withAutofit } from './pptxTemplate.ts'
+import { endOf, escapeXml, fitScale, maxTemplateBytes, maxTemplateEntries, openPptxSafely, pPrOf, rPrOf, sizeOf, slidesOf, tooLong, unescapeXml, withAutofit } from './pptxTemplate.ts'
+import { externalLinksWarning, relations, stripExternalLinks, typeIs } from './pptxLinks.ts'
 import { pptxParts } from './pptx.ts'
 import { showsLearnings, showsStruggles } from './piReview.ts'
 import { byPersonOrder, reviewedOfflineText, deckKinds, extraAfter, extraAtEnd, groupOfFeature, setupHiddenKinds, meetingFooter, teamParts, meetingFooterOrg, conductedLine, meetingSlideTitle, meetingValues, slideMakers, teamNote, teamText, titleField, type Meeting, type MeetingFeature, type PersonSection, type Slide } from './piMeeting.ts'
@@ -48,7 +49,7 @@ import { arrangeEntries, titleSection, unitOf, type Unit } from './piMeetingArra
 import { groupTiles } from './piMeetingExec.ts'
 import { isClosedState, ownerOfEpic } from './piMeetingData.ts'
 import { movedLabel } from './piMeetingMoved.ts'
-import { footerHeight, headerHeight, padBottom, padTop, padX, slack, slideHeight, slideWidth, titleLines } from './piMeetingLayout.ts'
+import { footerHeight, headerHeight, padBottom, padTop, padX, slack, slideHeight, slideWidth, titleLines, splitText, wrapLines } from './piMeetingLayout.ts'
 import { plural } from './format.ts'
 
 export { meetingTemplateFile } from './piMeetingFile.ts'
@@ -117,9 +118,6 @@ const decoder = new TextDecoder(), encoder = new TextEncoder()
 const read = (files: Map<string, Uint8Array>, path: string) => { const bytes = files.get(path); return bytes ? decoder.decode(bytes) : '' }
 export const relsOf = (path: string) => path.replace(/([^/]+)$/, '_rels/$1.rels')
 export const resolve = (from: string, target: string) => { if (target.startsWith('/')) return target.slice(1); const parts = from.split('/').slice(0, -1); for (const part of target.split('/')) { if (part === '..') parts.pop(); else if (part !== '.') parts.push(part) } return parts.join('/') }
-export interface Rel { id: string; type: string; target: string; external: boolean; xml: string }
-export const relations = (xml: string): Rel[] => [...xml.matchAll(/<Relationship\b[^>]*>/g)].map((match) => ({ xml: match[0], id: /\bId="([^"]+)"/.exec(match[0])?.[1] ?? '', type: /\bType="([^"]+)"/.exec(match[0])?.[1] ?? '', target: unescapeXml(/\bTarget="([^"]+)"/.exec(match[0])?.[1] ?? ''), external: /TargetMode="External"/.test(match[0]) }))
-export const typeIs = (rel: Rel, name: string) => rel.type.endsWith(`/${name}`)
 // The parts a slide cannot share with its copies (or that need another slide of the template).
 const unrepeatable = ['chart', 'chartUserShapes', 'diagramData', 'diagramLayout', 'diagramQuickStyle', 'diagramColors', 'diagramDrawing', 'oleObject', 'package', 'slide', 'control', 'activeXControlBinary']
 export const layoutNames = ['Title', 'Person divider', 'Feature'] as const
@@ -130,58 +128,16 @@ export interface TemplateCheck { problems: string[]; warnings: string[]; unknown
 export async function openTemplate(bytes: Uint8Array): Promise<{ files?: Map<string, Uint8Array>; problems: string[]; parts: Map<string, PartInfo> }> {
   const opened = await openPptxSafely(bytes)
   if (!opened.files || opened.problems.length) return { ...opened, parts: new Map() }
-  return { ...opened, parts: normalizePackage(opened.files) }
+  const parts = normalizePackage(opened.files)
+  // A slide part that cannot be read is refused: the scans below would search an unclosed tag again and again.
+  const broken = [...parts].find(([path, info]) => !info.scanned && /^ppt\/(?:slides|slideLayouts|slideMasters)\/[^/]+\.xml$/.test(path))
+  if (broken) return { problems: ['A slide, layout or master of the template is not well formed: open it in PowerPoint and save it again.'], parts }
+  return { ...opened, parts }
 }
 // PIR-190: an element with or without attributes (never a longer name: <a:pPr> is not <a:p>), or its self-closing form.
 export const elementsRe = (name: string) => new RegExp(`<${name}(?:\\s[^>]*)?/>|<${name}(?:\\s[^>]*)?(?<!/)>[\\s\\S]*?</${name}>`, 'g')
 const textRe = () => /<a:t(?:\s[^>]*)?(?<!\/)>([^<]*)<\/a:t>/g
 
-// ---- PM-52 (KB-191; SM-405, SM-411, SM-432; DF-650, DF-711): links to content outside the file ----
-// Decision D6 was not answered by the product owner; this is the RECOMMENDED DEFAULT, which the product owner may change:
-// hyperlinks in the text are kept (they open only when clicked); every other relationship to something outside the file —
-// a linked picture, a linked (OLE) object, linked video or audio, any other external link — is removed from every part
-// that goes into the .pptx (masters, layouts, notes and handout masters, theme, the copied slides), with the pictures and
-// objects that used it, so opening the deck never fetches anything. The HTML deck never links outside (data: pictures
-// only, PIR-170). After the upload the panel names what is removed (externalLinksWarning).
-export type StrippedKind = 'picture' | 'object' | 'media' | 'link'
-export interface StrippedLink { part: string; kind: StrippedKind }
-const kindOf = (rel: Rel): StrippedKind => typeIs(rel, 'image') ? 'picture' : typeIs(rel, 'oleObject') || typeIs(rel, 'package') ? 'object' : /\/(?:video|audio|media)$/.test(rel.type) ? 'media' : 'link'
-const dropsOf = (rel: Rel) => rel.external && !typeIs(rel, 'hyperlink')
-const escapeRe = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-// The part without what used a removed relationship: a picture or object frame that refers to it goes, any other
-// reference (a background's linked picture) loses the attribute.
-function unlink(xml: string, ids: string[]) {
-  let out = xml
-  for (const id of ids) {
-    const ref = new RegExp(`\\br:[A-Za-z]+="${escapeRe(id)}"`)
-    out = out.replace(/<p:graphicFrame\b[\s\S]*?<\/p:graphicFrame>/g, (frame) => ref.test(frame) ? '' : frame)
-      .replace(/<p:pic\b[^>]*>[\s\S]*?<\/p:pic>/g, (pic) => ref.test(pic) ? '' : pic)
-      .replace(new RegExp(`\\s+r:[A-Za-z]+="${escapeRe(id)}"`, 'g'), () => '')
-  }
-  return out
-}
-export function stripExternalLinks(files: Map<string, Uint8Array>): StrippedLink[] {
-  const stripped: StrippedLink[] = []
-  for (const [name, data] of [...files]) {
-    if (!/\.rels$/i.test(name)) continue
-    const xml = decoder.decode(data)
-    const dropped = relations(xml).filter(dropsOf)
-    if (!dropped.length) continue
-    files.set(name, encoder.encode(xml.replace(/<Relationship\b[^>]*?(?:\/>|>\s*<\/Relationship>)/g, (tag) => relations(tag).some(dropsOf) ? '' : tag)))
-    const part = name.replace(/(^|\/)_rels\/([^/]+)\.rels$/, '$1$2'), source = part !== name ? files.get(part) : undefined
-    if (source) files.set(part, encoder.encode(unlink(decoder.decode(source), dropped.map((rel) => rel.id))))
-    stripped.push(...dropped.map((rel) => ({ part: part === name ? name : part, kind: kindOf(rel) })))
-  }
-  return stripped
-}
-const partLabel = (part: string) => /slideMasters\//.test(part) ? 'slide master' : /slideLayouts\//.test(part) ? 'slide layout' : /notesMasters\//.test(part) ? 'notes master' : /handoutMasters\//.test(part) ? 'handout master' : /theme\//.test(part) ? 'theme' : /slides\/slide(\d+)\.xml$/.exec(part) ? `slide ${/slides\/slide(\d+)\.xml$/.exec(part)![1]}` : part
-const kindLabels: Record<StrippedKind, [string, string]> = { picture: ['linked picture', 'linked pictures'], object: ['linked object', 'linked objects'], media: ['linked video or audio', 'linked videos or audio'], link: ['other external link', 'other external links'] }
-export function externalLinksWarning(stripped: StrippedLink[]): string {
-  if (!stripped.length) return ''
-  const counts = (['picture', 'object', 'media', 'link'] as const).map((kind) => [kind, stripped.filter((entry) => entry.kind === kind).length] as const).filter(([, count]) => count)
-  const where = [...new Set(stripped.map((entry) => partLabel(entry.part)))]
-  return `Content linked from outside the file is removed from every deck, so opening it fetches nothing: ${counts.map(([kind, count]) => `${count} ${kindLabels[kind][count === 1 ? 0 : 1]}`).join(', ')} (${where.join(', ')}). Insert pictures and objects into the file to keep them; hyperlinks in the text are kept.`
-}
 // The parts of the template that go into a deck: everything but its slides, notes and comments, and the slides used.
 const deckParts = (files: Map<string, Uint8Array>, used: string[]) => new Map([...files].filter(([name]) => !/^ppt\/(?:slides|notesSlides|comments)\//.test(name) || used.some((path) => name === path || name === relsOf(path))))
 // PM-40 (KB-196): the comment authors (ppt/commentAuthors.xml, ppt/authors.xml) are left out, as the comments are.
@@ -197,6 +153,7 @@ export async function layoutSlides(files: Map<string, Uint8Array>) {
   slides.slice(0, 3).forEach((path, at) => {
     const found = cannot(path)
     if (found.parts) problems.push(`The ${layoutNames[at]} slide (slide ${at + 1}) holds a chart, SmartArt, an embedded object or a link to another slide, which cannot be repeated: use text, shapes, tables and pictures.`)
+    if (!relations(read(files, relsOf(path))).some((rel) => typeIs(rel, 'slideLayout'))) problems.push(`The ${layoutNames[at]} slide (slide ${at + 1}) has no layout: open the file in PowerPoint and save it again.`)
     if (found.web) problems.push(`The ${layoutNames[at]} slide (slide ${at + 1}) links a picture on the web: insert the picture into the file instead.`)
   })
   let closing: string | undefined
@@ -208,12 +165,16 @@ export async function layoutSlides(files: Map<string, Uint8Array>) {
   }
   return { slides: slides.slice(0, 3), closing, total: slides.length, problems, warnings }
 }
+// The slide has a footer of its own: {SlideNo} (also when PowerPoint splits it over runs) or the slide-number placeholder.
+export const hasOwnFooter = (xml: string) => /<p:ph\b[^>]*type="sldNum"/.test(xml) || xml.split('</a:p>').some((part) => paragraphText(part).includes('{SlideNo}'))
 export const paragraphText = (paragraph: string) => [...paragraph.matchAll(textRe())].map((match) => unescapeXml(match[1])).join('')
 const paragraphsOf = (xml: string) => [...xml.matchAll(elementsRe('a:p'))].map((match) => match[0])
 
 // ---- PIR-190: the Template check — what this app read on each template slide it uses, never the slide's own text ----
 export type ReportRole = 'Title' | 'Person divider' | 'Feature' | 'Closing'
 export interface SlideReport { role: ReportRole; slide: number; shapes: number; textBoxes: number; tableCells: number; paragraphs: number; known: string[]; unknown: string[]; notes: string[] }
+// The largest of a list of any length (Math.max(...list) fails above about 100,000 entries).
+const largest = (list: number[], least = 0) => list.reduce((most, value) => value > most ? value : most, least)
 const countOf = (xml: string, pattern: RegExp) => [...xml.matchAll(pattern)].length
 // A prefix is shown only when it is a plain short name (it is the file's, not the slide's text).
 const prefixLabel = (list: string[]) => list.map((prefix) => prefix === '' ? 'the default namespace' : /^[A-Za-z_][\w.-]{0,15}$/.test(prefix) ? `${prefix}:` : 'another prefix').join(', ')
@@ -388,7 +349,7 @@ function textSize(shape: string, inherit?: Inherit): number {
     inherited ??= level1(new RegExp(`<p:${style}>[\\s\\S]*?</p:${style}>`).exec(styles)?.[0])
   }
   const sizes = [...shape.matchAll(/<a:rPr\b[^>]*>/g)].map((tag) => Number(/\bsz="(\d+)"/.exec(tag[0])?.[1] ?? 0) || inherited || 0).filter(Boolean)
-  return sizes.length ? Math.max(...sizes) : inherited ?? sizeOf(shape)
+  return sizes.length ? largest(sizes) : inherited ?? sizeOf(shape)
 }
 const brRe = /<a:br\b[^>]*?\/>|<a:br\b[^>]*>[\s\S]*?<\/a:br>/
 // The lines of a paragraph (a line break starts a new one), for shrink on overflow.
@@ -396,7 +357,8 @@ const linesOf = (paragraph: string) => paragraph.split(brRe).map(paragraphText)
 // Fills every shape and table cell of a layout slide: the text, shrink on overflow, the Learnings / Struggles fill.
 // PIR-190: shapes in groups and in mc:AlternateContent too (both branches: PowerPoint shows one); a placeholder without a
 // position of its own is shrunk to its layout's (or master's) box.
-export function fillSlideXml(slide: string, values: Values, tones?: Tones, inherit?: Inherit): string {
+// tight: called when a box is too small for its text at the smallest size.
+export function fillSlideXml(slide: string, values: Values, tones?: Tones, inherit?: Inherit, tight?: () => void): string {
   const fillText = (xml: string) => { let changed = false; const text: string[] = [], names: string[] = []; const out = xml.replace(elementsRe('a:p'), (paragraph) => { const done = fillParagraph(paragraph, values); if (!done) { text.push(...linesOf(paragraph)); return paragraph } changed = true; text.push(...paragraphsOf(done.xml).flatMap(linesOf)); names.push(...done.names); return done.xml }); return { out, changed, text, names } }
   const toneOf = (names: string[]) => tones ? names.includes('Learnings') ? tones.learnings : names.includes('Struggles') ? tones.struggles : '' : ''
   let xml = slide.replace(elementsRe('a:tc'), (cell) => { const done = fillText(cell); if (!done.changed) return cell; const tone = toneOf(done.names); return tone ? withCellFill(done.out, tone) : done.out })
@@ -404,6 +366,7 @@ export function fillSlideXml(slide: string, values: Values, tones?: Tones, inher
     const done = fillText(shape)
     if (!done.changed) return shape
     const size = shapeSize(shape, inherit)
+    if (size && tooLong(done.text, size.cx, size.cy, textSize(shape, inherit))) tight?.()
     let out = size ? withAutofit(done.out, fitScale(done.text, size.cx, size.cy, textSize(shape, inherit))) : done.out
     const tone = toneOf(done.names)
     if (tone) out = withShapeFill(out, tone)
@@ -417,12 +380,13 @@ const settingsOf = (meeting: Meeting): MeetingSettings => meeting.settings ?? de
 const clean = (value: string) => scrub(value).replace(/\r\n?/g, '\n')
 export function commonValues(meeting: Meeting, slideNo: number, slideCount: number): Values {
   const page = usesTitlePage(settingsOf(meeting))
-  return {
+  const values: Values = {
     OrgName: meetingFooterOrg(meeting), PI: meeting.pi, PITitle: meetingSlideTitle(meeting), Subtitle: page ? '' : fillPlaceholders(settingsOf(meeting).subtitle, meetingValues(meeting)).trim(),
     // PIR-165, PIR-198: {ScrumMaster} — the assigned Scrum Masters, else the Author.
     QMS: titleField(meeting, 'qms'), Author: titleField(meeting, 'author'), ScrumMaster: meeting.scrumMasters?.length ? meeting.scrumMasters.join(', ') : titleField(meeting, 'author'), Dept: titleField(meeting, 'dept'), Date: titleField(meeting, 'titleDate'), ConductedBy: conductedLine(meeting),
     SlideNo: String(slideNo), SlideCount: String(slideCount),
   }
+  return Object.fromEntries(Object.entries(values).map(([key, value]) => [key, clean(value)]))
 }
 // PIR-159: a person's divider (slide 2) — {AssignedTo} and {GroupName} the person's name ({GroupShort} empty), the four
 // numbers of their Features in the PI.
@@ -433,14 +397,14 @@ export function personValues(meeting: Meeting, section: PersonSection): Values {
   return { AssignedTo: name, GroupName: name, GroupShort: '', InThePI: inPi, Created: created, Closed: closed, CarriedForward: carried, ReviewedOffline: meeting.everyFeature ? '' : clean(reviewedOfflineText(section.features)) }
 }
 const point = (list: string[]) => list.join('\n')
-// PIR-197: the expected status at PI closure, the first that applies — Done (Closed), On Hold (a
+// PIR-197: the expected status at PI closure, the first that applies — Done (a finished state), On Hold (a
 // whole tag "On Hold" or "[On-Hold]" in the title, any letter case), Not completed (open and Move to next PI = Yes in
 // the review, or moved to a later PI in Azure DevOps); otherwise empty.
 export function expectedStatusAtPiClosure(feature: Pick<MeetingFeature, 'state' | 'title' | 'onHold' | 'movedTo' | 'review'>): string {
   const state = feature.state.trim().toLowerCase()
-  if (state === 'closed') return 'Done'
+  if (isClosedState(state)) return 'Done'
   if (feature.onHold || /\[on-hold\]/i.test(feature.title)) return 'On Hold'
-  if (state && state !== 'removed' && !isClosedState(state) && (feature.review?.moveValue === 'Yes' || feature.movedTo)) return 'Not completed'
+  if (state && state !== 'removed' && (feature.review?.moveValue === 'Yes' || feature.movedTo)) return 'Not completed'
   return ''
 }
 // PIR-113: a Feature's values — its review's Learnings and Struggles, then each member's Story review under the
@@ -540,6 +504,7 @@ class SlideWriter {
   shapes: string[] = []
   readonly geo: Geometry
   readonly fontScale: number
+  tight = false
   constructor(geo: Geometry, fontScale = 1) { this.geo = geo; this.fontScale = fontScale }
   next() { this.id += 1; return this.id }
   sz(px: number) { return Math.max(600, Math.round(px * 75 * this.geo.ef * this.fontScale)) }
@@ -552,7 +517,11 @@ class SlideWriter {
   // A text box; fill: a hex colour, or "tile" (the background a little darker).
   text(x: number, y: number, w: number, h: number, paras: Para[], fill?: string, name = 'Text') {
     const id = this.next(), list = paras.length ? paras : [{ runs: [{ text: '', px: 15 }] }]
-    const scale = fitScale(list.map((para) => para.runs.map((run) => run.text).join('')), Math.round(w * this.geo.ex), Math.round(h * this.geo.ey), this.sz(list[0].runs[0]?.px ?? 15))
+    // Measured at the largest text of the box; a smaller paragraph takes less width, so it counts as a shorter line.
+    const most = largest(list.flatMap((para) => para.runs.map((run) => run.px))) || 15
+    const lines = list.map((para) => { const line = para.runs.map((run) => run.text).join(''); return line.slice(0, Math.ceil(line.length * largest(para.runs.map((run) => run.px)) / most)) })
+    const room = [Math.round(w * this.geo.ex), Math.round(h * this.geo.ey), this.sz(most)] as const, scale = fitScale(lines, ...room)
+    if (scale <= 0.3 && tooLong(lines, ...room)) this.tight = true
     const fit = scale < 1 ? `<a:normAutofit fontScale="${Math.round(scale * 100_000)}" lnSpcReduction="${scale < 0.8 ? 20000 : 10000}"/>` : '<a:normAutofit/>'
     const fillXml = fill === 'tile' ? '<a:solidFill><a:schemeClr val="bg1"><a:lumMod val="95000"/></a:schemeClr></a:solidFill>' : fill ? fillOf(fill) : '<a:noFill/>'
     this.shapes.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name} ${id}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr>${this.xfrm(x, y, w, h)}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${fillXml}</p:spPr><p:txBody><a:bodyPr wrap="square" lIns="72000" tIns="36000" rIns="72000" bIns="36000" rtlCol="0" anchor="t">${fit}</a:bodyPr><a:lstStyle/>${list.map((para) => this.paraXml(para)).join('')}</p:txBody></p:sp>`)
@@ -562,16 +531,22 @@ class SlideWriter {
     const id = this.next()
     this.shapes.push(`<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${name} ${id}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr>${phTag}</p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr><a:normAutofit/></a:bodyPr><a:lstStyle/>${paragraphs}</p:txBody></p:sp>`)
   }
-  table(x: number, y: number, w: number, widths: number[], rows: { cells: { text: string; num?: boolean; span?: boolean }[]; head?: boolean; fill?: string; bold?: boolean }[], px = 14) {
+  table(x: number, y: number, w: number, widths: number[], rows: { cells: { text: string; num?: boolean; span?: boolean; lines?: number }[]; head?: boolean; fill?: string; bold?: boolean }[], px = 14) {
     const id = this.next(), total = widths.reduce((sum, width) => sum + width, 0) || 1
     const cols = widths.map((width) => Math.max(1, Math.round(w * this.geo.ex * width / total)))
-    const rowH = Math.round((px * 1.36 + 11) * this.geo.ey)
+    // PIR-113: a cell holds the lines the slide of the HTML deck shows of it (else PowerPoint makes the row taller and the
+    // table runs off the slide), and each row is as high as its longest cell.
+    const widthAt = (at: number) => w * widths[at] / total - 24
+    const cut = (value: { text: string; lines?: number }, at: number, font: number) => { if (!value.lines || widths[at] == null || wrapLines(value.text, widthAt(at) + 8, font) <= value.lines) return value.text; const parts = splitText(value.text, widthAt(at), font, value.lines); return parts.length > 1 ? `${parts[0].replace(/[\s.,;:]*.$/u, '')}…` : value.text }
+    const heightOf = (row: typeof rows[number]) => { const font = (row.head ? 12 : px) * this.fontScale, most = Math.max(1, ...row.cells.map((value, at) => value.span || widths[at] == null ? 1 : Math.min(value.lines ?? Infinity, wrapLines(cut(value, at, font), widthAt(at), font)))); return Math.round((font * 1.36 * most + 11 * this.fontScale) * this.geo.ey) }
     const cell = (value: { text: string; num?: boolean }, head: boolean, bold: boolean, fill: string | undefined, span = 0) => `<a:tc${span > 1 ? ` gridSpan="${span}"` : ''}><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr${value.num ? ' algn="r"' : ''}/><a:r><a:rPr lang="en-US" sz="${this.sz(head ? 12 : px)}"${head || bold ? ' b="1"' : ''} dirty="0"/><a:t>${escapeXml(clean(value.text))}</a:t></a:r></a:p></a:txBody><a:tcPr marL="72000" marR="72000" marT="36000" marB="36000">${fill ? fillOf(fill) : ''}</a:tcPr></a:tc>`
-    const body = rows.map((row) => {
+    const heights = rows.map(heightOf)
+    const body = rows.map((row, index) => {
+      const rowH = heights[index], font = (row.head ? 12 : px) * this.fontScale
       if (row.cells.length === 1 && row.cells[0].span) return `<a:tr h="${rowH}">${cell(row.cells[0], false, true, row.fill, cols.length)}${cols.slice(1).map(() => '<a:tc hMerge="1"><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US"/></a:p></a:txBody><a:tcPr/></a:tc>').join('')}</a:tr>`
-      return `<a:tr h="${rowH}">${cols.map((_, at) => cell(row.cells[at] ?? { text: '' }, Boolean(row.head), Boolean(row.bold), row.fill)).join('')}</a:tr>`
+      return `<a:tr h="${rowH}">${cols.map((_, at) => cell(row.cells[at] ? { ...row.cells[at], text: cut(row.cells[at], at, font) } : { text: '' }, Boolean(row.head), Boolean(row.bold), row.fill)).join('')}</a:tr>`
     }).join('')
-    this.shapes.push(`<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="Table ${id}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${Math.round(x * this.geo.ex)}" y="${Math.round(y * this.geo.ey)}"/><a:ext cx="${cols.reduce((sum, col) => sum + col, 0)}" cy="${rowH * rows.length}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1" bandRow="1"><a:tableStyleId>${tableStyle}</a:tableStyleId></a:tblPr><a:tblGrid>${cols.map((col) => `<a:gridCol w="${col}"/>`).join('')}</a:tblGrid>${body}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`)
+    this.shapes.push(`<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${id}" name="Table ${id}"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="${Math.round(x * this.geo.ex)}" y="${Math.round(y * this.geo.ey)}"/><a:ext cx="${cols.reduce((sum, col) => sum + col, 0)}" cy="${heights.reduce((sum, height) => sum + height, 0)}"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1" bandRow="1"><a:tableStyleId>${tableStyle}</a:tableStyleId></a:tblPr><a:tblGrid>${cols.map((col) => `<a:gridCol w="${col}"/>`).join('')}</a:tblGrid>${body}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`)
   }
 }
 const tableStyle = '{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}'
@@ -590,17 +565,19 @@ function sectionParas(node: HtmlNode): Para[] {
   const items = find(node, (child) => child.tag === 'ul') ? itemsOf(node) : [...findAll(node, (child) => child.tag === 'p').map(flat)]
   return [{ runs: [{ text: head ? flat(head) : '', px: 13, bold: true, tone: 'accent' }] }, ...items.map((item) => ({ runs: [{ text: item, px: 15 }], bullet: items.length > 1 }))]
 }
+// The lines the HTML deck shows of a cell (its clamp class l1…; none: the whole text).
+const clampOf = (cell: HtmlNode) => { const box = find(cell, (child) => child.cls.some((name) => /^l\d+$/.test(name))); return box ? Number(box.cls.find((name) => /^l\d+$/.test(name))!.slice(1)) : undefined }
 function tableRows(node: HtmlNode, tones: Tones) {
   const widths = findAll(node, (child) => child.tag === 'col').map((col) => Number(/^w(\d+)$/.exec(col.cls.find((name) => /^w\d+$/.test(name)) ?? '')?.[1] ?? 10))
   const rows: Parameters<SlideWriter['table']>[4] = []
   const head = find(node, (child) => child.tag === 'thead')
-  if (head) for (const tr of findAll(head, (child) => child.tag === 'tr')) rows.push({ head: true, cells: elements(tr).map((cell) => ({ text: flat(cell), num: has(cell, 'num') })) })
+  if (head) for (const tr of findAll(head, (child) => child.tag === 'tr')) rows.push({ head: true, cells: elements(tr).map((cell) => ({ text: flat(cell), num: has(cell, 'num'), lines: clampOf(cell) })) })
   for (const part of ['tbody', 'tfoot']) {
     const section = find(node, (child) => child.tag === part)
     if (!section) continue
     for (const tr of findAll(section, (child) => child.tag === 'tr')) {
       if (has(tr, 'group')) { rows.push({ cells: [{ text: flat(tr), span: true }] }); continue }
-      rows.push({ cells: elements(tr).map((cell) => ({ text: flat(cell), num: has(cell, 'num') })), fill: toneFill(tr, tones), bold: part === 'tfoot' })
+      rows.push({ cells: elements(tr).map((cell) => ({ text: flat(cell), num: has(cell, 'num'), lines: clampOf(cell) })), fill: toneFill(tr, tones), bold: part === 'tfoot' })
     }
   }
   return { widths: widths.length ? widths : (rows[0]?.cells.map(() => 1) ?? [1]), rows }
@@ -631,9 +608,12 @@ function drawBlock(out: SlideWriter, node: HtmlNode, x: number, y: number, w: nu
     return false
   }
   if (node.tag === 'div' && has(node, 'side-by-side')) {
-    // PIR-116: the chart is not drawn; its table takes the width.
-    const table = find(node, (child) => child.tag === 'table')
-    if (table) drawBlock(out, table, x, y, w, h, tones)
+    // PIR-116: the chart is not drawn — its points are a table on the left, the table or text beside it stays on the right.
+    const points = findAll(node, (child) => child.tag === 'title').map(flat).map((point) => { const cut = point.lastIndexOf(': '); return cut < 0 ? [point, ''] : [point.slice(0, cut), point.slice(cut + 2)] })
+    const side = find(node, (child) => child.tag === 'table') ?? find(node, (child) => child.tag === 'p')
+    const half = points.length && side ? (w - 24) / 2 : w
+    if (points.length) drawBlock(out, elements(parseHtml(`<table><thead><tr><th>Point</th><th>Value</th></tr></thead><tbody>${points.map((point) => `<tr>${point.map((value) => `<td>${escapeXml(value)}</td>`).join('')}</tr>`).join('')}</tbody></table>`))[0], x, y, half, h, tones)
+    if (side) drawBlock(out, side, points.length ? x + half + 24 : x, y, half, side.tag === 'p' ? 28 : h, tones)
     return true
   }
   if (node.tag === 'figure') { out.text(x, y, w, Math.min(h, 40), [{ runs: [{ text: `${find(node, (child) => child.tag === 'svg') ? 'Chart' : 'Figure'} shown in the HTML deck.`, px: 13, tone: 'muted' }] }]); return true }
@@ -662,7 +642,10 @@ const slideDoc = (shapes: string) => `${pptxParts.header}<p:sld ${pptxParts.NS}>
 // PIR-114: one slide of the HTML deck as a native PowerPoint slide: its eyebrow and title (in the layout's title
 // placeholder when it has one), its blocks where the HTML slide has them (scaled into the room the template leaves), the
 // chart note, the footer.
-export function nativeSlideXml(slide: Slide, geo: Geometry, tones: Tones, footer: Footer): { xml: string; chart: boolean } {
+// What only works in the HTML deck is not written on the .pptx slides.
+const htmlOnly = [/; click a column header to re-sort/g, / A Not reviewed number opens the list of the Features not reviewed\./g]
+const forPptx = (html: string) => htmlOnly.reduce((text, words) => text.replace(words, ''), html)
+export function nativeSlideXml(slide: Slide, geo: Geometry, tones: Tones, footer: Footer): { xml: string; chart: boolean; tight: boolean } {
   const lines = titleLines(slide.title)
   const htmlTop = padTop + headerHeight(lines), htmlBottom = slideHeight - padBottom - footerHeight - slack
   const footerTop = Math.min(geo.footerPh.top ?? Infinity, slideHeight - padBottom - 32)
@@ -679,13 +662,13 @@ export function nativeSlideXml(slide: Slide, geo: Geometry, tones: Tones, footer
   }
   const room = Math.max(120, footerTop - 8 - top - (/<figure class="chart"/.test(slide.body) ? 22 : 0))
   const scale = Math.min(1, room / (htmlBottom - htmlTop))
-  const out = new SlideWriter(geo, Math.max(0.6, scale))
+  const out = new SlideWriter(geo, scale)
   out.id = head.id
   out.shapes.push(...head.shapes)
-  const parts = slide.parts ?? elements(parseHtml(slide.body)).map((node) => ({ html: '', node, height: guessHeight(node) }))
+  const parts = slide.parts ?? elements(parseHtml(forPptx(slide.body))).map((node) => ({ html: '', node, height: guessHeight(node) }))
   let y = 0, chart = false
   for (const part of parts) {
-    const nodes = 'node' in part ? [part.node as HtmlNode] : elements(parseHtml(part.html))
+    const nodes = 'node' in part ? [part.node as HtmlNode] : elements(parseHtml(forPptx(part.html)))
     // A part of several blocks (a table with its note): the first takes the room, the rest 24 px each below it.
     const extra = Math.max(0, nodes.length - 1) * 24, main = Math.max(20, part.height - extra)
     nodes.forEach((node, at) => { const by = at === 0 ? 0 : main + (at - 1) * 24; if (drawBlock(out, node, padX, top + (y + by) * scale, slideWidth - 2 * padX, (at === 0 ? main : 24) * scale, tones)) chart = true })
@@ -693,7 +676,7 @@ export function nativeSlideXml(slide: Slide, geo: Geometry, tones: Tones, footer
   }
   if (chart) out.text(padX, footerTop - 26, slideWidth - 2 * padX, 22, [{ runs: [{ text: chartNote, px: 12, tone: 'muted' }] }], undefined, 'Chart note')
   drawFooter(out, footer)
-  return { xml: slideDoc(out.shapes.join('')), chart }
+  return { xml: slideDoc(out.shapes.join('')), chart, tight: out.tight || head.tight }
 }
 
 // ---- the built-in template (PIR-118): the HTML deck's look, three slides of placeholders ----
@@ -818,12 +801,11 @@ export async function buildMeetingPptx(meeting: Meeting, template: Uint8Array | 
   const sources = { title: read(files, titlePath), group: read(files, groupPath), feature: read(files, featurePath) }
   const relsXml = { title: read(files, relsOf(titlePath)), group: read(files, relsOf(groupPath)), feature: read(files, relsOf(featurePath)) }
   const inherits = { title: inheritOf(files, titlePath), group: inheritOf(files, groupPath), feature: inheritOf(files, featurePath) }
-  const ownFooter = (xml: string) => /\{SlideNo\}|\{OrgName\}|<p:ph\b[^>]*type="sldNum"/.test(xml)
   // Adds the footer to a copied Group / Feature slide that has none of its own.
   const footerShapes = (source: string, xml: string, footer: Footer) => {
-    if (ownFooter(source)) return xml
+    if (hasOwnFooter(source)) return xml
     const out = new SlideWriter(geometryOf(files, nativeLayout))
-    out.id = Math.max(1, ...[...xml.matchAll(/<p:cNvPr id="(\d+)"/g)].map((match) => Number(match[1]))) + 10
+    out.id = largest([...xml.matchAll(/<p:cNvPr id="(\d+)"/g)].map((match) => Number(match[1])), 1) + 10
     drawFooter(out, footer)
     // PM-22 (KB-192): a function replacer — the footer's Org name may hold "$'" or "$&", which a replacement string expands.
     return xml.replace(/<\/p:spTree>/, () => `${out.shapes.join('')}</p:spTree>`)
@@ -833,22 +815,24 @@ export async function buildMeetingPptx(meeting: Meeting, template: Uint8Array | 
   const shown = (xml: string) => xml.replace(/(<p:sld\b[^>]*?)\s+show="(?:0|false)"/, '$1')
   const total = fullPlan.length
   let charts = 0
+  const tightSlides = new Set<number>()
   const made = fullPlan.map((entry, at): { xml: string; rels: string } => {
     const footer: Footer = { slideNo: at + 1, slideCount: total, org, centre }
-    const common = commonValues(meeting, at + 1, total)
-    if (entry.from === 'title') return { xml: shown(fillSlideXml(sources.title, common, undefined, inherits.title)), rels: keptRels(relsXml.title) }
-    if (entry.from === 'closing') return { xml: shown(fillSlideXml(read(files, entry.path), common, undefined, inheritOf(files, entry.path))), rels: keptRels(read(files, relsOf(entry.path))) }
-    if (entry.from === 'group') return { xml: shown(footerShapes(sources.group, fillSlideXml(sources.group, { ...common, ...entry.values }, undefined, inherits.group), footer)), rels: keptRels(relsXml.group) }
-    if (entry.from === 'feature') return { xml: shown(footerShapes(sources.feature, fillSlideXml(sources.feature, { ...common, ...entry.values }, tones, inherits.feature), footer)), rels: keptRels(relsXml.feature) }
+    const common = commonValues(meeting, at + 1, total), tight = () => { tightSlides.add(at + 1) }
+    if (entry.from === 'title') return { xml: shown(fillSlideXml(sources.title, common, undefined, inherits.title, tight)), rels: keptRels(relsXml.title) }
+    if (entry.from === 'closing') return { xml: shown(fillSlideXml(read(files, entry.path), common, undefined, inheritOf(files, entry.path), tight)), rels: keptRels(read(files, relsOf(entry.path))) }
+    if (entry.from === 'group') return { xml: shown(footerShapes(sources.group, fillSlideXml(sources.group, { ...common, ...entry.values }, undefined, inherits.group, tight), footer)), rels: keptRels(relsXml.group) }
+    if (entry.from === 'feature') return { xml: shown(footerShapes(sources.feature, fillSlideXml(sources.feature, { ...common, ...entry.values }, tones, inherits.feature, tight), footer)), rels: keptRels(relsXml.feature) }
     const done = nativeSlideXml(entry.slide, geo, tones, footer)
     if (done.chart) charts += 1
+    if (done.tight) tight()
     return { xml: done.xml, rels: pptxParts.rels([['rId1', 'slideLayout', `../${nativeLayout.replace(/^ppt\//, '')}`]]) }
   })
   // The package: the template's parts without its slides (and their notes, comments and comment authors), then the deck's slides.
   const out = new Map([...files].filter(([name]) => !/^ppt\/(?:slides|notesSlides|comments)\//.test(name) && !authorPart.test(name)))
   made.forEach((slide, at) => { out.set(`ppt/slides/slide${at + 1}.xml`, encoder.encode(slide.xml)); out.set(`ppt/slides/_rels/slide${at + 1}.xml.rels`, encoder.encode(slide.rels)) })
   const presentationRels = read(files, 'ppt/_rels/presentation.xml.rels').replace(/<Relationship\b[^>]*\/relationships\/slide"[^>]*>/g, '').replace(/<Relationship\b[^>]*\/(?:commentAuthors|authors)"[^>]*>/g, '')
-  const taken = Math.max(0, ...[...presentationRels.matchAll(/\bId="rId(\d+)"/g)].map((match) => Number(match[1])))
+  const taken = largest([...presentationRels.matchAll(/\bId="rId(\d+)"/g)].map((match) => Number(match[1])))
   const slideRels = made.map((_, at) => `<Relationship Id="rId${taken + 1 + at}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${at + 1}.xml"/>`).join('')
   out.set('ppt/_rels/presentation.xml.rels', encoder.encode(presentationRels.replace('</Relationships>', `${slideRels}</Relationships>`)))
   const ids = `<p:sldIdLst>${made.map((_, at) => `<p:sldId id="${256 + at}" r:id="rId${taken + 1 + at}"/>`).join('')}</p:sldIdLst>`
@@ -866,6 +850,6 @@ export async function buildMeetingPptx(meeting: Meeting, template: Uint8Array | 
   // PM-52: no link to content outside the file (D6, the recommended default: hyperlinks kept).
   stripExternalLinks(out)
   const entries = [...out.entries()].sort(([a], [b]) => Number(b === '[Content_Types].xml') - Number(a === '[Content_Types].xml'))
-  return { bytes: zipBytes(entries), slides: made.length, builtIn: !template, charts, warnings: [] }
+  return { bytes: zipBytes(entries), slides: made.length, builtIn: !template, charts, warnings: tightSlides.size ? [`Some text is too long for its box on slide ${[...tightSlides].join(', ')}: shorten it, or make the box larger.`] : [] }
 }
 export const meetingPptxName = (htmlName: string) => htmlName.replace(/\.html$/, '.pptx')

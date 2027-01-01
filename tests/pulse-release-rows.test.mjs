@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { countedTotals, enteredRelease, enteredSource, monthReleaseRows, periodReleaseRows, releaseLink, supportedLinesOf } from '../src/pulseReleaseRows.ts'
+import { countedTotals, monthReleaseRows, periodReleaseRows, releaseLink, supportedLinesOf } from '../src/pulseReleaseRows.ts'
 import { completedCount, defaultStreamReleases, releaseDetailOf, supportedCount } from '../src/releaseOverview.ts'
 import { windchillLinesOf, windchillReleasesOf } from '../src/cumulativeReleases.ts'
 import { periodComparison, periodEntries, periodStreams } from '../src/pulsePeriods.ts'
@@ -17,7 +17,7 @@ import { csvSafe } from '../src/csv.ts'
 // QV-75, QV-76: Pulse Check's Counted releases table — the rows are the releases the page's own counting functions
 // count, per stream and kind, on a Month tab and in a period view. Synthetic data only: one data set with every rule
 // (DP, CP, IOCC, Content with its Windchill part, Tool Validations from two queries, a custom stream by path, the S&S IT
-// and ECP Windchill exports) and one with Tool Validations from one query, entered counts and streams not set up.
+// and ECP Windchill exports) and one with Tool Validations from one query, counts typed in before and streams not set up.
 const base = { state: 'Approved', assignedTo: '', iterationPath: 'DHP', tags: '', organization: 'o', project: 'p', syncedAt: '' }
 const item = (id, workItemType, title, extra = {}) => ({ ...base, key: `o/p/${id}`, id, workItemType, title, areaPath: 'DHP', url: `https://example.invalid/${id}`, ...extra })
 const source = (connectionId, items, extra = {}) => ({ connectionId, name: connectionId, role: 'reference', organization: 'o', project: 'p', query: 'q', fetchedAt: '2026-11-20T08:00:00Z', items, ...extra })
@@ -77,8 +77,8 @@ const full = {
   },
   windchill,
 }
-// The second data set: Tool Validations from one query; CP and DP not set up with entered counts; IOCC set up but not
-// fetched, with an entered Supported count only; Content not set up; no Windchill export imported.
+// The second data set: Tool Validations from one query; CP and DP not set up, IOCC set up but not
+// fetched, all three with counts typed in before (not used, QV-58); Content not set up; no Windchill export imported.
 const sparse = {
   profiles: [{ id: 'tv', reason: 'Tool Validations', role: 'reference' }, { id: 'io', reason: 'IOCC', role: 'reference' }],
   state: {
@@ -103,10 +103,10 @@ test('QV-75: Month tab — per stream the Completed rows equal completedCount an
     for (const stream of streams) {
       assert.equal(count(rows, stream.name, 'Completed'), completedCount(stream), `${stream.name} ${month}: Completed rows = the Releases count`)
       const line = lines.find((entry) => entry.name === stream.name)
-      // The quadrant's Supported number (an entered one included, OI-51); a stream that shows documents instead has
+      // The quadrant's Supported number ; a stream that shows documents instead has
       // the rows of its Supported summary line, if it has one (Tool Validations from one query).
       assert.equal(count(rows, stream.name, 'Supported'), supportedCount(stream) ?? line?.releases.length ?? 0, `${stream.name} ${month}: Supported rows = the Supported count`)
-      if (line && !(stream.noData && stream.entered?.supported != null)) assert.equal(count(rows, stream.name, 'Supported'), line.releases.length, `${stream.name} ${month}: = the Supported summary line`)
+      if (line) assert.equal(count(rows, stream.name, 'Supported'), line.releases.length, `${stream.name} ${month}: = the Supported summary line`)
     }
     // Each Windchill export: its Supported summary line, which is windchillSupported of the export — and no Completed row.
     for (const line of windchillLinesOf(data.windchill, month)) {
@@ -124,38 +124,29 @@ test('QV-75: Month tab — per stream the Completed rows equal completedCount an
   const october = monthReleaseRows(streamsOf(full, '2026-10'), full.windchill, '2026-10', full.profiles)
   assert.deepEqual(['DP', 'CP', 'IOCC', 'Content', 'Tool Validations', 'Platform', 'S&S IT', 'ECP'].map((name) => [name, count(october, name, 'Completed'), count(october, name, 'Supported')]),
     [['DP', 1, 2], ['CP', 1, 2], ['IOCC', 1, 2], ['Content', 2, 0], ['Tool Validations', 2, 1], ['Platform', 1, 0], ['S&S IT', 0, 2], ['ECP', 0, 1]])
-  // DF-1400 / DF-1401: a stream with data never gets "(entered by an Admin)" rows, so a drift between a count and its
-  // release list cannot hide as marked rows.
-  for (const month of ['2026-09', '2026-10', '2026-11']) {
-    const streams = streamsOf(full, month), withData = new Set(streams.filter((stream) => !stream.noData).map((stream) => stream.name))
-    assert.deepEqual(monthReleaseRows(streams, full.windchill, month, full.profiles).filter((entry) => entry.entered && withData.has(entry.stream)), [], `${month}: no entered rows for a stream with data`)
-  }
   // The page's Supported summary is drawn from the same lines: the Windchill line is windchillSupported of the export.
   const sns = windchillStreamExports(windchill.views)[0].view
   assert.deepEqual(summaryLine(full, '2026-10', 'S&S IT').releases, windchillSupported(snsRows, columns, '2026-10', windchillOptionsForView(sns)))
   assert.deepEqual(windchillReleasesOf(windchill, '2026-10')[0].releases.map((release) => `${release.name} ${release.release}`), summaryLine(full, '2026-10', 'S&S IT').releases, 'the releases behind the labels, in the same order')
 }))
 
-test('QV-75: an entered count is that many rows “(entered by an Admin)” with nothing else filled; Tool Validations from one query lists its tools as Completed and as Supported (TC-QV-58)', () => withSetup(() => {
+test('QV-75, QV-58: a stream without data has no rows, also with counts typed in before; Tool Validations from one query lists its tools as Completed and as Supported (TC-QV-58)', () => withSetup(() => {
   const streams = streamsOf(sparse, '2026-10')
   const rows = monthReleaseRows(streams, sparse.windchill, '2026-10', sparse.profiles)
-  assert.deepEqual(['CP', 'DP', 'IOCC', 'Content', 'Tool Validations', 'S&S IT'].map((name) => [name, count(rows, name, 'Completed'), count(rows, name, 'Supported')]), [['CP', 3, 5], ['DP', 2, 0], ['IOCC', 0, 4], ['Content', 0, 0], ['Tool Validations', 2, 2], ['S&S IT', 0, 0]])
-  const entered = rows.filter((entry) => entry.entered)
-  assert.equal(entered.length, 3 + 5 + 2 + 4)
-  for (const entry of entered) assert.deepEqual([entry.release, entry.source, entry.type, entry.date, entry.fetchedAt, entry.id, entry.url, entry.state, entry.documents, entry.details], [enteredRelease, enteredSource, '', '', '', undefined, '', '', undefined, ''])
-  assert.ok(rows.filter((entry) => !entry.entered).every((entry) => entry.stream === 'Tool Validations'))
-  // OI-51: the Supported summary lists only releases read from data, so CP has no line and IOCC's reads [0].
+  assert.deepEqual(['CP', 'DP', 'IOCC', 'Content', 'Tool Validations', 'S&S IT'].map((name) => [name, count(rows, name, 'Completed'), count(rows, name, 'Supported')]), [['CP', 0, 0], ['DP', 0, 0], ['IOCC', 0, 0], ['Content', 0, 0], ['Tool Validations', 2, 2], ['S&S IT', 0, 0]])
+  assert.ok(rows.every((entry) => entry.stream === 'Tool Validations'))
+  // The Supported summary lists only releases read from data, so CP has no line and IOCC's reads [0].
   assert.equal(summaryLine(sparse, '2026-10', 'CP'), undefined)
   assert.equal(summaryLine(sparse, '2026-10', 'IOCC').releases.length, 0)
   // One query: the same tools under both kinds, as the Supported summary lists them (QV-34).
   const tools = rows.filter((entry) => entry.stream === 'Tool Validations')
   assert.deepEqual(tools.filter((entry) => entry.kind === 'Supported').map((entry) => entry.release), summaryLine(sparse, '2026-10', 'Tool Validations').releases)
   assert.deepEqual(tools.filter((entry) => entry.kind === 'Completed').map((entry) => entry.release), tools.filter((entry) => entry.kind === 'Supported').map((entry) => entry.release))
-  // September: nothing entered, nothing counted.
+  // September: nothing counted.
   assert.deepEqual(monthReleaseRows(streamsOf(sparse, '2026-09'), sparse.windchill, '2026-09', sparse.profiles), [])
 }))
 
-test('QV-75: period view — the rows per stream equal the period table’s Releases and supported numbers; each release once with every month; Windchill among the Completed; no entered rows (TC-QV-58)', () => withSetup(() => {
+test('QV-75: period view — the rows per stream equal the period table’s Releases and supported numbers; each release once with every month; Windchill among the Completed (TC-QV-58)', () => withSetup(() => {
   for (const data of [full, sparse]) for (const months of [['2026-10', '2026-11', '2026-12'], ['2026-07', '2026-08', '2026-09'], ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12']]) {
     const perMonth = months.map((month) => streamsOf(data, month))
     const table = periodComparison(periodStreams(perMonth, months.map((month) => windchillLinesOf(data.windchill, month))), [])
@@ -165,7 +156,6 @@ test('QV-75: period view — the rows per stream equal the period table’s Rele
       assert.equal(count(rows, line.name, 'Supported'), line.supported ?? 0, `${line.name} ${months[0]}…: Supported rows = supported`)
     }
     assert.equal(rows.length, table.reduce((sum, line) => sum + line.releases + (line.supported ?? 0), 0), 'no row of another stream')
-    assert.ok(rows.every((entry) => !entry.entered), 'the period table counts no entered numbers')
     assert.ok(rows.every((entry) => entry.months.length >= 1 && entry.months.every((month) => months.includes(month))))
     assert.equal(new Set(rows.map((entry) => entry.key)).size, rows.length)
   }

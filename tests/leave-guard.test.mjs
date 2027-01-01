@@ -49,7 +49,7 @@ test('ACT-45: the leave question is asked only when the Unsaved changes count is
   assert.equal(heard, 4, 'a listener that stopped hears nothing more')
   setLeaveGuard(null)
   // The app shell decides with leaveAsks and nothing else: the helper every guarded action passes, and the tour's own start.
-  assert.match(app, /const guarded = \(go: \(\) => void, why: LeaveCause\) => \{\s+const guard = leaveGuardSnapshot\(\)\s+if \(guard && leaveAsks\(guard\)\) setLeaveAsk\(\{ go, why, count: guard\.count, saving: guard\.saving, monthLabel: guard\.monthLabel \}\); else go\(\)\s+\}/)
+  assert.match(app, /const guarded = \(go: \(\) => void, why: LeaveCause\) => \{\s+const guard = leaveGuardSnapshot\(\)\s+if \(guard && leaveAsks\(guard\)\) setLeaveAsk\(\{ go, why, count: guard\.count, saving: guard\.saving, monthLabel: guard\.monthLabel, where: guard\.where \}\); else go\(\)\s+\}/)
   assert.equal(count(app, 'setLeaveAsk({'), 1, 'the question is opened in one place')
   assert.doesNotMatch(app, /guard\.count\s*[<>=!]|leaveGuard\.count\s*[<>=!]/, 'no second comparison of the count in the app shell')
   assert.doesNotMatch(app, /window\.confirm|\bconfirm\(/, 'never window.confirm')
@@ -78,7 +78,10 @@ test('ACT-45: MyActivitiesPage gives the leave guard the count the Unsaved chang
 })
 
 test('ACT-46, ACT-47, ACT-51: the question names the count and the month and ends with its cause — another page, the month, the person, the tour — in the singular and the plural (TC-ACT-40)', () => {
-  assert.equal(leaveTitle, 'Discard the unsaved Time Writing changes?')
+  assert.equal(leaveTitle(), 'Discard the unsaved Time Writing changes?')
+  // CAP-152: the same question on the Leave Calendar names that page.
+  assert.deepEqual([leaveTitle('Leave Calendar'), leaveEyebrow('January 2027', 'Leave Calendar'), leaveQuestion(2, 'January 2027', 'page', 'Leave Calendar')], ['Discard the unsaved Leave Calendar changes?', 'LEAVE CALENDAR · JANUARY 2027', '2 unsaved changes on Leave Calendar for January 2027 are not saved to Azure DevOps. Opening another page discards them.'])
+  assert.match(leaveQuestion(1, 'January 2027', 'tab', 'Leave Calendar'), /Opening another tab discards it\.$/, 'CAP-152: another tab of the Admin page')
   assert.equal(leaveEyebrow('December 2026'), 'TIME WRITING · DECEMBER 2026')
   assert.equal(leaveEyebrow('January 2027'), 'TIME WRITING · JANUARY 2027')
   assert.deepEqual([leaveKeep, leaveDiscard], ['Keep editing', 'Discard changes'])
@@ -96,9 +99,9 @@ test('ACT-46, ACT-47, ACT-51: the question names the count and the month and end
   assert.deepEqual(['page', 'month', 'person', 'tour'].map((cause) => leaveReason(cause, 1)), ['Opening another page discards it.', 'Changing the month discards it.', 'Changing the person discards it.', 'Starting the tour discards it.'])
   assert.deepEqual(['page', 'month', 'person', 'tour'].map((cause) => leaveReason(cause, 2)), ['Opening another page discards them.', 'Changing the month discards them.', 'Changing the person discards them.', 'Starting the tour discards them.'])
   // The pop-up shows exactly these texts: the module's, with the cause the action gave.
-  assert.match(app, /\{leaveAsk && <Modal eyebrow=\{leaveEyebrow\(leaveNow\.monthLabel\)\} title=\{leaveTitle\} form=\{false\} onClose=\{\(\) => setLeaveAsk\(null\)\}>\s+<p>\{leaveQuestion\(leaveNow\.count, leaveNow\.monthLabel, leaveAsk\.why\)\}<\/p>/)
+  assert.match(app, /\{leaveAsk && <Modal eyebrow=\{leaveEyebrow\(leaveNow\.monthLabel, leaveNow\.where\)\} title=\{leaveTitle\(leaveNow\.where\)\} form=\{false\} onClose=\{\(\) => setLeaveAsk\(null\)\}>\s+<p>\{leaveQuestion\(leaveNow\.count, leaveNow\.monthLabel, leaveAsk\.why, leaveNow\.where\)\}<\/p>/)
   // The count shown is the page's count of the moment (a running save may write a row meanwhile), else as when asked.
-  assert.match(app, /const leaveNow = leaveGuard && leaveAsks\(leaveGuard\) \? leaveGuard : leaveAsk \?\? \{ count: 0, saving: false, monthLabel: '' \}/)
+  assert.match(app, /const leaveNow = leaveGuard && leaveAsks\(leaveGuard\) \? leaveGuard : leaveAsk \?\? \{ count: 0, saving: false, monthLabel: '', where: undefined \}/)
   assert.match(app, /const leaveGuard = useSyncExternalStore\(subscribeLeaveGuard, leaveGuardSnapshot\)/)
 })
 
@@ -138,9 +141,9 @@ test('ACT-46: Keep editing changes nothing; Discard changes clears what was type
 
 test('ACT-46, ACT-47, ACT-51: App opens a page, changes the month and the person and starts Take the tour through the leave guard (TC-ACT-40)', () => {
   // A page (the menu, Home, a link on a page): the page already shown is not asked for.
-  assert.match(app, /const setPage = \(asked: Page\) => \{ const next = pageFor\(asked\) \?\? 'home'; if \(next === requested\) setPageNow\(next\); else guarded\(\(\) => setPageNow\(next\), 'page'\) \}/)
+  assert.match(app, /const setPage = \(asked: Page\) => \{ const next = pageFor\(asked\) \?\? 'home'; if \(next === page\) setPageNow\(next\); else guarded\(\(\) => setPageNow\(next\), 'page'\) \}/)
   // The header's Month: asked before anything changes; the same month is no change.
-  assert.match(app, /const setMonth = \(value: string \| \(\(current: string\) => string\)\) => \{ const next = typeof value === 'function' \? value\(month\) : value; if \(next !== month\) guarded\(\(\) => setMonthNow\(next\), 'month'\) \}/)
+  assert.match(app, /const setMonth = \(value: string \| \(\(current: string\) => string\)\) => \{ const next = typeof value === 'function' \? value\(monthNow\.current\) : value; if \(next !== month\) guarded\(\(\) => \{ monthNow\.current = next; setMonthNow\(next\) \}, 'month'\) \}/)
   // The Person picker: the value shown stays the name in use until Discard changes.
   assert.match(app, /<PersonPicker label="Person" value=\{my\.chosenName\} people=\{my\.people\} onChange=\{\(name\) => \{ if \(name !== my\.chosenName\) guarded\(\(\) => my\.setName\(name\), 'person'\) \}\}/)
   assert.equal(count(app, 'my.setName('), 1, 'the person is changed in one place')
@@ -152,23 +155,23 @@ test('ACT-46, ACT-47, ACT-51: App opens a page, changes the month and the person
   for (const name of ['openView', 'openOnDemand', 'openWindchill', 'switchView', 'openUserGuide', 'openDocAt', 'openMyPiReview', 'openPiReviewSummary']) assert.match(app, new RegExp(`const ${name} = \\([^)]*\\) => guarded\\(\\(\\) => \\{[^\\n]*setPageNow\\([^\\n]*\\}, 'page'\\)`), `${name} asks first`)
   assert.match(app, /const openSettings = [^\n]*if \(tab === piSetupTab\) openPageTab\([^\n]*; else guarded\(\(\) => \{[^\n]*setPageNow\('admin'\) \}, 'page'\) \}/, 'openSettings asks first')
   assert.match(app, /const openPageTab = [^\n]*openDocAt\(tab, ''\) : guarded\(\(\) => \{[^\n]*setPageNow\(target\) \}, 'page'\)/, 'openPageTab asks first (NAV-105)')
-  // The user guide: the stored Documentation tab is written inside the guarded action too, so Keep editing changes nothing (DF-836).
+  // The user guide: the stored Tool Documentation tab is written inside the guarded action too, so Keep editing changes nothing (DF-836).
   const guide = lineWith(app, 'const openUserGuide = ')
   assert.match(guide, /^\s*const openUserGuide = \(\) => guarded\(\(\) => \{ try \{ pageMemory\.setItem\('demand-planning-docs-tab-v1', 'USER-GUIDE\.md'\) \} catch \{[^}]*\} setDocsVisit\(\(visit\) => visit \+ 1\); setPageNow\('docs'\) \}, 'page'\)$/)
   assert.match(app, /<ViewAsDialog [^\n]*onStart=\{\(next\) => guarded\(\(\) => \{ setViewAs\(next\); setViewAsOpen\(false\); setPageNow\(startPageOf\(startView\)\) \}, 'page'\)\}/)
   // Exit View as for a person changes the person shown: asked as a change of the person; for a role nothing is typed for anyone else.
   assert.match(app, /onClick=\{\(\) => viewAs\?\.kind === 'person' \? guarded\(\(\) => setViewAs\(null\), 'person'\) : setViewAs\(null\)\}>Exit View as</)
   // Nothing else changes the page or the month: every raw setter is inside guarded(…), or one of the app's own (ACT-51).
-  const own = ['const [requested, setPageNow] = useState', 'if (next === requested) setPageNow(next)', 'const endTour = () => { if (tour) setPageNow(tour.from)', 'const openTourPage = useCallback((next: Page) => setPageNow(next), [])']
+  const own = ['const [requested, setPageNow] = useState', 'if (next === page) setPageNow(next)', 'const endTour = () => { if (tour) setPageNow(tour.from)', 'const openTourPage = useCallback((next: Page) => setPageNow(next), [])']
   for (const piece of own) assert.equal(count(app, piece), 1, piece)
   const rawPage = app.split('\n').filter((line) => /\bsetPageNow\(/.test(line))
   for (const line of rawPage) assert.ok(/guarded\(\(\) => [^\n]*setPageNow\(/.test(line) || own.some((piece) => line.includes(piece)), `a page change outside the guard: ${line.trim().slice(0, 160)}`)
-  assert.equal(count(app.replace(/\/\/[^\n]*/g, ''), 'setPageNow'), 17, 'the declaration, the same page, thirteen guarded ways (NAV-105: a tab asked for by name; PIR-214: Open My PI Review of the PI review reminder; PIR-231: Open PI Review of the completion pop-up; BRD-14: a broadcast\'s page link; HLP-06: Ask the app\'s Open in Documentation), the tour\'s step and its return')
+  assert.equal(count(app.replace(/\/\/[^\n]*/g, ''), 'setPageNow'), 18, 'the declaration, the same page, fourteen guarded ways (ACT-58: Mark as done on Actuals; NAV-105: a tab asked for by name; PIR-214: Open My PI Review of the PI review reminder; PIR-231: Open PI Review of the completion pop-up; BRD-14: a reminder\'s page link; HLP-06: Ask the app\'s Open in Tool Documentation), the tour\'s step and its return')
   assert.equal(count(app, 'setMonthNow'), 2, 'the declaration and the guarded change')
   // The pages get the guarded ones, never the raw setters.
   assert.match(app, /const pageProps = \{ store, month, setMonth \}/)
   assert.doesNotMatch(app, /=\{setPageNow\}|=\{setMonthNow\}|navigate=\{setPageNow\}/)
-  assert.match(app, /<MyActivitiesPage [^\n]*onOpen=\{setPage\}/)
+  assert.match(app, /<MyActivitiesPage [^>]*?onOpen=\{setPage\}/)
 })
 
 test('ACT-46, ACT-51: no page, month, person or View-as change in App goes around the leave guard except the tour\'s own steps and navigation by the app itself (TC-ACT-40)', () => {
@@ -200,17 +203,17 @@ test('ACT-46, ACT-51: no page, month, person or View-as change in App goes aroun
     'setViewAs RAW {access.viewingAs && <div className="view-as-banner" role="status"><sp',
   ])
   // … the first of them only for the same page, the last only for a role.
-  assert.match(app, /if \(next === requested\) setPageNow\(next\); else guarded\(/)
+  assert.match(app, /if \(next === page\) setPageNow\(next\); else guarded\(/)
   assert.match(app, /viewAs\?\.kind === 'person' \? guarded\(\(\) => setViewAs\(null\), 'person'\) : setViewAs\(null\)\}>Exit View as</)
   // The guarded calls, by setter and cause: thirteen page changes (setPage, switchView, openView, openUserGuide,
-  // openOnDemand, openWindchill, openSettings, starting View as, PIR-214's openMyPiReview, PIR-231's openPiReviewSummary, BRD-14's broadcast page link, HLP-06's openDocAt, NAV-105's openPageTab), one month, one person, View as started and ended.
+  // openOnDemand, openWindchill, openSettings, starting View as, PIR-214's openMyPiReview, PIR-231's openPiReviewSummary, BRD-14's reminder page link, HLP-06's openDocAt, NAV-105's openPageTab), one month, one person, View as started and ended.
   const tally = {}
   for (const call of calls.filter((entry) => !entry.includes(' RAW '))) tally[call] = (tally[call] ?? 0) + 1
-  assert.deepEqual(tally, { 'setPageNow guarded:page': 13, 'setMonthNow guarded:month': 1, 'my.setName guarded:person': 1, 'setViewAs guarded:page': 1, 'setViewAs guarded:person': 1 })
+  assert.deepEqual(tally, { 'setPageNow guarded:page': 14, 'setMonthNow guarded:month': 1, 'my.setName guarded:person': 1, 'setViewAs guarded:page': 1, 'setViewAs guarded:person': 1 })
   // Nothing was missed by the reading above: the totals of each name in the code (calls plus the two declarations).
   const all = code.join('\n')
-  assert.deepEqual(setters.map((setter) => count(all, `${setter}(`)), [16, 1, 1, 3])
-  assert.deepEqual(['setPageNow', 'setMonthNow', 'setViewAs'].map((setter) => (all.match(new RegExp(`\\b${setter}\\b`, 'g')) ?? []).length), [17, 2, 4], 'each name: its calls and its useState declaration — never passed on as a value')
+  assert.deepEqual(setters.map((setter) => count(all, `${setter}(`)), [17, 1, 1, 3])
+  assert.deepEqual(['setPageNow', 'setMonthNow', 'setViewAs'].map((setter) => (all.match(new RegExp(`\\b${setter}\\b`, 'g')) ?? []).length), [18, 2, 4], 'each name: its calls and its useState declaration — never passed on as a value')
   assert.match(all, /const \[requested, setPageNow\] = useState<Page>\(/)
   assert.match(all, /const \[month, setMonthNow\] = useState\(/)
   assert.match(all, /const \[viewAs, setViewAs\] = useState<ViewAs \| null>\(null\)/)
@@ -227,9 +230,9 @@ test('ACT-46, ACT-51: no page, month, person or View-as change in App goes aroun
 
 test('ACT-48: MyActivitiesPage is keyed by the month and the person, so each change starts it empty (TC-ACT-42)', () => {
   // The scope: the month, the name chosen in the Person picker and the person viewed as — what the person chose.
-  assert.match(app, /const timeWritingScope = `\$\{month\}\|\$\{my\.chosenName\}\|\$\{viewAs\?\.kind === 'person' \? viewAs\.email \|\| viewAs\.name : ''\}`/)
+  assert.match(app, /const timeWritingScope = `\$\{page === 'actuals' \? actualsMonth : month\}\|\$\{my\.chosenName\}\|\$\{viewAs\?\.kind === 'person' \? viewAs\.email \|\| viewAs\.name : ''\}`/)
   // The page is mounted anew for each scope (React's key) and is told its scope.
-  assert.match(app, /\{page === 'activities' && <MyActivitiesPage key=\{timeWritingScope\} scope=\{timeWritingScope\} /)
+  assert.match(app, /\{\(page === 'activities' \|\| page === 'actuals'\) && <MyActivitiesPage key=\{timeWritingScope\} scope=\{timeWritingScope\} /)
   assert.equal(count(app, '<MyActivitiesPage '), 1)
   // Everything typed is state of that mount, starting empty: hours, ticks, Add a new activity, the Close ticks.
   assert.match(page, /const \[ticked, setTicked\] = useState<Record<string, boolean>>\(\{\}\)/)
@@ -242,7 +245,7 @@ test('ACT-48: MyActivitiesPage is keyed by the month and the person, so each cha
   assert.doesNotMatch(head, /\blet \w+\s*(:[^=\n]+)?=\s*(\{|new (Map|Set))/, 'no module-level store of typed values')
   for (const name of ['hours', 'ticked', 'newHours', 'closing']) assert.doesNotMatch(page, new RegExp(`(localStorage|sessionStorage)\\.setItem\\([^\\n]*\\b${name}\\b`), `${name} is not stored`)
   // The scope reaches the save's lock, so a running save holds its rows only where it was started.
-  assert.match(page, /export function MyActivitiesPage\(\{ azure, store, my, month, scope, assign, featureSetup, onOpen \}/)
+  assert.match(page, /export function MyActivitiesPage\(\{ azure, store, my, month, scope, assign, featureSetup, settingsWait = '', setupNote = '', viewingAs = '', git, access, onOpen \}/)
   assert.match(page, /const rowSave = rowSaveFor\(useSyncExternalStore\(subscribeRowSave, rowSaveSnapshot\), scope\)/)
   assert.equal(count(page, 'beginRowSave('), 3)
   for (const call of page.match(/beginRowSave\([^\n]*/g)) assert.match(call, /^beginRowSave\([^\n]*?, scope\)/, call)
@@ -283,7 +286,7 @@ test('ACT-52: the desktop app answers a prevented unload of its main window with
 test('ACT-50: while rows of a running save still count the question adds the sentence about the save going on in the background; not when none counts (TC-ACT-44)', () => {
   assert.equal(leaveSavingNote, 'A save is still running and goes on in the background. If one of its rows fails after you leave, the hours typed for it are not kept; Background jobs names the row.')
   // The pop-up adds it as its own paragraph, only when the guard says so.
-  assert.match(app, /<p>\{leaveQuestion\(leaveNow\.count, leaveNow\.monthLabel, leaveAsk\.why\)\}<\/p>\s+\{leaveNow\.saving && <p>\{leaveSavingNote\}<\/p>\}/)
+  assert.match(app, /<p>\{leaveQuestion\(leaveNow\.count, leaveNow\.monthLabel, leaveAsk\.why, leaveNow\.where\)\}<\/p>\s+\{leaveNow\.saving && <p>\{leaveSavingNote\}<\/p>\}/)
   assert.equal(count(app, 'leaveSavingNote'), 2, 'imported and shown once')
   // The page: a save runs AND one of the rows it marked still counts as unsaved (a row of this month and person only:
   // rowSave is already narrowed to the page's scope).
@@ -299,7 +302,7 @@ test('ACT-50: while rows of a running save still count the question adds the sen
   // With nothing counted nothing is asked at all, whatever the save does (ACT-45).
   assert.equal(leaveAsks(guardOf({ count: 0, saving: true })), false)
   // The question of the moment carries the flag from the guard, as it carries the count.
-  assert.match(app, /setLeaveAsk\(\{ go, why, count: guard\.count, saving: guard\.saving, monthLabel: guard\.monthLabel \}\)/)
+  assert.match(app, /setLeaveAsk\(\{ go, why, count: guard\.count, saving: guard\.saving, monthLabel: guard\.monthLabel, where: guard\.where \}\)/)
 })
 
 test('ACT-51: the tour\'s own steps, its return and a page change made by the app itself do not go through the leave guard; the tour does not start by itself over unsaved Time Writing changes (TC-ACT-45)', () => {

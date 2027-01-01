@@ -1,5 +1,5 @@
 import type { AppState, AzureWorkItem } from './domain'
-import { closedOn } from './pulseCheck.ts'
+import { closedOn } from './closedOn.ts'
 import { approvalMonthOf } from './releaseQuery.ts'
 import { inDays, type DayRange } from './businessTime.ts'
 import { defaultStreamReleases, withDetail, type ReleaseStream, type StreamDocument, type StreamRelease } from './releaseOverview.ts'

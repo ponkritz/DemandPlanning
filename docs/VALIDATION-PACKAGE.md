@@ -9,7 +9,7 @@
 | Regulatory position | The tool is software used in the quality management system, not part of a medical device. **QA should confirm this position.** |
 | Status | For approval (§5) |
 
-Every document of the package lives in `docs/`, is versioned with the code, is bundled into each build and is shown on the Documentation page of the running app, so the package always describes the build that shows it. The traceability matrix is generated from the other documents and checked by the test suite, so the chain from user need to test result cannot silently break.
+Every document of the package lives in `docs/`, is versioned with the code, is bundled into each build and is shown on the Tool Documentation page of the running app, so the package always describes the build that shows it. The traceability matrix is generated from the other documents and checked by the test suite, so the chain from user need to test result cannot silently break.
 
 ## 1. Documents of the package
 
@@ -26,23 +26,25 @@ Every document of the package lives in `docs/`, is versioned with the code, is b
 | 6b | [RELEASE-NOTES.md](RELEASE-NOTES.md) | — | Version history: every version (newest first) with its date and changes, requirement IDs and every pull request named for the release | ISO 13485 §7.3.9 (design changes); IEC 62304 §5.8.3–5.8.4 (released versions, known residual anomalies via KNOWN-ISSUES.md) |
 | 10a | [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md) | CM-DPH-001 | Configuration items, identification (version, build, tag), baselines, change control, build and release, status accounting, audits, shared team configuration | IEC 62304 §8; ISO 13485 §4.2.4, §4.2.5, §7.3.9 |
 | 7 | [KNOWN-ISSUES.md](KNOWN-ISSUES.md) | KI-DPH-001 | Known bugs (KB), open issues needing a decision (OI) and accepted limitations (LIM), with severity, status and affected requirements | ISO 13485 §8.3, §8.5.2; IEC 62304 §9 |
+| 7a | [FIXED-ISSUES.md](FIXED-ISSUES.md) | FI-DPH-001 | Issues fixed, closed, retired or resolved, each with the change that closed it | ISO 13485 §8.5.2; IEC 62304 §9 |
 | 8 | [SECURITY-ASSESSMENT.md](SECURITY-ASSESSMENT.md) | SA-DPH-001 | Code analysis and penetration test of the build (findings and confirmed controls); product security risk assessment (threats, likelihood, impact, residual risk); mitigations traced to requirements and tests | ISO 14971 vocabulary; IEC 62304 §7 |
 | 9 | [DFMEA.md](DFMEA.md) | DFMEA-DPH-001 | Design failure mode and effects analysis per function, with S/O/D ratings, design controls traced to requirements, residual ratings and open actions | ISO 13485 §7.3.3(c), §7.1; IEC 62304 §7 |
 | 10 | [DEVELOPMENT-PROCESS.md](DEVELOPMENT-PROCESS.md) | SDP-DPH-001 | The development life cycle mapped to ISO 13485 §7.3, IEC 62304 and FDA CSA; the change procedure; verification strategy; configuration management; problem resolution; gaps | ISO 13485 §7.3.2; IEC 62304 §5.1 |
 | 11 | [PROJECT-PLAN.md](PROJECT-PLAN.md) | — | Objective, phases, dependencies, project risks, operating ownership, backlog (with the [Code Review Backlog](CODE-REVIEW-BACKLOG.md)) | ISO 13485 §7.3.2 |
 | 11a | [UI-STANDARDS.md](UI-STANDARDS.md) | UIS-DPH-001 | One way for each component type (pages, panels, forms, pop-ups, tables, buttons, tabs, messages, KPI tiles and charts, Release pages, colours and type) and the UI defaults; checked by the UI/UX reviewer | Design control (usability, consistency) |
 | 12 | [azure-devops-connection.md](azure-devops-connection.md) | — | Set-up guide for the Azure DevOps connections | User documentation |
-| 12a | [USER-GUIDE.md](USER-GUIDE.md) | UG-DPH-001 | The user guide: tasks with steps for every area, with screenshots and short clips made from synthetic data by `scripts/user-guide-shots.mjs`; the first document on the Documentation page | User documentation |
+| 12a | [USER-GUIDE.md](USER-GUIDE.md) | UG-DPH-001 | The user guide: tasks with steps for every area, with screenshots and short clips made from synthetic data by `scripts/user-guide-shots.mjs`; the first document on the Tool Documentation page | User documentation |
 | 13 | [README.md](https://github.com/ponkritz/Test/blob/main/README.md) (repository root) | — | User-facing description of every feature, storage model and roles | User documentation |
 | 14 | [TECHNICAL-DESIGN.md](TECHNICAL-DESIGN.md) | TDS-DPH-001 | How the app does what the requirements say: the architecture overview, then the detail of each requirement area (labels, texts, layout, formats, algorithms, code names) under the requirement's ID | Design outputs |
-| 14a | [HANDOVER.md](HANDOVER.md) | HO-DPH-001 | What moves with the repository, what a new owner sets up again, and how a coding agent keeps the app and its UI the same (CI-17) | Design transfer |
+| 14a | [HANDOVER.md](HANDOVER.md) | HO-DPH-001 | The app in short, the changes by version, what is pending, what to set up again, and how a coding agent keeps the app and its UI the same (CI-17, DOC-32) | Design transfer |
 | 14b | [MOVE-GUIDE.md](MOVE-GUIDE.md) | MG-DPH-001 | The steps to move the app to a new repository, owner or web address, with undo and checklist (MOV-08) | Design transfer |
 | 14c | [DATA-FLOW.md](DATA-FLOW.md) | DF-DPH-001 | Where the data comes from, where it is kept and where it goes: the chart, each flow, who can read it (DOC-29) | Design outputs; IEC 62304 §5.3 |
-| 15 | [CP_Release_Reporting_Implementation.md](CP_Release_Reporting_Implementation.md) | — | Reference: the brief for the CP release reporting | Reference |
+| 14d | [APP-MAP.md](APP-MAP.md) | AM-DPH-001 | The mind map: which page feeds which; every page, setting, data source and stored file, its code and its requirement areas (DOC-33) | Design outputs; IEC 62304 §5.3 |
+| 15 | [CP_Release_Reporting_Implementation.md](CP_Release_Reporting_Implementation.md) | — | Reference: how Clinical Platform releases are counted today | Reference |
 
 ### 1.1 V-model map
 
-The documents are arranged in numbered phases. Each phase names the ISO 13485 design-control element it serves. Files keep their names and places. The Documentation page shows the same phases in the same order (DOC-17).
+The documents are arranged in numbered phases. Each phase names the ISO 13485 design-control element it serves. Files keep their names and places. The Tool Documentation page shows the same phases in the same order (DOC-17).
 
 | Phase | Document | What it proves | Design-control element |
 |---|---|---|---|
@@ -56,6 +58,7 @@ The documents are arranged in numbered phases. Each phase names the ISO 13485 de
 | 3 Risk and security | DFMEA.md | Design failure modes are found and controlled | Risk management (security track) |
 | 3 Risk and security | SECURITY-ASSESSMENT.md | Threats are found and controlled; findings are tracked | Risk management (security track) |
 | 4 Design outputs | TECHNICAL-DESIGN.md | How each requirement is built | Design outputs |
+| 4 Design outputs | APP-MAP.md | A new owner finds every part and what it is connected to | Design outputs |
 | 4 Design outputs | DATA-FLOW.md | Every place the data comes from and goes to is known | Design outputs |
 | 4 Design outputs | SOFTWARE-COMPONENTS.md | Every source file and third-party component is known | Design outputs |
 | 4 Design outputs | SWBOM.md | Every third-party component (SOUP) with version, licence and hash | Design outputs |
@@ -67,12 +70,13 @@ The documents are arranged in numbered phases. Each phase names the ISO 13485 de
 | 6 Validation | UAT-PLAN.md | The intended users accept the app for its intended use | Design validation |
 | 7 Release and transfer | RELEASE-NOTES.md | What changed in each version | Design transfer; design changes |
 | 7 Release and transfer | KNOWN-ISSUES.md | Open bugs, issues and accepted limits of the release | Design transfer |
+| 7 Release and transfer | FIXED-ISSUES.md | Record of the issues solved and how | Design transfer |
 | 7 Release and transfer | HANDOVER.md | A new owner can take over the repository and keep the app the same | Design transfer |
 | 7 Release and transfer | MOVE-GUIDE.md | The app can move to a new address without losing its users | Design transfer |
 | 7 Release and transfer | QUICK-START.md, USER-GUIDE.md, README.md | Users can learn and use the app | Design transfer |
-| Reference | CP_Release_Reporting_Implementation.md | Background brief for one feature | — |
+| Reference | CP_Release_Reporting_Implementation.md | How one feature works today | — |
 
-The Documentation page shows the User guide and the Quick start first, under **Start here**, so that users find them (DOC-12, DOC-16). They still belong to phase 7.
+The Tool Documentation page shows the User guide and the Quick start first, under **Start here**, so that users find them (DOC-12, DOC-16). They still belong to phase 7.
 
 **The V pairs.** Each design level on the left side of the V is checked by a test level on the right side:
 
@@ -99,14 +103,14 @@ The Documentation page shows the User guide and the Quick start first, under **S
 
 | Item | Result | Evidence |
 |---|---|---|
-| Requirements | 20 user, 24 system, 340 detailed in force (15 retired) | TRACEABILITY-MATRIX.md header |
+| Requirements | Counts in the header of the matrix | TRACEABILITY-MATRIX.md header |
 | Trace gaps | 0 | TRACEABILITY-MATRIX.md §8 |
 | Automated tests | `pnpm test`: all unit, storage, document and traceability tests pass; `pnpm test:e2e`: the UAT scenarios of SOFTWARE-COMPONENTS.md §1.10 pass | CI log of the build (VERIFICATION-PLAN.md) |
 | Static checks | `tsc -b`, `oxlint`, version check: clean | CI log |
-| Dependency audit | 0 advisories (370 packages) | SOFTWARE-COMPONENTS.md §4 |
-| Security assessment | 16 findings: 4 fixed in this build (PT-01, PT-02, PT-07, PT-14), the rest low/informational with planned actions; no high residual risk | SECURITY-ASSESSMENT.md §2–3 |
-| DFMEA | 30 failure modes; every S = 5 mode has a residual detection of 1; one residual RPN ≥ 15 with a planned mitigation | DFMEA.md §7 |
-| Known bugs open | The known bugs still open or accepted, none blocking; fixed ones are kept in §2 Fixed | KNOWN-ISSUES.md §1.1 |
+| Dependency audit | The daily audit reports no open advisory, or KNOWN-ISSUES.md names it | SOFTWARE-COMPONENTS.md §4 |
+| Security assessment | Every finding has a status; open ones have a planned action | SECURITY-ASSESSMENT.md §2–3 |
+| DFMEA | Counts in the summary; every residual RPN of 15 or more names its decision | DFMEA.md §12 |
+| Known bugs open | The known bugs still open or accepted, none blocking; fixed ones are kept in FIXED-ISSUES.md | KNOWN-ISSUES.md §1.1 |
 | Manual system tests (L3) and UAT (L4) | To be run on the released build per TEST-PLAN.md §8 and UAT-PLAN.md; the result record and the UAT sign-off complete this package | TEST-PLAN.md §8; UAT feedback record |
 
 ## 4. Intended use statement

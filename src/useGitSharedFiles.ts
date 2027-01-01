@@ -1,9 +1,10 @@
 /* eslint-disable react-hooks/exhaustive-deps, react/immutability -- the refs and functions passed in are
    useGitStorage's own (one hook split into parts): the linter cannot see that and reports what it did not in one hook. */
 import { appLocationFile } from './appLocation'
-import { assertCanChangeTableFormulas, assertCanManageBroadcasts, assertCanSetAppLocation, assertCanManageStreams, assertCanMarkBroadcastDone } from './accessSave'
+import { assertCanWriteEpicSetup, assertCanWriteFeatureSetup, assertCanWriteRoleStarters, assertCanChangeTableFormulas, assertCanManageBroadcasts, assertCanSetAppLocation, assertCanManageStreams, assertCanMarkBroadcastDone, assertCanSavePulseSnapshot } from './accessSave'
+import { snapshotFolderName, snapshotMonthOf, snapshotPath, snapshotSetupPath } from './pulseSnapshot'
 import { useCallback } from 'react'
-import { deleteFile, deleteFileAt, fileSha, listFolder, readBinaryFile, readTextFile, siblingConfig, type GitConfig } from './gitStorage'
+import { deleteFile, deleteFileAt, fileSha, listFolder, readBinaryFile, readTextFile, siblingConfig, writeTextFile, type GitConfig } from './gitStorage'
 import { historyPath } from './history'
 import { isRetiredFile } from './retiredData'
 import { personalSetupPath } from './featureSetup'
@@ -18,7 +19,7 @@ import { mergeSharedListsText, sharedListsFile } from './sharedLists'
 import { mergeTableFormulasText, tableFormulasFile } from './tableFormulas'
 import { menuLayoutFile, mergeMenuLayoutText } from './menuLayout'
 import { mergeStoryHoursText, storyHoursFile } from './storyHours'
-import { mergeHistoryText, mergeViewsDefaultsText } from './gitSaveQueue'
+import { mergeHistoryText, mergeViewsDefaultsText, saveStamp } from './gitSaveQueue'
 import type { GitTracking } from './useGitTracking'
 import type { GitSaveQueue } from './useGitSaveQueue'
 
@@ -27,7 +28,7 @@ const builtinTabsFile = 'builtin-page-tabs.json'
 // BRD-09: the name only (broadcasts.ts is loaded with the banner, not with the main script, NFR-08).
 const broadcastsFile = 'broadcasts.json'
 
-type SharedFilesNeeds = Pick<GitTracking, 'trackRead' | 'trackWrite' | 'saving' | 'rememberSaved' | 'watch' | 'seenText'> & Pick<GitSaveQueue, 'queueText'> & {
+type SharedFilesNeeds = Pick<GitTracking, 'trackRead' | 'trackWrite' | 'saving' | 'rememberSaved' | 'watch' | 'seenText'> & Pick<GitSaveQueue, 'queueText' | 'queue'> & {
   isSample: boolean
   config: GitConfig | null
   token: string
@@ -37,7 +38,7 @@ type SharedFilesNeeds = Pick<GitTracking, 'trackRead' | 'trackWrite' | 'saving' 
 // Part of useGitStorage: the shared setup files next to the planning data (each read with its version and written
 // over it, or queued and merged, GIT-17), the retired files, the history and workbooks, the Monthly pack and the
 // personal files.
-export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead, trackWrite, saving, rememberSaved, watch, seenText, queueText }: SharedFilesNeeds) {
+export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead, trackWrite, saving, rememberSaved, watch, seenText, queueText, queue }: SharedFilesNeeds) {
   // The per-Epic Feature setup (feature-setup.json): the same rules as the access file.
   const readFeatureSetup = useCallback(async () => {
     if (!config || !token) throw new Error('Connect Git storage first.')
@@ -46,6 +47,7 @@ export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead
   async function writeFeatureSetup(text: string, sha: string | null, commitMessage: string) {
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    assertCanWriteFeatureSetup()
     return trackWrite(siblingConfig(config, 'feature-setup.json'), token, text, sha, commitMessage)
   }
   // EPS-01: the Epic setup (epic-setup.json): the same rules as the shared Feature setup.
@@ -56,6 +58,7 @@ export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead
   async function writeEpicSetup(text: string, sha: string | null, commitMessage: string) {
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    assertCanWriteEpicSetup()
     return trackWrite(siblingConfig(config, 'epic-setup.json'), token, text, sha, commitMessage)
   }
   // GIT-28: a shared file the app no longer uses (retiredData.ts — qe-mapping.json): whether it is there (its version
@@ -174,6 +177,11 @@ export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead
     assertCanManageBroadcasts()
     return queueText(siblingConfig(config, broadcastsFile), token, text, commitMessage, { load: async () => (await import('./broadcasts')).mergeBroadcastsText })
   }
+  // CON-272: the Windchill reminder, its guide and pictures (windchillGuideGit.ts, loaded on demand, NFR-08).
+  const windchillGuide = useCallback(async () => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    return (await import('./windchillGuideGit')).windchillGuideStore({ config, token, isSample, trackRead, queueText })
+  }, [config, token, isSample]) // eslint-disable-line react-hooks/exhaustive-deps
   // MOV-01, MOV-02: where the app has moved (app-location.json next to the planning data): read by every copy with Git
   // storage; written by the Tool Owner only, whole (one small file, the last save wins). Never with the sample.
   const readAppLocation = useCallback(async () => {
@@ -253,7 +261,7 @@ export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     const path = siblingConfig(config, historyPath).path, replaced = watch.current.seen[path]
-    const removed = await saving(path, () => deleteFile(siblingConfig(config, historyPath), token, commitMessage)); rememberSaved(path, null, replaced); seenText.current[path] = null; return removed
+    const removed = await saving(path, () => queue.current.enqueue(path, saveStamp(), () => deleteFile(siblingConfig(config, historyPath), token, commitMessage))); rememberSaved(path, null, replaced); seenText.current[path] = null; return removed
   }
   // The Monthly pack: its shared setup (monthly-pack-setup.json) and a month's text (monthly-pack/<YYYY-MM>.json),
   // read and saved like the shared Feature setup.
@@ -266,6 +274,34 @@ export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
     return trackWrite(siblingConfig(config, packPath(name)), token, text, sha, commitMessage)
+  }
+  // PSN-01…PSN-06: the monthly snapshots of Pulse Check (pulse-snapshots/<YYYY-MM>.json): listed and read by everyone with
+  // Git storage; written once, only as a new file (GitHub refuses a write without the version id of a file that exists).
+  const snapshotFile = (month: string) => { if (!snapshotMonthOf(`${month}.json`)) throw new Error('Not a month.'); return snapshotPath(month) }
+  const listPulseSnapshots = useCallback(async () => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    return (await listFolder(siblingConfig(config, snapshotFolderName), token)).flatMap((entry) => snapshotMonthOf(entry.name) ?? []).sort().reverse()
+  }, [config, token])
+  const readPulseSnapshot = useCallback(async (month: string) => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    return (await readTextFile(siblingConfig(config, snapshotFile(month)), token)).text
+  }, [config, token])
+  async function createPulseSnapshot(month: string, text: string, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    assertCanSavePulseSnapshot()
+    return writeTextFile(siblingConfig(config, snapshotFile(month)), token, text, null, commitMessage)
+  }
+  // PSN-09: the pages of the snapshot (pulse-snapshots/setup.json), saved over the version read (else refused as changed).
+  const readSnapshotSetup = useCallback(async () => {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    return readTextFile(siblingConfig(config, snapshotSetupPath), token)
+  }, [config, token])
+  async function writeSnapshotSetup(text: string, sha: string | null, commitMessage: string) {
+    if (!config || !token) throw new Error('Connect Git storage first.')
+    if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    assertCanSavePulseSnapshot()
+    return writeTextFile(siblingConfig(config, snapshotSetupPath), token, text, sha, commitMessage)
   }
   // A person's own Feature setup (feature-setup/<email>.json): read and saved like the shared one.
   const readPersonalFeatureSetup = useCallback(async (email: string) => {
@@ -285,6 +321,7 @@ export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead
   async function writeRoleStarters(text: string, sha: string | null, commitMessage: string) {
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    assertCanWriteRoleStarters()
     return trackWrite(siblingConfig(config, roleStartersPath), token, text, sha, commitMessage)
   }
   const readPersonalViews = useCallback(async (email: string) => {
@@ -331,5 +368,5 @@ export function useGitSharedFiles({ isSample, config, token, readOnly, trackRead
     if (!path) throw new Error('Read your work email from your token (My settings) to keep your own Feature setup.')
     return trackWrite(siblingConfig(config, path), token, text, sha, commitMessage)
   }
-  return { readAppLocation, writeAppLocation, readFeatureSetup, writeFeatureSetup, readEpicSetup, writeEpicSetup, retiredFileSha, readRetiredFile, deleteRetiredFile, readCustomStreams, readConnectionPresets, writeConnectionPresets, writeCustomStreams, readToolValidations, writeToolValidations, readPiForm, writePiForm, readSharedLists, writeSharedLists, readTableFormulas, writeTableFormulas, readStoryHours, writeStoryHours, readBroadcasts, writeBroadcasts, markBroadcastDone, readMenuLayout, writeMenuLayout, readBuiltinTabs, writeBuiltinTabs, builtinTabsPath: builtinTabsFile, readHistory, writeHistory, listWorkbooks, readWorkbook, removeHistory, readMonthlyPack, writeMonthlyPack, readPersonalFeatureSetup, readRoleStarters, writeRoleStarters, readPersonalViews, writePersonalViews, readPlayground, writePlayground, readViewsDefaults, writeViewsDefaults, writePersonalFeatureSetup }
+  return { listPulseSnapshots, readPulseSnapshot, createPulseSnapshot, readSnapshotSetup, writeSnapshotSetup, readAppLocation, writeAppLocation, readFeatureSetup, writeFeatureSetup, readEpicSetup, writeEpicSetup, retiredFileSha, readRetiredFile, deleteRetiredFile, readCustomStreams, readConnectionPresets, writeConnectionPresets, writeCustomStreams, readToolValidations, writeToolValidations, readPiForm, writePiForm, readSharedLists, writeSharedLists, readTableFormulas, writeTableFormulas, readStoryHours, writeStoryHours, readBroadcasts, writeBroadcasts, markBroadcastDone, windchillGuide, readMenuLayout, writeMenuLayout, readBuiltinTabs, writeBuiltinTabs, builtinTabsPath: builtinTabsFile, readHistory, writeHistory, listWorkbooks, readWorkbook, removeHistory, readMonthlyPack, writeMonthlyPack, readPersonalFeatureSetup, readRoleStarters, writeRoleStarters, readPersonalViews, writePersonalViews, readPlayground, writePlayground, readViewsDefaults, writeViewsDefaults, writePersonalFeatureSetup }
 }

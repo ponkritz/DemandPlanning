@@ -33,6 +33,10 @@ export function useGitPageFiles({ isSample, config, token, watch, forget, seenTe
   const stems = useRef<Record<string, PageLocation>>({})
   // OND-134: the Dashboard blocks files (dashboards/), by page id, as listed.
   const dashStems = useRef<Record<string, PageLocation>>({})
+  // GIT-71: the pages seen in Git here (listed, read or written), per repository and branch: a save of one that is gone
+  // now is refused instead of creating the page again.
+  const inGit = useRef(new Set<string>())
+  const seenKey = (target: GitConfig, id: string) => `${target.owner}/${target.repo}/${target.branch}/${id}`
   const updateMarkerSeen = useRef(false)
   const [pageFilesNote, setPageFilesNote] = useState('')
   const full = (path: string) => config ? siblingConfig(config, path).path : path
@@ -57,6 +61,7 @@ export function useGitPageFiles({ isSample, config, token, watch, forget, seenTe
     const moved = new Set<string>()
     for (const location of listing.locations) { const before = stems.current[location.id]; if (before && before.stem !== location.stem) { dropSeenRef.current(before); moved.add(location.id) } next[location.id] = location }
     stems.current = next
+    for (const id of Object.keys(next)) inGit.current.add(`${config.owner}/${config.repo}/${config.branch}/${id}`)
     updateMarkerSeen.current = Boolean(listing.update)
     // OND-128: the update marker names the oldest app version that knows named page files; an older one says so.
     let note = ''
@@ -97,10 +102,10 @@ export function useGitPageFiles({ isSample, config, token, watch, forget, seenTe
     const base = seenText.current[busy] ?? null
     return saving(busy, () => queue.current.enqueue(key, at, () => saving(busy, async () => {
       // GIT-27: one automatic retry on a network or server failure, then the failure in plain words (kept with Retry).
-      const result = await retryTransient(async () => (await pageFilesGit()).writePageFile(target, token, id, { text, base, at, message: commitMessage, merge: mergeOnDemandText }, stemOf(id)), stemFilePath(stemOf(id) ?? id), new TextEncoder().encode(text).length)
+      const result = await retryTransient(async () => (await pageFilesGit()).writePageFile(target, token, id, { text, base, at, message: commitMessage, merge: mergeOnDemandText, existed: () => inGit.current.has(seenKey(target, id)) }, stemOf(id)), stemFilePath(stemOf(id) ?? id), new TextEncoder().encode(text).length)
       const path = full(stemFilePath(result.stem))
       if (result.fromStem && result.fromStem !== result.stem) dropSeen(stems.current[id] ?? { id, stem: result.fromStem, rows: false, path: '', others: [] })
-      place(id, result.stem, false)
+      place(id, result.stem, false); inGit.current.add(seenKey(target, id))
       // OND-134: the blocks file moved with the page in the same commit.
       if (result.dashboard) { const before = full(result.dashboard.from); delete watch.current.seen[before]; forget(before); dashStems.current[id] = { id, stem: result.stem, rows: false, path: result.dashboard.to, others: [] } }
       rememberSaved(path, result.sha, result.fromStem === result.stem ? result.replaced : undefined); seenText.current[path] = result.text
@@ -115,7 +120,7 @@ export function useGitPageFiles({ isSample, config, token, watch, forget, seenTe
     const target = config, key = full(onDemandPath(id))
     queued.current.add(key)
     const removed = await saving(full(stemFilePath(stemOf(id) ?? id)), () => queue.current.enqueue(key, saveStamp(), async () => (await pageFilesGit()).removePage(target, token, id, commitMessage)))
-    dropSeen(stems.current[id]); delete stems.current[id]
+    dropSeen(stems.current[id]); delete stems.current[id]; inGit.current.delete(seenKey(target, id))
     return removed
   }
   // The path of a page in Git as shown to people: where it is, else where a page of this name is created.

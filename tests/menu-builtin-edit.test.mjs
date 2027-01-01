@@ -1,7 +1,7 @@
 // The pages of the tool in the menu (PGB-49…PGB-51) and the removable built-in groups On-Demand and Other views (PGB-52).
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addGroup, builtInGroupOfPage, builtInHidden, builtInName, builtInNameError, builtInPagesOf, editBuiltInPage, editBuiltInReason, editableBuiltIn, emptyLayout, fallbackGroup, groupsForAdding, menuGroups, mergeMenuLayoutText, moveBuiltInPage, parseMenuLayout, placePage, placementOf, removeGroup, removeGroupReason, removedGroups, resetBuiltInPages, serializeMenuLayout, setGroupRemoved } from '../src/menuLayout.ts'
+import { addGroup, builtInGroupOfPage, builtInHidden, builtInName, builtInNameError, builtInPagesOf, editBuiltInPage, editBuiltInReason, editableBuiltIn, emptyLayout, groupsForAdding, menuGroups, mergeMenuLayoutText, moveBuiltInPage, parseMenuLayout, placePage, placementOf, removeGroup, removeGroupReason, removedGroups, resetBuiltInPages, serializeMenuLayout, setGroupRemoved } from '../src/menuLayout.ts'
 import { pageMeta } from '../src/pages/registry.ts'
 
 const ids = (layout, group) => builtInPagesOf(layout, group).map((page) => page.id)
@@ -39,7 +39,7 @@ test('PGB-50, PGB-51: the menu name (unique, empty = as built) and hidden; Admin
   assert.equal(layout.builtInPages, undefined, 'back to the built name: nothing kept')
   layout = editBuiltInPage(layout, 'docs', { hidden: true })
   assert.equal(builtInHidden(layout, 'docs'), true)
-  assert.equal(ids(layout, 'data-governance').includes('docs'), true, 'still listed (hidden only from the menu)')
+  assert.equal(ids(layout, 'documentation').includes('docs'), true, 'still listed (hidden only from the menu)')
   for (const id of ['admin', 'home', 'board', 'ondemand', 'brite', 'windchill']) { assert.equal(editableBuiltIn(id), false, id); assert.ok(editBuiltInReason(id)); assert.throws(() => editBuiltInPage(emptyLayout(), id, { hidden: true })) }
   // Unknown pages and bad groups in the file are dropped.
   const read = parseMenuLayout(JSON.stringify({ schema: 1, kind: 'menu-layout', groups: {}, pages: {}, builtInPages: { admin: { hidden: true }, pulse: { group: 'release-details', name: '  Pulse  ' }, nothing: { hidden: true } } }))
@@ -68,12 +68,11 @@ test('PGB-52: On-Demand and Other views can be removed when they hold no added p
   assert.equal(JSON.parse(serializeMenuLayout(removed)).groups['other-views'].removed, true)
   assert.equal(groupsForAdding({ email: '', can: () => true, readOnly: false, manager: true }, removed).some((group) => group.id === 'other-views'), false, '＋ Add page no longer offers it')
   assert.equal(menuGroups(setGroupRemoved(removed, 'other-views', false)).some((group) => group.id === 'other-views'), true, 'Restore')
-  // On-Demand removed: a page whose group is not in the menu goes to the first group that accepts added pages.
+  // On-Demand removed: a page whose group is not in the menu shows in Data Insights (PGB-98).
   let quality = addGroup(emptyLayout(), 'Quality')
   let next = placePage(quality.layout, 'conq', { group: quality.id })
   next = removeGroup(next, 'on-demand', ['conq'])
-  assert.equal(fallbackGroup(next), quality.id)
-  assert.equal(placementOf(next, 'stray').group, quality.id)
+  assert.equal(placementOf(next, 'stray').group, 'data-insights')
   const owners = setGroupRemoved({ ...next, groups: { ...next.groups, 'on-demand': { ...next.groups['on-demand'], owners: ['a@example.com'] } } }, 'on-demand', false)
   assert.deepEqual(menuGroups(owners).find((group) => group.id === 'on-demand').owners, ['a@example.com'], 'co-owners kept while removed')
   assert.throws(() => setGroupRemoved(emptyLayout(), 'my-work', true), /Only On-Demand and Other views/)

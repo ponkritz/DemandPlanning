@@ -6,14 +6,16 @@ export const widthStyle = (widths: Record<string, number>, column: string): CSSP
 // to its automatic width.
 export function resizeHandle({ column, label = column, widths, onLive, onDone }: { column: string; label?: string; widths: Record<string, number>; onLive: (widths: Record<string, number>) => void; onDone: (widths: Record<string, number>) => void }) {
   return <span role="separator" aria-orientation="vertical" aria-label={`Resize ${label} column`} title="Drag to resize; double-click to reset" className="col-resize"
-    onDoubleClick={() => { const next = { ...widths }; delete next[column]; onDone(next) }}
+    onDoubleClick={() => { if (!(column in widths)) return; const next = { ...widths }; delete next[column]; onDone(next) }}
     onPointerDown={(event: PointerEvent<HTMLSpanElement>) => {
       event.preventDefault(); event.stopPropagation()
-      const heading = event.currentTarget.parentElement!
+      const heading = event.currentTarget.parentElement
+      if (!heading) return
       const startX = event.clientX, startWidth = heading.getBoundingClientRect().width
       let latest = widths
       const move = (moved: globalThis.PointerEvent) => { latest = { ...widths, [column]: Math.max(minWidth, Math.round(startWidth + moved.clientX - startX)) }; onLive(latest) }
-      const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); onDone(latest) }
-      window.addEventListener('pointermove', move); window.addEventListener('pointerup', up)
+      // A click without a drag changes no width, so the table keeps the view for everyone.
+      const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); if (latest !== widths) onDone(latest) }
+      window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up)
     }} />
 }

@@ -1,15 +1,15 @@
 import { useMemo, useRef, useState } from 'react'
 import type { AzureWorkItem } from '../domain'
-import { buildHistoryFile, defaultCutoff, historyPath, featureChecks, groupOf, matchPeople, parseHistorySheet, pickHistorySheet, streamsWithoutEpic, withHistory, type HistoryRow, type SkippedRow, type UnreadableId } from '../history'
+import { isMonth, buildHistoryFile, defaultCutoff, historyPath, featureChecks, groupOf, matchPeople, parseHistorySheet, pickHistorySheet, streamsWithoutEpic, withHistory, type HistoryRow, type SkippedRow, type UnreadableId } from '../history'
 import type { HistoryStore } from '../useHistory'
 import type { GitStorage } from '../useGitStorage'
 import { readXlsx } from '../xlsx'
 import { formatDateTime, formatHours, monthName } from '../format'
-import { EmptyState, Metric, Metrics, Notice, Panel, SaveQueueStatus, SettingsSummary } from './ui'
+import { EmptyState, Metric, Metrics, Notice, Panel, SaveQueueStatus, SettingsSummary, WriteBlocked } from './ui'
 import { outcomeText } from '../gitSaveQueue'
 import { askConfirm } from '../confirm'
 
-interface Draft { source: string; sheet: string; rows: HistoryRow[]; skipped: SkippedRow[]; unreadable: UnreadableId[]; cutoff: string; people: Record<string, string>; streamEpics: Record<string, number> }
+interface Draft { source: string; sheet: string; rows: HistoryRow[]; skipped: SkippedRow[]; unreadable: UnreadableId[]; unclearDates: boolean; cutoff: string; people: Record<string, string>; streamEpics: Record<string, number> }
 
 // Admin → Data & history → Historical hours (HIS-01…HIS-09): upload the Excel planning workbook, check who each name is and which Epic
 // each stream without an Epic No belongs to, then save it to Git for everyone. The file is read in this browser only;
@@ -59,7 +59,7 @@ export function HistoryPanel({ history, git, items, profileNames, editable, impo
       // Earlier choices are kept for the names and streams they covered; new names are matched automatically.
       const people = { ...matchPeople(names, known), ...Object.fromEntries(Object.entries(file?.people ?? {}).filter(([name]) => names.includes(name))) }
       const streamEpics = Object.fromEntries(Object.entries(file?.streamEpics ?? {}).filter(([stream]) => parsed.rows.some((row) => row.epicId == null && (row.stream || '(no stream)') === stream)))
-      setDraft({ source, sheet: sheet.name, rows: parsed.rows, skipped: parsed.skipped, unreadable: parsed.unreadable, cutoff, people, streamEpics })
+      setDraft({ source, sheet: sheet.name, rows: parsed.rows, skipped: parsed.skipped, unreadable: parsed.unreadable, unclearDates: parsed.unclearDates, cutoff, people, streamEpics })
     } catch (failure) { setStatus(`Not read: ${failure instanceof Error ? failure.message : String(failure)}`) }
   }
   const save = async () => {
@@ -83,12 +83,16 @@ export function HistoryPanel({ history, git, items, profileNames, editable, impo
   const draftNames = draft ? [...new Set(draft.rows.filter((row) => row.month < draft.cutoff).map((row) => row.person))].filter((name) => !groupOf(name)).sort((a, b) => a.localeCompare(b)) : []
   // Group rows (All, All-BLR, All-NL, All-US): shared time for everyone in the group (HIS-13).
   const groups = draft ? Object.entries(draft.rows.filter((row) => row.month < draft.cutoff && groupOf(row.person)).reduce<Record<string, number>>((all, row) => { const label = groupOf(row.person) === 'everyone' ? 'everyone' : `everyone in ${groupOf(row.person)}`; all[label] = (all[label] ?? 0) + 1; return all }, {})) : []
-  const features = useMemo(() => new Set(items.filter((item) => item.workItemType === 'Feature').map((item) => item.id)), [items])
+  const features = useMemo(() => new Set(items.filter((item) => item.workItemType === 'Feature' && item.state.trim().toLowerCase() !== 'removed').map((item) => item.id)), [items])
+  // An Epic No that is not in the fetched data places no row: the row is offered under its stream, as one without an Epic No.
+  const epicIds = new Set(epics.map((epic) => epic.id)), unknownEpic = (row: HistoryRow) => row.epicId != null && epicIds.size > 0 && !epicIds.has(row.epicId)
+  const placed = draft ? draft.rows.map((row) => unknownEpic(row) ? { ...row, epicId: undefined } : row) : []
+  const unknownEpics = draft ? [...new Set(draft.rows.filter((row) => row.month < draft.cutoff && unknownEpic(row) && !(row.featureId && features.has(row.featureId))).map((row) => row.epicId!))].sort((a, b) => a - b) : []
   // Rows placed by a Feature in the data need no stream; the others are placed by Epic No, else by their stream (HIS-07, HIS-10).
-  const draftStreams = draft ? streamsWithoutEpic(draft.rows.filter((row) => row.month < draft.cutoff && !(row.featureId && features.has(row.featureId)))) : []
+  const draftStreams = draft ? streamsWithoutEpic(placed.filter((row) => row.month < draft.cutoff && !(row.featureId && features.has(row.featureId)))) : []
   // Why each stream needs an Epic (HIS-14): its rows' Feature Nos not in the fetched data, or no Feature No and no Epic No.
   const whyStream = (stream: string) => {
-    const rows = draft ? draft.rows.filter((row) => row.month < draft.cutoff && row.epicId == null && !(row.featureId && features.has(row.featureId)) && (row.stream || '(no stream)') === stream) : []
+    const rows = draft ? placed.filter((row) => row.month < draft.cutoff && row.epicId == null && !(row.featureId && features.has(row.featureId)) && (row.stream || '(no stream)') === stream) : []
     const notFetched = rows.filter((row) => row.featureId).length
     return [notFetched ? `${notFetched} with a Feature No not in the fetched data` : '', rows.length - notFetched ? `${rows.length - notFetched} without Feature No or Epic No` : ''].filter(Boolean).join(' · ')
   }
@@ -103,7 +107,7 @@ export function HistoryPanel({ history, git, items, profileNames, editable, impo
   const afterCutoff = draft ? draft.rows.filter((row) => row.month >= draft.cutoff).length : 0
   const reasons = draft ? Object.entries(draft.skipped.reduce<Record<string, number>>((all, entry) => { const reason = entry.reason.replace(/^\d{4}-\d{2}: /, ''); all[reason] = (all[reason] ?? 0) + 1; return all }, {})) : []
 
-  return <Panel className="admin-section" eyebrow="SHARED DATA" title="Historical hours" info={<ul><li>The planned and recorded hours of the months before Time Writing in Azure DevOps, from the planning workbook (sheet TransformedData: QA/QE, Month(Date), Epic No, Stream(Features), Project / Release Title, Expected, Actual, and the optional Feature (or Feature ID) and Tag columns), uploaded from this computer or read from the Git data repository (its folder or history/).</li><li>A Tag of “Training” or “NPRA” (several separated by ; or ,) counts the row as training / NPRA, like the same tag in Azure DevOps — also under the absence Epic, where the other rows count as leave.</li><li>Where a row has a Feature ID of a Feature in the fetched data, its hours count under that Feature and its Epic — also in the Team hours of that Feature in the PI Review Meeting; else under the Epic No; else under the Epic chosen for its stream.</li><li>Before the cut-off month the history is the only source of hours: Azure DevOps Time Writing Tasks of those months are not counted (they stay in Azure DevOps). From the cut-off on, only Azure DevOps counts.</li><li>The rows are kept in the Git data repository (history-hours.json), never in the app's source; nothing is written to Azure DevOps.</li><li>People who have left appear by name; add them in Admin → People & access → People (region, role, Left on) so their utilization has a capacity.</li></ul>}>
+  return <Panel className="admin-section" eyebrow="SHARED DATA" title="Historical hours" info={<ul><li>Planned and recorded hours from before Time Writing in Azure DevOps. Sheet TransformedData with QA/QE, Month(Date), Epic No, Stream(Features), Project / Release Title, Expected, Actual; optional Feature (or Feature ID) and Tag.</li><li>The Tag “Training” or “NPRA” counts the row as training / NPRA (separate several with ; or ,).</li><li>Hours count under the row’s Feature ID; else its Epic No; else the Epic of its stream.</li><li>Before the cut-off month only the history counts. From then on, only Azure DevOps counts.</li><li>The rows are kept in the Git data repository (history-hours.json), never in the app's source; nothing is written to Azure DevOps.</li><li>People who have left appear by name; add them in Admin → People & access → People (region, role, Left on) so their utilization has a capacity.</li></ul>}>
     {!git.connected && <Notice tone="info">Connect Git storage (My settings → Connections): the historical hours are shared with everyone through Git.</Notice>}
     {history.note && <Notice tone="warning">{history.note}</Notice>}
     {file ? <SettingsSummary rows={[
@@ -113,20 +117,21 @@ export function HistoryPanel({ history, git, items, profileNames, editable, impo
       ['Rows', `${merged?.added.rows ?? 0} rows · ${merged?.added.people ?? 0} people · ${formatHours(merged?.added.hours ?? 0)}h recorded`],
       ['Azure DevOps left out', merged?.leftOut.tasks ? `${merged.leftOut.tasks} Time Writing Tasks before ${monthName(file.cutoff)} (${formatHours(merged.leftOut.hours)}h) are not counted; they stay in Azure DevOps.` : 'No Azure DevOps Time Writing Tasks before the cut-off.'],
     ]} /> : git.connected && history.loaded && !draft && <EmptyState title="No historical hours yet." detail={editable ? 'Upload the planning workbook (.xlsx) to bring in the months before Time Writing in Azure DevOps.' : 'Roles with Manage shared settings can upload them.'} />}
-    {editable && <div className="button-row">
+    <div className="button-row">
+      {!editable && <WriteBlocked reason={!git.connected ? 'Connect Git storage first.' : 'Changed by the roles that manage shared settings (Admin → People & access → Role rights).'} />}
       <input ref={upload} type="file" accept=".xlsx" hidden onChange={(event) => void onUpload(event.target.files?.[0])} />
-      <button type="button" className="primary" disabled={busy} onClick={() => upload.current?.click()}>{file ? 'Replace from Excel…' : 'Upload Excel…'}</button>
-      {workbooks === null ? <button type="button" className="ghost" disabled={busy} onClick={() => void listWorkbooks()}>From Git storage…</button>
-        : workbooks.length > 0 && <label className="inline-select">Workbook in Git storage<select value="" disabled={busy} onChange={(event) => void fromGit(event.target.value)}><option value="">Choose…</option>{workbooks.map((entry) => <option key={entry.path} value={entry.path}>{entry.path}</option>)}</select></label>}
-      {file && <button type="button" className="ghost" disabled={busy} onClick={() => void remove()}>Remove history</button>}
+      <button type="button" className="primary" disabled={busy || !editable} onClick={() => upload.current?.click()}>{file ? 'Replace from Excel…' : 'Upload Excel…'}</button>
+      {workbooks === null ? <button type="button" className="ghost" disabled={busy || !editable} onClick={() => void listWorkbooks()}>From Git storage…</button>
+        : workbooks.length > 0 && <label className="inline-select">Workbook in Git storage<select value="" disabled={busy || !editable} onChange={(event) => void fromGit(event.target.value)}><option value="">Choose…</option>{workbooks.map((entry) => <option key={entry.path} value={entry.path}>{entry.path}</option>)}</select></label>}
+      {file && <button type="button" className="ghost" disabled={busy || !editable} onClick={() => void remove()}>Remove history</button>}
       {file && git.historyFileHistory && <a href={git.historyFileHistory} target="_blank" rel="noreferrer">History in Git</a>}
-    </div>}
+    </div>
     {!editable && git.connected && <small className="muted">Only roles with Manage shared settings can upload, replace or remove the historical hours.</small>}
     {status && <Notice tone={/^Not /.test(status) ? 'error' : 'info'}>{status}</Notice>}
     <SaveQueueStatus state={git.queueState(historyPath)} onRetry={() => void git.retryQueued(historyPath).then(() => history.reload())} />
     {draft && <div className="history-draft">
       <h3>Check before saving · {draft.source} · sheet {draft.sheet}</h3>
-      <label className="inline-field">Cut-off month (first month from Azure DevOps)<input type="month" value={draft.cutoff} onChange={(event) => /^\d{4}-\d{2}$/.test(event.target.value) && setDraft({ ...draft, cutoff: event.target.value })} /></label>
+      <label className="inline-field">Cut-off month (first month from Azure DevOps)<input type="month" value={draft.cutoff} onChange={(event) => isMonth(event.target.value) && setDraft({ ...draft, cutoff: event.target.value })} /></label>
       <small className="muted">Only rows before the cut-off are imported; from the cut-off month on, Azure DevOps counts. Changing it here applies at once.</small>
       <Metrics>
         <Metric label="Rows imported" value={draft.rows.filter((row) => row.month < draft.cutoff).length} hint={draftMonths.length ? `${monthName(draftMonths[0])} – ${monthName(draftMonths[draftMonths.length - 1])}` : 'no month'} />
@@ -136,9 +141,9 @@ export function HistoryPanel({ history, git, items, profileNames, editable, impo
         <Metric label="Rows to check" value={toCheck.length} tone={toCheck.length ? 'negative' : undefined} hint={reasons.filter(([reason]) => !expected(reason)).map(([reason, count]) => `${count} ${reason}`).join(' · ') || 'none'} />
         <Metric label="Left out as expected" value={draft.skipped.length - toCheck.length + afterCutoff} hint={[afterCutoff ? `${afterCutoff} from ${monthName(draft.cutoff)} on (Azure DevOps counts)` : '', ...reasons.filter(([reason]) => expected(reason)).map(([reason, count]) => `${count} ${reason}`)].filter(Boolean).join(' · ') || 'none'} />
       </Metrics>
-      {groups.length > 0 && <Notice tone="info">Rows for a group apply to each person in it, like a regional holiday Feature: {groups.map(([label, count]) => `${count} for ${label}`).join(' · ')}. Holidays and leave under the Team Holidays and Training Epic count as public holidays, everything else as reserved common time. People need their region in Admin → People & access → People.</Notice>}
+      {groups.length > 0 && <Notice tone="info">Rows for a group apply to each person in it: {groups.map(([label, count]) => `${count} for ${label}`).join(' · ')}. Under the Team Holidays and Training Epic they count as public holidays, else as common time. People need a region in Admin → People & access → People.</Notice>}
       <h4>People</h4>
-      <p className="muted">Each name in the Excel, and the name the reports use. A name matched to Azure DevOps joins that person's hours from the cut-off on; “As written” keeps the Excel name (for people who have left).</p>
+      <p className="muted">The names in the Excel and the names the reports use. Matched names join the person's Azure DevOps hours. “As written” keeps the Excel name, for people who have left.</p>
       <div className="azure-table"><table><thead><tr><th>Name in the Excel</th><th>Rows</th><th>Name in the reports</th></tr></thead><tbody>
         {draftNames.map((name) => <tr key={name}><td>{name}</td><td>{rowsOf(name)}</td><td><select aria-label={`Report name for ${name}`} value={draft.people[name] ?? ''} onChange={(event) => { const people = { ...draft.people }; if (event.target.value) people[name] = event.target.value; else delete people[name]; setDraft({ ...draft, people }) }}>
           <option value="">As written: {name}</option>{known.map((entry) => <option key={entry} value={entry}>{entry}</option>)}
@@ -154,7 +159,9 @@ export function HistoryPanel({ history, git, items, profileNames, editable, impo
         </tbody></table></div>
         {!epics.length && <small className="muted">No Epics fetched yet: refresh the Time Writing connection to choose from its Epics.</small>}
       </>}
-      {draft.unreadable.length > 0 && <Notice tone="warning">Epic No / Feature No cells that are not a number (the row is placed by the next column that is): {draft.unreadable.slice(0, 30).map((entry) => `row ${entry.row} ${entry.column} “${entry.value}”`).join(' · ')}{draft.unreadable.length > 30 ? ` … and ${draft.unreadable.length - 30} more` : ''}.</Notice>}
+      {draft.unclearDates && <Notice tone="warning">Dates such as 5/1/2026 are read as day/month (5 January). No date in the sheet shows which part is the month: check the months before you save.</Notice>}
+      {unknownEpics.length > 0 && <Notice tone="warning">Epic Nos not in the fetched data (the row is placed by its stream): {unknownEpics.slice(0, 40).map((id) => `#${id}`).join(', ')}{unknownEpics.length > 40 ? ', …' : ''}.</Notice>}
+      {draft.unreadable.length > 0 && <Notice tone="warning">Cells that are not a number (hours are left out; a row without a readable Epic No or Feature No is placed by the next column that is): {draft.unreadable.slice(0, 30).map((entry) => `row ${entry.row} ${entry.column} “${entry.value}”`).join(' · ')}{draft.unreadable.length > 30 ? ` … and ${draft.unreadable.length - 30} more` : ''}.</Notice>}
       {(checks.missing.length > 0 || checks.conflicts.length > 0) && <Notice tone="warning">
         {checks.missing.length > 0 && <>Feature IDs not in the fetched data (placed by Epic No or stream instead): {checks.missing.slice(0, 40).map((id) => `#${id}`).join(', ')}{checks.missing.length > 40 ? ', …' : ''}. Refresh the Time Writing connection if they should be there. </>}
         {checks.conflicts.length > 0 && <>Feature ID and Epic No disagree (the Feature's Epic is used): {checks.conflicts.slice(0, 40).map((entry) => `#${entry.featureId} → Epic ${entry.epicOfFeature ? `#${entry.epicOfFeature}` : 'none'}, Epic No ${entry.epicNo}`).join('; ')}{checks.conflicts.length > 40 ? '; …' : ''}.</>}

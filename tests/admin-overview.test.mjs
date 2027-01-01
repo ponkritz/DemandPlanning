@@ -15,7 +15,7 @@ test('Admin overview: open Get started steps and shared-setup checks, required f
   assert.ok(adminHealth([], { ...facts, policy: false }).some((item) => item.id === 'access'), 'no access roles yet')
 })
 
-test('Search pages and settings: by name or what it affects, every page reachable (ADM-03, TC-ADM-01)', () => {
+test('Search the app: by name or what it affects, every page reachable (ADM-03, TC-ADM-01)', () => {
   assert.equal(searchSettings('pat')[0].label, 'Connections')
   assert.deepEqual(searchSettings('IOCC bulk').map((entry) => entry.label), ['Bulk creation'], 'SET-71: shared and yours in one place')
   assert.ok(searchSettings('master data').some((entry) => entry.label === 'Lists'), 'old names still find the new place')

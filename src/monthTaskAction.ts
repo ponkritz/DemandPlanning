@@ -2,7 +2,7 @@ import type { AzureWorkItem } from './domain'
 import { addMonthTasks, HierarchyCreationError, syncTimeWritingTitles, type AzureConfig, type AzureTransport } from './azureDevOps.ts'
 import { runInBackground } from './backgroundJobs.ts'
 import { setupHours, type FeatureSetups } from './featureSetup.ts'
-import { adhocAfterLock } from './planningLock.ts'
+import { absenceEpicNow, adhocAfterLock } from './planningLock.ts'
 import { featureOf } from './myWork.ts'
 import { isTimeWritingStory, timeWritingMonth } from './azureInsights.ts'
 import { epicAbove, storyHoursOn, type StoryHoursFile } from './storyHours.ts'
@@ -28,7 +28,7 @@ export async function addMonthTasksFor(config: AzureConfig, pat: string, items: 
   let epic: AzureWorkItem | undefined = feature
   for (let guard = 0; epic && epic.workItemType !== 'Epic' && guard < 6; guard += 1) epic = epic.parentId == null ? undefined : byId.get(epic.parentId)
   const story = storyTargetOf(items, item, storyHours)
-  const changed = await addMonthTasks(config, pat, feature.id, assignee, entries.map((entry) => ({ ...entry, adhoc: adhocAfterLock(entry.month) })), setupHours(setups, epic?.id), transport, progress, story?.id)
+  const changed = await addMonthTasks(config, pat, feature.id, assignee, entries.map((entry) => ({ ...entry, adhoc: adhocAfterLock(entry.month) })), setupHours(setups, epic?.id, absenceEpicNow()), transport, progress, story?.id)
   const months = entries.map((entry) => entry.month)
   const text = `Time Writing Task${months.length === 1 ? '' : 's'} for ${months.join(', ')} under ${story ? `the User Story “${story.title}”` : `“${feature.title}”`} ready (an existing one is reused).`
   return { feature, changed, text }

@@ -49,7 +49,7 @@ export function SimpleTableFields({ page, spec, onChange }: { page: OnDemandPage
   return <>
     <fieldset className="od-types simple-table-columns"><legend><span className="field-label">Columns<RequiredMark /></span></legend>
       {choices.map((column) => <label key={column.id} className="check"><input type="checkbox" checked={list.fields.includes(column.id)} onChange={(event) => onChange(withListField(list, column.id, event.target.checked))} />{column.name}</label>)}
-      <small>{list.fields.length ? 'Tick the columns to list; they are shown in the order ticked (change it below).' : 'Choose at least one column.'}{page.columns.some((column) => column.type === 'formula') ? ' Formula columns are not offered: their values are worked out on the table page.' : ''}</small>
+      <small>{list.fields.length ? 'Tick the columns to list; they are shown in the order ticked (change it below).' : 'Choose at least one column.'}</small>
     </fieldset>
     {list.fields.length > 1 && <fieldset className="pivot-fields"><legend>Column order</legend>
       {list.fields.map((id, index) => <div key={id} className="pivot-field">

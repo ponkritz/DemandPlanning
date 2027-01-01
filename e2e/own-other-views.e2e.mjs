@@ -89,6 +89,9 @@ async function shot(page, name, focus) {
   await page.setViewportSize({ width: 1440, height: 1000 })
 }
 
+// CON-262, CON-263: on-premises data as an older app saved it, in the shared folder.
+const dataOf = (connection, title) => `${JSON.stringify({ schema: 1, kind: 'azure-view-snapshot', connection, source: { connectionId: connection.id, name: connection.viewName, role: connection.role, organization: 'Coll', project: 'Project', query: connection.query, fetchedAt: '2026-12-01T10:00:00.000Z', items: [{ key: 'coll/project/7', id: 7, organization: 'Coll', project: 'Project', title, workItemType: 'Document', state: 'Approved', assignedTo: '', areaPath: 'Project', iterationPath: 'Project', tags: '', url: `${base}/Project/_workitems/edit/7`, syncedAt: '2026-12-01T10:00:00.000Z' }] } })}\n`
+
 test('TC-CON-79: Other views are each person’s own — the older shared ones wait unassigned for an admin; the forced load blocks until done (TC-GIT-25)', async () => {
   const gh = repository()
   // The admin's first start: the two Other views leave the shared setup for the unassigned list; the pop-up blocks.
@@ -121,6 +124,8 @@ test('TC-CON-79: Other views are each person’s own — the older shared ones w
 
   // Ana: the pop-up once; then Supplier X is hers, Audit Y (unassigned) is not, and the view she added here goes into her file.
   const anaLocal = view('ana-local', 'Ana Local')
+  gh.put('azure-data/supplier-x.json', dataOf(supplier, 'Supplier document'))
+  gh.put('azure-data/audit-y.json', dataOf(audit, 'Audit document'))
   const ana = await open(gh, 'ana@example.com', [{ ...supplier, token: '' }, { ...audit, token: '' }, { ...anaLocal, token: '' }])
   await autoLoaded(ana.page)
   await until(async () => JSON.stringify(await ids(ana.page)) === JSON.stringify(['ana-local', 'supplier-x']), 'Ana’s own Other views only')
@@ -128,6 +133,10 @@ test('TC-CON-79: Other views are each person’s own — the older shared ones w
   const anaFile = JSON.parse(gh.read('other-views/ana@example.com.json'))
   assert.deepEqual(anaFile.views.map((entry) => [entry.id, entry.createdBy]), [['ana-local', 'ana@example.com'], ['supplier-x', 'ana@example.com']])
   assert.equal(gh.read('other-views/ana@example.com.json').includes('token'), false, 'no PAT in her file')
+  // CON-263: the data of her view leaves the shared folder for her own one; a view that is not hers stays (TC-CON-169).
+  await until(() => gh.read('azure-data/supplier-x.json') === null, 'the data of Ana’s view out of the shared folder')
+  assert.equal(JSON.parse(gh.read('other-views/ana@example.com/supplier-x.json')).source.items[0].title, 'Supplier document')
+  assert.ok(gh.read('azure-data/audit-y.json'), 'the data of an unassigned view is not Ana’s to move')
   await otherViewsTab(ana.page)
   const anaRows = ana.page.locator('table.connection-table tbody tr')
   await until(async () => (await anaRows.count()) === 2, 'Ana’s Other views panel')

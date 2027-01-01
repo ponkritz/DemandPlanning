@@ -1,4 +1,5 @@
 import { optionLabel, defaultCurrency, hasOptions, maxInsightFilters, moneyOf, valuesOf, type Insight, type InsightFilterSetup, type OnDemandColumn, type OnDemandPage, type OnDemandType } from './onDemand.ts'
+import { utcToday } from './businessTime.ts'
 import { bucketsOf, monthLabel, noneKey, noneLabel, numberOf, passesFilter } from './onDemandInsights.ts'
 import { periodMonths, periodOf, periodYears, type Period } from './dashboard.ts'
 
@@ -140,12 +141,13 @@ export function narrowInsightRows(page: OnDemandPage, setup: ResolvedSetup, choi
   const wanted = months ? new Set(months) : null
   let noDate = 0
   const rows = page.rows.filter((row) => {
+    const passes = setup.fields.every((column) => passesField(column, choice.fields[column.id], row, currencies[column.id]))
     if (setup.period && wanted) {
       const [bucket] = bucketsOf(setup.period, row.cells[setup.period.id])
-      if (!bucket || bucket.key === noneKey) { noDate++; return false }
+      if (!bucket || bucket.key === noneKey) { if (passes) noDate++; return false }
       if (!wanted.has(bucket.key)) return false
     }
-    return setup.fields.every((column) => passesField(column, choice.fields[column.id], row, currencies[column.id]))
+    return passes
   })
   const base = wanted ? { ...page, rows: page.rows.filter((row) => setup.fields.every((column) => passesField(column, choice.fields[column.id], row, currencies[column.id]))) } : undefined
   return { page: { ...page, rows }, all: page.rows.length, shown: rows.length, noDate, months, active: true, currencies, ...(base ? { base } : {}) }
@@ -175,10 +177,12 @@ const quarterNames = (months: string[]) => {
   }
   return parts.join(', ')
 }
-export function periodText(months: string[], currentYear: number, period: Period) {
+// The month still running is named, so its part-month figures are not read as a whole one (now: this month, UTC).
+export function periodText(months: string[], currentYear: number, period: Period, now = utcToday().slice(0, 7)) {
   const years = periodYears(period, currentYear)
-  return months.length === years.length * 12 ? `${years.join(', ')} (whole ${years.length > 1 ? 'years' : 'year'})` : quarterNames(months)
+  return `${months.length === years.length * 12 ? `${years.join(', ')} (whole ${years.length > 1 ? 'years' : 'year'})` : quarterNames(months)}${runningText(months, now)}`
 }
+export const runningText = (months: string[], now = utcToday().slice(0, 7)) => months.includes(now) ? ` · ${monthLabel(now)} is not finished` : ''
 // currency: the Currency filter's currency (filterCurrency) — "Cost: EUR 100–500", "Cost: at least EUR 100".
 export function fieldText(column: OnDemandColumn, choice: FieldChoice | undefined, currency = choice?.currency || column.currency || defaultCurrency) {
   if (!chosen(choice)) return ''
@@ -196,9 +200,9 @@ export function fieldText(column: OnDemandColumn, choice: FieldChoice | undefine
 }
 // The line under the filter row: "Period on Found on: Q1 2026 · Category: Scrap · 3 of 11 rows counted (2 without a
 // date in Found on left out)."
-export function scopeText(setup: ResolvedSetup, choice: ViewerChoice, narrowed: InsightNarrowed, currentYear: number) {
+export function scopeText(setup: ResolvedSetup, choice: ViewerChoice, narrowed: InsightNarrowed, currentYear: number, now?: string) {
   const parts = [
-    setup.period && narrowed.months ? `Period on ${setup.period.name}: ${periodText(narrowed.months, currentYear, choice.period)}` : '',
+    setup.period && narrowed.months ? `Period on ${setup.period.name}: ${periodText(narrowed.months, currentYear, choice.period, now)}` : '',
     ...setup.fields.map((column) => fieldText(column, choice.fields[column.id], narrowed.currencies[column.id])),
   ].filter(Boolean)
   const rows = `${narrowed.shown} of ${narrowed.all} row${narrowed.all === 1 ? '' : 's'} counted${narrowed.noDate && setup.period ? ` (${narrowed.noDate} without a date in ${setup.period.name} left out)` : ''}`

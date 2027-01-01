@@ -13,8 +13,8 @@ import { carriedForward, closedInPi, isClosedState, type StreamReleases } from '
 import type { GroupSection, Meeting, MeetingFeature, Slide } from './piMeeting.ts'
 
 const number = (value: number) => formatInteger(value)
-// PIR-295: Still open — the Features in the PI whose state is not Closed / Done and that are not carried forward (moved to
-// a later PI, or Move to next PI = Yes); closedOutside — Closed / Done, not carried forward, but without a Closed Date in
+// PIR-295: Still open — the Features in the PI whose state is not finished and that are not carried forward (moved to
+// a later PI, or Move to next PI = Yes); closedOutside — finished, not carried forward, but without a Closed Date in
 // the PI's dates (counted nowhere else, so named under the tile). Without the PI's dates closedOutside is 0.
 export function stillOpenCounts(features: readonly MeetingFeature[], span: { start: string; end: string } | undefined) {
   const left = features.filter((feature) => !carriedForward(feature))
@@ -22,7 +22,7 @@ export function stillOpenCounts(features: readonly MeetingFeature[], span: { sta
 }
 const stillOpenTile = (meeting: Meeting, features: readonly MeetingFeature[]) => {
   const { open, closedOutside } = stillOpenCounts(features, meeting.exec?.span)
-  return { label: 'Still open', value: number(open), detail: closedOutside ? `not Closed / Done, not carried forward; ${number(closedOutside)} closed outside the PI’s dates` : 'not Closed / Done, not carried forward' }
+  return { label: 'Still open', value: number(open), detail: closedOutside ? `not finished, not carried forward; ${number(closedOutside)} closed outside the PI’s dates` : 'not finished, not carried forward' }
 }
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 const note = (value: string) => paragraph('note', value, { font: 13, lineHeight: 18, max: 3 })
@@ -87,7 +87,7 @@ export function closureSlides(meeting: Meeting, sections: readonly GroupSection[
   return flowSlides('closure', 'CLOSURE', 'Closure', [
     table({ label: 'Closure', className: 'closure', columns, rows: sections.length ? sections.map((section) => row(section.label, section.features)) : [row('All Features', all)], ...(sections.length ? { foot } : {}) }),
     ...(why ? [paragraph('muted', `Closed in the PI: — ${why}`, { max: 2 })] : []),
-    note('Closed in the PI: Closed / Done with the Closed Date in the PI’s dates. Carried forward: moved to a later PI, or Move to next PI = Yes — each Feature once. Still open: not Closed / Done and not carried forward.'),
+    note('Closed in the PI: Finished with the Closed Date in the PI’s dates. Carried forward: moved to a later PI, or Move to next PI = Yes — each Feature once. Still open: not finished and not carried forward.'),
   ])
 }
 

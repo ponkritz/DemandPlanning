@@ -6,10 +6,10 @@ import { pageMemory } from './pageMemory.ts'
 // sections shown one at a time (SET-14). The last page and the last section of each page are remembered here.
 // SET-15: the group is headed Admin and holds the shared setup; My settings (what each person sets for themselves)
 // opens from the person's name in the sidebar.
-// SET-26, SET-37, SET-42, UI-52: Admin has nine pages — Overview, Streams, Feature setup, PO & Team mapping,
-// People & access, Capacity & time, Pages & reports, Design defaults, Data & history. Every older page key ('options', 'pack', 'audit',
+// SET-26, SET-37, SET-42, UI-52: Admin has ten pages — Overview, Streams, Feature setup, PO & Team mapping,
+// People & access, Capacity & time, Holiday and Leave Calendar, Pages & reports, Design defaults, Data & history. Every older page key ('options', 'pack', 'audit',
 // 'access', 'masters', 'features', 'tables', 'history') and every moved section is still accepted (SET-28: `moved` below).
-export type AdminTab = 'home' | 'connections' | 'epics' | 'mappings' | 'pireview' | 'resources' | 'capacity' | 'pages' | 'design' | 'storage'
+export type AdminTab = 'home' | 'connections' | 'epics' | 'mappings' | 'pireview' | 'resources' | 'capacity' | 'calendars' | 'pages' | 'design' | 'storage'
 export type LegacyTab = 'options' | 'pack' | 'audit' | 'access' | 'masters' | 'features' | 'tables' | 'history'
 export type SettingsTab = AdminTab | 'my' | 'look' | LegacyTab
 export const settingsTabKey = 'demand-planning-settings-tab-v1'
@@ -30,6 +30,7 @@ export const adminSections: Record<AdminTab, AdminSection[]> = {
     { key: 'mapping', label: 'Stream mapping', scope: 'tool-owner', actions: 'catalogue' },
     // SET-71: the shared Epics and each person's own, in one table for everyone.
     { key: 'bulk', label: 'Bulk creation', scope: 'both', actions: [{ label: 'Edit bulk creation', needs: ['streams.options'] }] },
+    // CON-272: the monthly reminder and the export guide.
   ],
   epics: [
     // Everyone who creates Features keeps their own version of the Feature setup here ("Use my own version").
@@ -72,12 +73,20 @@ export const adminSections: Record<AdminTab, AdminSection[]> = {
     { key: 'thresholds', label: 'Thresholds', scope: 'everyone', actions: 'catalogue', needs: ['capacity.rules'] },
     { key: 'locks', label: 'Month locks', scope: 'everyone', actions: 'catalogue', needs: ['capacity.periods'] },
   ],
+  // CAP-154: the two calendars of Time Writing on a page of their own; every role has one of these rights by default.
+  calendars: [
+    { key: 'leave', label: 'Leave Calendar', scope: 'azure', actions: [{ label: 'Open the Leave Calendar', needs: ['work.hours', 'leave.all'] }], needs: ['work.hours', 'leave.all'] },
+    { key: 'holidays', label: 'Holiday Calendar', scope: 'everyone', actions: [{ label: 'Add, change or upload holidays', needs: ['holidays.edit'] }], needs: ['work.hours', 'holidays.edit'] },
+  ],
   pages: [
     // PGB-12: shown to everyone; who may change what is shown there, disabled with the reason.
     { key: 'menu', label: 'Menu groups & pages', scope: 'everyone', actions: [{ label: 'Manage menu groups & pages', needs: ['pages.manage'] }] },
+    // NAV-109: the Home cards and the pinned pages of each access role.
+    { key: 'rolehome', label: 'Home & pins per role', scope: 'everyone', actions: [{ label: 'Edit Home & pins per role', needs: ['layout.defaults'] }], needs: ['layout.defaults'] },
     { key: 'pack', label: 'Monthly pack', scope: 'everyone', actions: 'catalogue', needs: ['pack.setup'] },
-    // BRD-02: the team's broadcasts — only for the holders of broadcast.manage (Tool Owner and Admin by default).
-    { key: 'broadcasts', label: 'Broadcasts', viewLabel: 'List broadcasts', scope: 'everyone', actions: [{ label: '＋ Add broadcast…', needs: ['broadcast.manage'], launch: 'broadcastDraft' }], needs: ['broadcast.manage'] },
+    // BRD-02, CON-272: the reminders — the team's own for the holders of broadcast.manage (Tool Owner and Admin by default),
+    // the automatic ones for those who may import Windchill exports.
+    { key: 'broadcasts', label: 'Reminders', viewLabel: 'List reminders', scope: 'everyone', actions: [{ label: '＋ Add reminder…', needs: ['broadcast.manage'], launch: 'broadcastDraft' }], needs: ['broadcast.manage', 'windchill.import'] },
     // MOV-02: where the app lives (it has moved) — the Tool Owner.
     { key: 'location', label: 'App address', scope: 'everyone', actions: [{ label: 'Edit app address', needs: ['pages.manage'] }], needs: ['pages.manage'] },
     // REC-08: per kind (SET-43) its On / Off — "Shared setup in Git …" (no new permission).
@@ -104,7 +113,7 @@ export const adminSections: Record<AdminTab, AdminSection[]> = {
     { key: 'sample', label: 'Demo data', scope: 'computer', actions: 'view' },
   ],
 }
-const labels: Record<AdminTab, string> = { home: 'Overview', connections: 'Streams', epics: 'Feature setup', mappings: 'PO & Team mapping', pireview: 'PI Review setup', resources: 'People & access', capacity: 'Capacity & time', pages: 'Pages & reports', design: 'Design defaults', storage: 'Data & history' }
+const labels: Record<AdminTab, string> = { home: 'Overview', connections: 'Streams', epics: 'Feature setup', mappings: 'PO & Team mapping', pireview: 'PI Review setup', resources: 'People & access', capacity: 'Capacity & time', calendars: 'Holiday and Leave Calendar', pages: 'Pages & reports', design: 'Design defaults', storage: 'Data & history' }
 // needs: the union of its sections' permissions; a page with a section for everyone (or no sections) is for everyone.
 const unionOf = (sections: AdminSection[]): Action[] | undefined => !sections.length || sections.some((section) => !section.needs) ? undefined : [...new Set(sections.flatMap((section) => section.needs ?? []))]
 
@@ -112,7 +121,7 @@ const unionOf = (sections: AdminSection[]): Action[] | undefined => !sections.le
 // place: the page's name in answers and search — for PI Review setup its page and tab.
 interface SettingsPage { key: AdminTab; label: string; place: string; needs?: Action[] }
 function pageOf(key: AdminTab): SettingsPage { const needs = unionOf(adminSections[key]); return { key, label: labels[key], place: key === 'pireview' ? 'PI Review → Setup' : labels[key], ...(needs ? { needs } : {}) } }
-export const settingsPages: SettingsPage[] = (['home', 'connections', 'epics', 'mappings', 'resources', 'capacity', 'pages', 'design', 'storage'] as const).map(pageOf)
+export const settingsPages: SettingsPage[] = (['home', 'connections', 'epics', 'mappings', 'resources', 'capacity', 'calendars', 'pages', 'design', 'storage'] as const).map(pageOf)
 // SET-80: PI Review setup is the last tab of the page PI Review, not a page of the Admin menu; its sections, search words
 // and links stay with the settings. settingsAreas: every page of settings by name, wherever it is shown.
 export const piSetupTab = 'pireview' satisfies AdminTab
@@ -154,7 +163,7 @@ export const shownSettingsTab = (tab: SettingsTab, can: (action: Action) => bool
   return asked === 'my' || asked === 'look' || settingsPagesFor(can).some((page) => page.key === asked) ? asked : 'home'
 }
 
-// SET-15, SET-28: where an older page or section now lives (links, the Get started steps, Search pages and settings and remembered
+// SET-15, SET-28: where an older page or section now lives (links, the Get started steps, Search the app and remembered
 // choices keep working). A section key is looked up first ('page:section'), then the page.
 // follow (UI-52): a page remembered with this section opens the page it moved to (readSettingsTab).
 const moved: Record<string, { tab: SettingsTab; section?: string; follow?: true }> = {
@@ -176,7 +185,7 @@ const moved: Record<string, { tab: SettingsTab; section?: string; follow?: true 
   // SET-28 (11 pages → 7): Stream options is part of Streams.
   options: { tab: 'connections', section: 'mapping' }, 'options:epics': { tab: 'connections', section: 'mapping' },
   // SET-70: the Release counts page is removed.
-  'options:counts': { tab: 'connections', section: 'mapping' }, 'connections:counts': { tab: 'connections', section: 'mapping' }, 'my:bulk': { tab: 'connections', section: 'bulk' }, 'options:bulk': { tab: 'connections', section: 'bulk' },
+  'options:counts': { tab: 'connections', section: 'mapping' }, 'connections:counts': { tab: 'connections', section: 'mapping' }, 'my:bulk': { tab: 'connections', section: 'bulk' }, 'connections:windchill': { tab: 'pages', section: 'broadcasts' }, 'options:bulk': { tab: 'connections', section: 'bulk' },
   // SET-42: the old section PI Review form of Feature setup opens the Review form of PI Review → Setup; the old
   // Groups of PO & Team mapping opens its Groups tab.
   'epics:pireview': { tab: 'pireview', section: 'form' },

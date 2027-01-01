@@ -1,3 +1,4 @@
+import { TabRow } from '../components/TabRow'
 import { useAskedTab } from '../askedTab'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useCan } from '../useCan'
@@ -57,6 +58,8 @@ export function BacklogHealthPage({ azure, store }: { azure: AzureWorkspace; sto
     return () => { active = false }
   }, [canRead, config, pat])
   const dated = iterations ?? []
+  // Why the list of older Sprints cannot be shown ('' while its dates are being read).
+  const sprintsWhy = !canRead ? 'No Sprint dates: they need the Time Writing connection and its PAT.' : iterationError ? 'The Sprint dates could not be read: see the message above.' : ''
   const rows: Record<List, AzureWorkItem[]> = { sprints: olderSprintItems(azure.items, dated, undefined, absenceEpicId), dod: featuresWithoutDoD(azure.items, openOnly, absenceEpicId), unassigned: unassignedItems(azure.items, absenceEpicId) }
   const text = search.trim().toLowerCase()
   // Person filter: Assigned To, or for unassigned work Created By / Updated By ('' = everyone).
@@ -107,7 +110,7 @@ export function BacklogHealthPage({ azure, store }: { azure: AzureWorkspace; sto
     <Metrics>
       {lists.map((entry) => <Metric key={entry.key} label={entry.label} value={entry.key === 'sprints' && !iterations ? '—' : split[entry.key].counted.length} hint={withNote(entry.key === 'sprints' ? 'Open Features, Stories and Tasks in Sprints that have ended' : entry.key === 'dod' ? `${openOnly ? 'Open ' : ''}Features whose Description does not mention “DoD”` : 'Open Features, Stories and Tasks without an assignee', entry.key === 'sprints' && !iterations ? 0 : split[entry.key].notCounted.length)} tone={(entry.key !== 'sprints' || iterations) && split[entry.key].counted.length ? 'negative' : undefined} />)}
     </Metrics>
-    <div className="overview-tabs" role="tablist" aria-label="Backlog Health lists">{lists.map((entry) => <button key={entry.key} type="button" role="tab" aria-selected={list === entry.key} className={`backlog-tab${list === entry.key ? ' active' : ''}`} onClick={() => setList(entry.key)}>{entry.label} ({entry.key === 'sprints' && !iterations ? '…' : split[entry.key].counted.length})</button>)}</div>
+    <TabRow label="Backlog Health lists" tabs={lists.map((entry) => ({ key: entry.key, label: `${entry.label} (${entry.key === 'sprints' && !iterations ? '…' : split[entry.key].counted.length})` }))} current={list} onChoose={setList}>
     {list !== 'dod' && rows[list].length > 0 && rows[list].every((item) => !item.changedBy) && <Notice tone="info">Created By and Updated By come with the next refresh from Azure DevOps (↻ at the top); data fetched before this build does not have them.</Notice>}
     {list === 'sprints' && !canRead && <Notice tone="warning">Sprint dates are read from Azure DevOps: connect the Time Writing connection with its PAT (sample data has no Sprint dates).</Notice>}
     {list === 'sprints' && iterationError && <Notice tone="error">{iterationError}</Notice>}
@@ -119,9 +122,9 @@ export function BacklogHealthPage({ azure, store }: { azure: AzureWorkspace; sto
       <PersonPicker value={who} people={people} onChange={setPerson} meLabel="Everyone" label={unassigned ? 'Created or updated by' : 'Assigned to'} />
       {list === 'dod' && <label className="check"><input type="checkbox" checked={openOnly} onChange={(event) => setOpenOnly(event.target.checked)} />Open Features only</label>}
       <span className="muted">{withNote(`${shownSplit.counted.length} of ${split[list].counted.length}`, shownSplit.notCounted.length)}</span>
-      {can('data.export') && <button type="button" className="ghost" onClick={exportAll}>Export all lists</button>}
+      {can('data.export') && <button type="button" className="ghost" disabled={!iterations} title={iterations ? undefined : 'Without the Sprint dates the list of older Sprints would be missing.'} onClick={exportAll}>Export all lists</button>}{can('data.export') && !iterations && <span className="muted">{sprintsWhy ? 'Export all lists needs the Sprint dates.' : 'Export all lists: reading the Sprint dates…'}</span>}
     </div>
-    <TablePanel title={current.label} count={withNote(`${shownSplit.counted.length} item${shownSplit.counted.length === 1 ? '' : 's'}`, shownSplit.notCounted.length)} empty={shown.length ? undefined : list === 'sprints' && !iterations ? 'Waiting for the Sprint dates from Azure DevOps.' : 'Nothing here.'}>
+    <TablePanel title={current.label} count={withNote(`${shownSplit.counted.length} item${shownSplit.counted.length === 1 ? '' : 's'}`, shownSplit.notCounted.length)} empty={shown.length ? undefined : list === 'sprints' && !iterations ? sprintsWhy || 'Reading the Sprint dates from Azure DevOps…' : 'Nothing here.'}>
       {/* UI-07: each list on the table default — its columns (the list's own first, the others ticked on in Column options), sort, layout and one Export. */}
       <DataTable key={list} id={`health:${list}`} rows={shown} rowKey={(item) => item.key} exportName={`${current.file}-${todayIso()}`} columns={[...columns, ...healthColumns.map((column) => column.id).filter((id) => !columns.includes(id))].map((column) => ({
         id: column, label: healthColumnLabel(column), defaultHidden: !columns.includes(column), fixed: column === 'id', firstSortDesc: column === 'createdDate' || column === 'changedDate',
@@ -129,5 +132,6 @@ export function BacklogHealthPage({ azure, store }: { azure: AzureWorkspace; sto
         render: (item: AzureWorkItem) => cell(column, item), className: column === 'description' ? 'description-cell' : undefined,
       }))} />
     </TablePanel>
+    </TabRow>
   </Page>
 }

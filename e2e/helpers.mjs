@@ -1,10 +1,11 @@
-// Shared set-up for the end-to-end suite (e2e/*.e2e.mjs): serves the built web app (dist/) with `vite preview` on a
+// Shared set-up for the end-to-end suite (e2e/*.e2e.mjs): serves the built web app (dist/) from this process on a
 // free port, opens a Chromium page with Playwright, collects page errors, and offers the actions the scenarios share.
 // The suite runs against the build under test, exactly as the browser would, with no Azure DevOps, GitHub or network:
 // data comes from the synthetic sample (SMP-01) or from fixtures in e2e/fixtures.
-import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { createServer } from 'node:net'
+import { readFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { extname, join, normalize, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
@@ -21,29 +22,35 @@ import { seedState } from '../src/seed.ts'
 const root = new URL('../', import.meta.url)
 export const fixture = (name) => fileURLToPath(new URL(`fixtures/${name}`, import.meta.url))
 
-const freePort = () => new Promise((resolve, reject) => {
-  const server = createServer()
-  server.listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => resolve(port)) })
-  server.on('error', reject)
-})
+// The web server of the suite. It runs inside the test process, so it cannot die on its own: a separate `vite preview`
+// process that ended early made every later scenario of its file fail with ERR_CONNECTION_REFUSED.
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webm': 'video/webm' }
+export async function serveFolder(folder) {
+  const server = createServer(async (request, response) => {
+    response.on('error', () => { /* the page went away */ })
+    try {
+      const path = decodeURIComponent(new URL(request.url, 'http://localhost').pathname)
+      const file = normalize(join(folder, path === '/' ? 'index.html' : path))
+      if (!file.startsWith(normalize(folder + sep))) { response.writeHead(403).end(); return }
+      const body = await readFile(file)
+      const head = { 'content-type': types[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache', 'accept-ranges': 'bytes' }
+      // A clip asks for a part of its file.
+      const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '')
+      if (range && Number(range[1]) < body.length) {
+        const from = Number(range[1]), to = Math.min(range[2] ? Number(range[2]) : body.length - 1, body.length - 1)
+        response.writeHead(206, { ...head, 'content-range': `bytes ${from}-${to}/${body.length}` }).end(body.subarray(from, to + 1))
+      } else response.writeHead(200, head).end(body)
+    } catch { response.writeHead(404).end() }
+  })
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve) })
+  return { url: `http://127.0.0.1:${server.address().port}/`, close: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections() }) }
+}
 
 export async function startApp() {
   if (!existsSync(new URL('dist/index.html', root))) throw new Error('dist/index.html is missing: run `pnpm build:web` before `pnpm test:e2e`.')
-  const port = await freePort()
-  // vite is started directly with this Node (no npx wrapper), so that killing the process ends the server.
-  const vite = fileURLToPath(new URL('node_modules/vite/bin/vite.js', root))
-  // --bypass-lock: every test file serves dist/ on its own port at the same time; vite 8.4 otherwise refuses a second
-  // preview process for the same project.
-  const server = spawn(process.execPath, [vite, 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort', '--bypass-lock'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
-  const url = `http://127.0.0.1:${port}/`
-  const started = Date.now()
-  for (;;) {
-    try { const response = await fetch(url); if (response.ok) break } catch { /* not up yet */ }
-    if (Date.now() - started > 30000) { server.kill(); throw new Error('vite preview did not start within 30 s') }
-    await new Promise((resolve) => setTimeout(resolve, 200))
-  }
+  const { url, close } = await serveFolder(fileURLToPath(new URL('dist', root)))
   const browser = await chromium.launch()
-  const stop = async () => { await browser.close(); server.kill() }
+  const stop = async () => { await browser.close(); await close() }
   return { url, browser, stop }
 }
 
@@ -70,10 +77,10 @@ export const rolesFile = (role = 'Tool Owner') => ({ type: 'file', encoding: 'ba
 // scenarios that change people: the planning data as its part files (setup/…, GIT-43), access.json (by default everyone a
 // Tool Owner) and any other files; git: { repo, email } connects this browser to it (the token, the work email) before
 // the first load.
-export function peopleRepo({ profiles = {}, capacity = {}, policy, files = {} } = {}) {
+export function peopleRepo({ profiles = {}, capacity = {}, policy, files = {}, monthlySnapshot } = {}) {
   const parts = splitPlanning(planningData({ baselineRules: [], releaseScopes: [], resourceProfiles: profiles, capacitySettings: normalizeCapacitySettings(capacity) }))
   const roles = policy ?? (() => { const fallback = defaultPolicy(); fallback.defaultRole = 'Tool Owner'; return fallback })()
-  return fakeGitHub({ files: { 'access.json': serializeAccess(roles), ...Object.fromEntries(planningParts.map(({ part, file }) => [`setup/${file}`, parts[part]])), ...files } })
+  return fakeGitHub({ monthlySnapshot, files: { 'access.json': serializeAccess(roles), ...Object.fromEntries(planningParts.map(({ part, file }) => [`setup/${file}`, parts[part]])), ...files } })
 }
 // PAL-04: the synthetic sample's work items and people, NOT marked as the sample (so People and access can save), with the
 // planning data and the roles in a fake data repository: the scenarios that change people on the sample's data.
@@ -82,9 +89,9 @@ export function sampleOnGitState() {
   const sample = sampleDataset({ organization: preset.organization, project: preset.project, team: preset.team }, new Date().toISOString().slice(0, 7))
   return { ...seedState, azureWorkItems: sample.items, azureBacklogScope: { ...sample.scope, sample: false }, releaseSource: sample.releaseSource, releasePlans: sample.releasePlans, resourceProfiles: sampleProfiles }
 }
-export async function openSampleOnGit(app, { email = 'lead@example.com', policy, profiles = sampleProfiles, capacity, ...options } = {}) {
-  const repo = peopleRepo({ policy, profiles, capacity })
-  const opened = await openPage(app, { ...options, git: { repo, email }, initArg: sampleOnGitState(), init: (data) => {
+export async function openSampleOnGit(app, { email = 'lead@example.com', policy, profiles = sampleProfiles, capacity, files, state = sampleOnGitState(), monthlySnapshot, ...options } = {}) {
+  const repo = peopleRepo({ policy, profiles, capacity, files, monthlySnapshot })
+  const opened = await openPage(app, { ...options, git: { repo, email }, initArg: state, init: (data) => {
     if (!sessionStorage.getItem('sample-on-git')) { localStorage.setItem('demand-planning-mvp-v1', JSON.stringify(data)); sessionStorage.setItem('sample-on-git', 'loaded') }
   } })
   return { ...opened, repo }
@@ -108,6 +115,21 @@ export async function openPage(app, { width = 1300, height = 1000, guide = false
     }, git.email ?? '')
     await context.route('https://api.github.com/**', git.repo.route)
   }
+  // CI-12: E2E_CPU_SLOWDOWN=4 runs every page of the scenario on a CPU four times slower (Chromium's own throttling), as on
+  // a busy laptop, so a step that only works because the app happens to be fast (a race) fails here rather than for a user.
+  const slowdown = Number(process.env.E2E_CPU_SLOWDOWN ?? 1)
+  if (slowdown > 1) {
+    const open = context.newPage.bind(context)
+    context.newPage = async () => { const page = await open(); await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: slowdown }); return page }
+  }
+  const page = await context.newPage()
+  page.on('pageerror', (error) => errors.push(error.message))
+  if (loadFromGit) {
+    const forced = page.getByRole('dialog', { name: 'Load latest Release Details' })
+    await page.addLocatorHandler(forced, async () => { await forced.getByRole('button', { name: /^(Load latest Release Details|Retry)$/ }).click(); await forced.waitFor({ state: 'detached' }) })
+  }
+  if (routes) await routes(context)
+  // After routes: a scenario that fixes its date there has the risk question answered for that month, not for the real one.
   if (!riskQuestion) await context.addInitScript(() => {
     try {
       const emails = new Set()
@@ -118,19 +140,8 @@ export async function openPage(app, { width = 1300, height = 1000, guide = false
       if (emails.size) localStorage.setItem('demand-planning-risk-asked-v1', JSON.stringify({ schema: 1, people: Object.fromEntries([...emails].map((email) => [email, month])) }))
     } catch { /* the scenario answers the question itself */ }
   })
-  const page = await context.newPage()
-  page.on('pageerror', (error) => errors.push(error.message))
-  if (loadFromGit) {
-    const forced = page.getByRole('dialog', { name: 'Load latest Release Details' })
-    await page.addLocatorHandler(forced, async () => { await forced.getByRole('button', { name: /^(Load latest Release Details|Retry)$/ }).click(); await forced.waitFor({ state: 'detached' }) })
-  }
-  // CI-12: E2E_CPU_SLOWDOWN=4 runs the page on a CPU four times slower (Chromium's own throttling), as on a busy
-  // laptop, so a step that only works because the app happens to be fast (a race) fails here rather than for a user.
-  const slowdown = Number(process.env.E2E_CPU_SLOWDOWN ?? 1)
-  if (slowdown > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: slowdown })
-  if (routes) await routes(context)
   await page.goto(app.url)
-  await page.locator('.sidebar nav').waitFor()
+  await page.locator('.sidebar nav').waitFor({ state: 'attached' })
   return { page, context, errors }
 }
 
@@ -209,7 +220,13 @@ export async function reloadWithSample(page) {
 }
 
 // NAV-48: an item of the profile menu (top right).
+// UI-95: on a phone the profile, the theme and ↻ stand behind the top bar's ⋯.
+export async function openTopbarMore(page) {
+  const more = page.getByRole('button', { name: 'Data, theme and profile' })
+  if (await more.isVisible() && await more.getAttribute('aria-expanded') !== 'true') await more.click()
+}
 export async function profileItem(page, name) {
+  await openTopbarMore(page)
   await page.locator('header.topbar').getByRole('button', { name: /^Profile/ }).click()
   await page.getByRole('menu', { name: 'Profile' }).getByRole('menuitem', { name }).click()
 }
@@ -237,7 +254,7 @@ export async function peopleSource(page) {
 // demand, NFR-08) also closes the list: the list is opened again and the box set to the state wanted, never toggled twice.
 export async function toggleFilter(page, label, option) {
   const button = page.getByRole('button', { name: new RegExp(`^${label}: `) })
-  const list = page.getByRole('listbox', { name: label, exact: true })
+  const list = page.getByRole('group', { name: label, exact: true })
   const box = list.getByRole('checkbox', { name: option, exact: true })
   await button.click()
   const want = !(await box.isChecked())
@@ -350,3 +367,11 @@ export async function clickMeeting(button) {
 // never saved now gets the default flow, which hides them (e2e/pi-meeting-default-flow.e2e.mjs covers that deck).
 export const classicHidden = ['group-flow', 'closure', 'team']
 export const classicMeeting = (extra = {}) => ({ ...defaultMeetingSettings(), slideOrder: completeOrder(legacySlideOrder), hiddenSlides: [...classicHidden], ...extra })
+
+// CAP-87: Team Capacity opens on its first tab, Overview; the month table is the tab Team members.
+export async function openTeamMembers(page) {
+  await navigate(page, 'Team Capacity')
+  const tab = page.getByRole('tab', { name: 'Team members', exact: true })
+  await tab.click()
+  await page.locator('[role="tab"][aria-selected="true"]', { hasText: 'Team members' }).waitFor()
+}

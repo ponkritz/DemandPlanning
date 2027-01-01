@@ -58,6 +58,7 @@ test('CAP-59: the drawer saves only what changed — profile fields as a patch, 
   assert.equal(sameRoles(['Admin', 'Team Member'], ['Team Member', 'Admin']), true)
   assert.equal(sameRoles(form.roles, ['Admin']), false)
   assert.equal(formError({ ...form, leftOn: '2026-02-01' }), 'Left on cannot be before Time tracking started.')
+  assert.equal(formError({ ...form, reportsTo: 'Ana Costa' }, 'Ana Costa'), 'Reports to cannot be the person themselves.')
   assert.equal(formError({ ...form, leftOn: '2026-03-01' }), '', 'the same day is allowed (both days worked)')
 })
 

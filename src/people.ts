@@ -22,7 +22,7 @@ export function personStatus(profile: ResourceProfile | undefined, inAzure: bool
 
 // NAV-57: the Person pickers (top bar, NAV-47, and My PI Review, PIR-24) list only the people of the team: a person marked
 // Not part of the team (CAP-33) is left out, found by the profile rule of capacity (profileOf: the name, else the same
-// work email). Left and Not in Azure DevOps stay. keep: names always listed (the viewer themselves, also when viewed as).
+// work email). The picker itself leaves out the people who left (NAV-116, activePeople.ts). keep: names always listed.
 export function teamPeople(names: readonly string[], settings: Pick<CapacitySettings, 'profiles' | 'azureEmails'>, keep: readonly (string | undefined)[] = []): string[] {
   return names.filter((name) => keep.includes(name) || !profileOf(name, settings)?.removed)
 }
@@ -103,7 +103,7 @@ export function profilePatch(entry: PersonEntry, form: PersonForm): Partial<Reso
 export const sameGrants = (a: readonly Action[], b: readonly Action[]) => a.length === b.length && a.every((key) => b.includes(key))
 export const sameRoles = (a: readonly Role[], b: readonly Role[]) => a.length === b.length && a.every((role) => b.includes(role))
 // A Left on before the Time tracking started is refused (the stored profile would drop it, CAP-14).
-export const formError = (form: PersonForm) => form.joinedOn && form.leftOn && form.leftOn < form.joinedOn ? 'Left on cannot be before Time tracking started.' : ''
+export const formError = (form: PersonForm, name = '') => name && form.reportsTo.trim() === name ? 'Reports to cannot be the person themselves.' : form.joinedOn && form.leftOn && form.leftOn < form.joinedOn ? 'Left on cannot be before Time tracking started.' : ''
 
 // The profiles after one change for several people (the drawer: one person; the bulk edit: everyone selected), merged
 // into what is there: only the fields given change, undefined clears a field.

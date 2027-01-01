@@ -28,7 +28,8 @@ export function useChartSizes() {
   const [local, setLocal] = useState(readLocal)
   const [session, setSession] = useState<Record<string, ChartSize | null>>({})
   const own = (id: string, kind: GridKind = 'chart'): Partial<ChartSize> | undefined => {
-    if (env.viewOnly && id in session) return session[id] ?? undefined
+    // An id that cannot be a key is kept for this visit only.
+    if ((env.viewOnly || !chartSizeKey(id)) && id in session) return session[id] ?? undefined
     // Personal views keep their own copy in this browser too; without them, this browser's list.
     const key = chartSizeKey(id)
     return parseChartSize(env.views?.ownFilter ? key ? env.views.ownFilter(key) : undefined : local[id], kind)
@@ -38,13 +39,12 @@ export function useChartSizes() {
   // The viewer's size: the same as the default removes it (the chart follows the default again).
   const setOwn = (id: string, size: ChartSize | undefined, base?: ChartSize, kind: GridKind = 'chart') => {
     const clear = !size || (base && sameSize(size, base))
-    if (env.viewOnly) { setSession((current) => ({ ...current, [id]: clear ? null : size! })); return }
     const key = chartSizeKey(id)
-    const next = { ...local }
-    if (clear) delete next[id]
-    else next[id] = storedSize(size!, kind)
-    setLocal(next); writeLocal(next)
-    if (!key || !env.views) return
+    if (env.viewOnly || !key) { setSession((current) => ({ ...current, [id]: clear ? null : size! })); return }
+    // On the sizes as they are now: another chart may have been sized while this change was saved.
+    const change = (sizes: Record<string, unknown>) => { const next = { ...sizes }; if (clear) delete next[id]; else next[id] = storedSize(size!, kind); return next }
+    setLocal(change); writeLocal(change(readLocal()))
+    if (!env.views) return
     if (clear) env.views.clearFilter?.(key)
     else env.views.setFilter(key, storedSize(size!, kind))
   }

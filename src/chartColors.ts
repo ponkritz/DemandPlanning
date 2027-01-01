@@ -51,6 +51,17 @@ export function contrastWarning(hex: string) {
   if (!low.length) return ''
   return `Low contrast against the chart background in the ${low.map((entry) => `${entry.theme} theme (${(Math.floor(entry.ratio * 10) / 10).toFixed(1)}:1)`).join(' and the ')}; at least ${minContrast}:1 keeps bars and slices visible. You can keep it.`
 }
+// The style of a label drawn on a bar or slice: dark text or white, whichever reads better on the colour. A palette
+// colour is a token of both themes: its text colour is a token too (Colour 1: the label's own style, --viz-on-1); a
+// shade mixed with the surface takes the app's text colour, one mixed with the text the surface colour.
+export function labelStyle(color: string | undefined): { fill: string; stroke?: string } | undefined {
+  if (!color || color === 'var(--viz-series-1)') return undefined
+  if (color.startsWith('color-mix')) return { fill: color.includes('var(--text)') ? 'var(--surface)' : 'var(--text)', stroke: 'none' }
+  if (color === 'var(--viz-other)') return { fill: 'var(--text)', stroke: 'none' }
+  if (color.startsWith('var(')) return { fill: 'var(--viz-on)', stroke: 'none' }
+  const fill = labelOn(color)
+  return fill ? { fill, stroke: fill === darkText ? 'none' : undefined } : undefined
+}
 // The text colour of a label drawn on a bar or slice of this colour: dark text or white, whichever reads better; ''
 // for a palette token (the chart's own label style applies).
 export function labelOn(color: string): string {

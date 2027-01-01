@@ -1,7 +1,7 @@
 import { kindOf, parseGridBox, type GridBox, type GridKind } from './chartSize.ts'
 import { csvCell } from './csv.ts'
-import { currencyDigits, formatCurrency, machineNumbers, type DisplayFormat } from './format.ts'
-import type { Merge } from './gitSaveQueue.ts'
+import { currencyDigits, formatCurrency, formatInteger, machineNumbers, type DisplayFormat } from './format.ts'
+import { cannotMerge, type Merge } from './gitSaveQueue.ts'
 import { cleanElements, type ChartElements } from './chartElements.ts'
 import { pageSourceOut, parsePageSource, type PageSource } from './pageType.ts'
 import { mergePageTabs, pageTabsPart, parsePageTabs, parseTabOf, tabOfPart, type PageTab } from './pageTabs.ts'
@@ -84,8 +84,12 @@ export interface OnDemandPage { schema: 1; kind: 'on-demand-page'; id: string; n
 // to by id, so a renamed column is followed; a removed one (or one whose type no longer fits) is kept as written and
 // the insight says so instead of drawing (OND-17).
 // CHT-01…: 'pareto' and 'kpi' are chart types of their own; 'min', 'max' and 'distinct' further measures.
-export type InsightType = 'bar' | 'line' | 'pie' | 'table' | 'pareto' | 'kpi' | 'narrative' | 'list'
-export type InsightMeasure = 'count' | 'sum' | 'average' | 'min' | 'max' | 'distinct'
+// CHT-91…CHT-95: 'area', 'heatmap', 'bullet' (planned against actual), 'waterfall' and 'histogram'.
+export type InsightType = 'bar' | 'line' | 'area' | 'pie' | 'table' | 'pareto' | 'heatmap' | 'bullet' | 'waterfall' | 'histogram' | 'kpi' | 'narrative' | 'list'
+// The types drawn over the periods of a Date column, and those that take a second field.
+export const overTime = (type: InsightType) => type === 'line' || type === 'area'
+export const hasSecond = (type: InsightType) => type === 'bar' || type === 'line' || type === 'area' || type === 'table' || type === 'heatmap'
+export type InsightMeasure = 'count' | 'sum' | 'average' | 'median' | 'min' | 'max' | 'distinct'
 // A filter on a Dropdown / Multi-select column (values: the options kept; '' is "(none)") or on a Date column (from / to
 // month, YYYY-MM, either may be open).
 export interface InsightFilter { column: string; values?: string[]; from?: string; to?: string }
@@ -94,7 +98,10 @@ export interface InsightFilter { column: string; values?: string[]; from?: strin
 export type DateGroup = 'day' | 'week' | 'month' | 'quarter' | 'year'
 export interface ChartOptions {
   orientation?: 'vertical' // a bar chart as vertical columns (horizontal bars when absent)
-  grouping?: 'grouped' // CHT-40: a bar chart's series side by side (Excel's clustered bars) instead of stacked (stacked when absent)
+  grouping?: 'grouped' | 'share' // CHT-40: a bar chart's series side by side (Excel's clustered bars); CHT-90: 'share' stacks them to 100% (stacked when absent)
+  plan?: string // CHT-93: the column with the planned numbers of a Planned against actual chart
+  startTotal?: true // CHT-94: a waterfall's first category is its starting total
+  step?: number // CHT-95: the width of a histogram's steps (automatic when absent)
   dateGroup?: DateGroup // a Date column grouped by day, ISO week, quarter or year (month when absent)
   top?: number | 'all' // the N largest categories and "Other" (1…50) or all of them; absent: the type's usual limit
   cumulative?: true // a running total along the categories (bar, line)
@@ -135,8 +142,8 @@ export const pivotLevelsOut = ({ type, rows2, rows3, second2 }: Pick<Insight, 't
 export type ColorPin = number | string
 export type ColorPins = Record<string, ColorPin>
 export const isHexColor = (value: unknown): value is string => typeof value === 'string' && /^#[0-9a-f]{6}$/.test(value)
-export const insightTypeKeys: InsightType[] = ['bar', 'line', 'pie', 'table', 'pareto', 'kpi', 'narrative', 'list']
-export const measureKeys: InsightMeasure[] = ['count', 'sum', 'average', 'min', 'max', 'distinct']
+export const insightTypeKeys: InsightType[] = ['bar', 'line', 'area', 'pie', 'table', 'pareto', 'heatmap', 'bullet', 'waterfall', 'histogram', 'kpi', 'narrative', 'list']
+export const measureKeys: InsightMeasure[] = ['count', 'sum', 'average', 'median', 'min', 'max', 'distinct']
 // Count and Sum add up; the others cannot be stacked, shown as shares, summed into a running total or a Pareto.
 export const additive = (measure: InsightMeasure) => measure === 'count' || measure === 'sum'
 // OND-143: a figure withheld from a published file (the Time Writing hours of fewer than 3 people). The file's number
@@ -149,29 +156,36 @@ export const dateGroups: DateGroup[] = ['day', 'week', 'month', 'quarter', 'year
 export const maxTop = 50, maxTargetLabel = 40, maxColorPins = 200, maxAxisTitle = 60, maxValueName = 60
 // CHT-09: the colours of the chart palette a value can be pinned to (--viz-series-1…5).
 export const paletteSize = 5
+// The types whose axis titles the owners may type (CHT-24): every chart with axes.
+export const hasAxisTitles = (type: InsightType) => type !== 'pie' && type !== 'table' && type !== 'kpi' && type !== 'narrative' && type !== 'list'
 // Which options each type takes; the others are dropped when read and when the type changes.
 export function cleanOptions(type: InsightType, measure: InsightMeasure, raw: unknown): ChartOptions | undefined {
   const item = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
   const out: ChartOptions = {}
   if (type === 'bar' && item.orientation === 'vertical') out.orientation = 'vertical'
   // CHT-40: grouped bars (only a bar chart; drawn only with a second field — stacked when absent).
-  if (type === 'bar' && item.grouping === 'grouped') out.grouping = 'grouped'
-  if (type !== 'kpi' && type !== 'narrative' && type !== 'list' && typeof item.dateGroup === 'string' && item.dateGroup !== 'month' && dateGroups.includes(item.dateGroup as DateGroup)) out.dateGroup = item.dateGroup as DateGroup
-  if (type === 'bar' || type === 'pie' || type === 'pareto' || type === 'table') {
+  // CHT-90: 100% stacked — only for a measure that adds up.
+  if (type === 'bar' && (item.grouping === 'grouped' || item.grouping === 'share' && additive(measure))) out.grouping = item.grouping
+  const share = out.grouping === 'share'
+  if (type === 'bullet' && typeof item.plan === 'string' && idPattern.test(item.plan)) out.plan = item.plan
+  if (type === 'waterfall' && item.startTotal === true) out.startTotal = true
+  if (type === 'histogram' && typeof item.step === 'number' && Number.isFinite(item.step) && item.step > 0 && item.step <= 1e12) out.step = item.step
+  if (type !== 'kpi' && type !== 'narrative' && type !== 'list' && type !== 'histogram' && typeof item.dateGroup === 'string' && item.dateGroup !== 'month' && dateGroups.includes(item.dateGroup as DateGroup)) out.dateGroup = item.dateGroup as DateGroup
+  if (type === 'bar' || type === 'pie' || type === 'pareto' || type === 'table' || type === 'heatmap' || type === 'bullet') {
     if (item.top === 'all') out.top = 'all'
     else if (typeof item.top === 'number' && Number.isFinite(item.top) && item.top >= 1) out.top = Math.min(maxTop, Math.round(item.top))
   }
-  if ((type === 'bar' || type === 'line') && additive(measure) && item.cumulative === true) out.cumulative = true
-  if ((type === 'bar' || type === 'line' || type === 'table') && additive(measure) && item.percent === true) out.percent = true
+  if ((type === 'bar' || overTime(type)) && !share && additive(measure) && item.cumulative === true) out.cumulative = true
+  if ((type === 'bar' || type === 'line' || type === 'table') && !share && additive(measure) && item.percent === true) out.percent = true
   const target = item.target as Record<string, unknown> | undefined
-  if ((type === 'bar' || type === 'line' || type === 'pareto') && target && typeof target === 'object' && typeof target.value === 'number' && Number.isFinite(target.value) && Math.abs(target.value) <= 1e12) {
+  if ((type === 'bar' || overTime(type) || type === 'pareto') && target && typeof target === 'object' && typeof target.value === 'number' && Number.isFinite(target.value) && Math.abs(target.value) <= 1e12) {
     out.target = { value: target.value, label: typeof target.label === 'string' ? target.label.trim().replace(/\s+/g, ' ').slice(0, maxTargetLabel) : '' }
   }
   // CHT-15, CHT-16: a width of ⅓, ½, ⅔ or Full (v10 knew half and full and drops the others: LIM-36) and a height.
   if (item.size === 'third' || item.size === 'half' || item.size === 'twothirds' || item.size === 'full') out.size = item.size
   if (type !== 'kpi' && type !== 'table' && type !== 'narrative' && type !== 'list' && (item.height === 'small' || item.height === 'large')) out.height = item.height
   // CHT-24: the axis titles of a chart with axes, plain text of up to 60 characters; empty means automatic.
-  if (type === 'bar' || type === 'line' || type === 'pareto') for (const key of ['xTitle', 'yTitle'] as const) { const text = typeof item[key] === 'string' ? (item[key] as string).trim().replace(/\s+/g, ' ').slice(0, maxAxisTitle) : ''; if (text) out[key] = text }
+  if (hasAxisTitles(type)) for (const key of ['xTitle', 'yTitle'] as const) { const text = typeof item[key] === 'string' ? (item[key] as string).trim().replace(/\s+/g, ' ').slice(0, maxAxisTitle) : ''; if (text) out[key] = text }
   // CHT-83: the value's own name — plain text of up to 60 characters, for every type with a measure shown by name.
   if (type !== 'kpi' && type !== 'narrative' && type !== 'list' && typeof item.valueName === 'string') { const name = item.valueName.trim().replace(/\s+/g, ' ').slice(0, maxValueName); if (name) out.valueName = name }
   // CHT-35: the chart elements, each checked against the type (and its orientation and Percent of total).
@@ -507,7 +521,7 @@ export function upsertRow(page: OnDemandPage, row: OnDemandRow, edit: RowEdit = 
     const refs = rowRefs(page.columns, cells)
     return { ...page, rows: [...page.rows, { id: row.id, key, addedBy: by, addedAt: at, log: [entry(changes, true)], ...(refs ? { refs } : {}), cells }] }
   }
-  const changes = page.columns.flatMap((column) => cellText(existing.cells[column.id]) === cellText(cells[column.id]) ? [] : [{ column: column.id, from: logText(existing.cells[column.id]), to: logText(cells[column.id]) }])
+  const changes = page.columns.flatMap((column) => cellText(existing.cells[column.id]) === cellText(cells[column.id]) && valuesOf(existing.cells[column.id]).length === valuesOf(cells[column.id]).length ? [] : [{ column: column.id, from: logText(existing.cells[column.id]), to: logText(cells[column.id]) }])
   if (!changes.length) return page
   // LST-09: the keys follow the values saved.
   const { refs: _before, ...kept } = existing
@@ -541,7 +555,9 @@ export const withoutHidden = (page: OnDemandPage): OnDemandPage => page.rows.som
 // (the merged save of GIT-17 gives the next free one otherwise); its key never changes, so the message names both.
 // OND-39, OND-40: 'hide' / 'show' a row, 'delete' it for good (the Tool Owner, from a hidden row).
 export type RowAction = 'add' | 'update' | 'remove' | 'hide' | 'show' | 'delete'
+// A row deleted in Git meanwhile is never made again: every action but 'add' needs the row on the page.
 export function rowSave(page: OnDemandPage, row: OnDemandRow, action: RowAction, edit: RowEdit = {}): { page: OnDemandPage; message: string } {
+  if (action !== 'add' && !page.rows.some((entry) => entry.id === row.id)) throw new Error('Not saved: this row was deleted in Git by someone else. To keep your values, add them as a new row.')
   const next = action === 'remove' || action === 'delete' ? removeRow(page, row.id) : action === 'hide' || action === 'show' ? setRowHidden(page, row.id, action === 'hide', edit) : upsertRow(page, row, edit)
   const named = withRowNumbers(next).rows.find((entry) => entry.id === row.id) ?? page.rows.find((entry) => entry.id === row.id) ?? row
   const id = rowId(page, named)
@@ -575,11 +591,13 @@ export interface ColumnDraft { id: string; name: string; type: OnDemandType; req
 export const columnDrafts = (columns: OnDemandColumn[]): ColumnDraft[] => columns.map((column) => ({ id: column.id, name: column.name, type: column.type, required: column.required, options: column.options.map((label) => ({ label, was: label })), description: column.description ?? '', ...(column.type === 'currency' ? { currency: column.currency ?? defaultCurrency } : {}), ...(column.list != null && hasOptions(column.type) ? { list: column.list } : {}), ...(column.type === 'formula' ? { formula: formulaFromStored(column.formula ?? '', columns) } : {}) }))
 const cleanDescription = (text: string | undefined) => (text ?? '').trim().replace(/\s+/g, ' ').slice(0, maxDescription)
 // PIR-22: noun — "column" (the On-Demand pages) or "field" (the PI Review form setup, which shares this check).
-export function columnsError(drafts: ColumnDraft[], noun: 'column' | 'field' = 'column', lookups?: LookupPages): string {
+export function columnsError(drafts: ColumnDraft[], noun: 'column' | 'field' = 'column', lookups?: LookupPages, saved: Pick<OnDemandColumn, 'name'>[] = []): string {
   if (drafts.length > maxColumns) return `At most ${maxColumns} ${noun}s.`
   const names = drafts.map((draft) => cleanName(draft.name).toLowerCase())
   if (names.some((name) => !name)) return `Every ${noun} needs a name.`
-  const twice = names.find((name, index) => names.indexOf(name) !== index)
+  // Two columns of one name that the saved page already has (a merge of two saves) do not stop another change.
+  const before = saved.map((column) => cleanName(column.name).toLowerCase()), times = (list: string[], name: string) => list.filter((entry) => entry === name).length
+  const twice = names.find((name) => times(names, name) > Math.max(1, times(before, name)))
   if (twice) return `There are two ${noun}s named “${drafts[names.indexOf(twice)].name.trim()}”.`
   const money = drafts.find((draft) => draft.type === 'currency' && !currencyPattern.test((draft.currency ?? defaultCurrency).trim().toUpperCase()))
   if (money) return `“${money.name.trim()}” is a Currency ${noun}: its default currency is a 3-letter code such as EUR or USD.`
@@ -692,11 +710,26 @@ export function withFormulaValues<P extends Pick<OnDemandPage, 'columns' | 'rows
   return { ...page, columns, rows }
 }
 
+// OND-207: the page the charts read (Insights, KPI cards, dashboards, narratives, filters): without its hidden rows
+// (OND-39) and with each Formula column as a column of its result type. Computed once per rows, columns, lookup tables
+// and day, so a chart that draws again does not compute the formulas again.
+interface ChartPageEntry { columns: OnDemandColumn[]; lookups: unknown; today: string; rows: OnDemandRow[]; made: OnDemandColumn[] }
+const chartPages = new WeakMap<OnDemandRow[], ChartPageEntry>()
+export function chartPage(page: OnDemandPage, today = localToday()): OnDemandPage {
+  if (!page.columns.some(isFormula)) return withoutHidden(page)
+  const known = chartPages.get(page.rows), lookups = lookupsOf(page)
+  if (known && known.columns === page.columns && known.lookups === lookups && known.today === today) return { ...page, columns: known.made, rows: known.rows }
+  const made = withFormulaValues(withoutHidden(page), today)
+  chartPages.set(page.rows, { columns: page.columns, lookups, today, rows: made.rows, made: made.columns })
+  return made
+}
+
 // ---- the Git file (OND-08) ----
 const text = (value: unknown, max: number) => typeof value === 'string' ? value.slice(0, max) : typeof value === 'number' && Number.isFinite(value) || typeof value === 'boolean' ? String(value) : ''
 const types = onDemandTypes.map((entry) => entry.key)
 // Reads one page file: anything that is not a page is refused; unknown types become Text, bad ids, duplicates, values
-// of unknown columns and values that are not text are dropped; sizes are capped. expectedId: the file's name, which
+// of unknown columns and values that are not text are dropped. Rows, columns and options over the limits are all read:
+// a save over a limit is refused (limitProblem, GIT-72), nothing is cut. expectedId: the file's name, which
 // wins over the id inside (so a file cannot claim another page's place).
 export function parseOnDemandPage(raw: string, expectedId?: string): OnDemandPage {
   let data: unknown
@@ -711,7 +744,7 @@ export function parseOnDemandPage(raw: string, expectedId?: string): OnDemandPag
     if (!column || typeof column.id !== 'string' || !idPattern.test(column.id) || seen.has(column.id)) return []
     seen.add(column.id)
     const type = types.includes(column.type as OnDemandType) ? column.type as OnDemandType : 'text'
-    const options = hasOptions(type) && Array.isArray(column.options) ? [...new Set(column.options.map((option) => cleanName(text(option, 120))).filter(Boolean))].slice(0, maxOptions) : []
+    const options = hasOptions(type) && Array.isArray(column.options) ? [...new Set(column.options.map((option) => cleanName(text(option, 120))).filter(Boolean))] : []
     const description = cleanDescription(text(column.description, maxDescription))
     const code = typeof column.currency === 'string' ? column.currency.trim().toUpperCase() : ''
     // LST-08: a list reference only on a Dropdown or Multi-select, and only of the known form.
@@ -721,7 +754,7 @@ export function parseOnDemandPage(raw: string, expectedId?: string): OnDemandPag
     // required, never values of its own.
     const formula = type === 'formula' ? formulaOfFile(column.formula) : ''
     return [{ id: column.id, name: cleanName(text(column.name, 120)) || column.id, type, options, required: type !== 'formula' && column.required === true, ...(description ? { description } : {}), ...(type === 'currency' ? { currency: currencyPattern.test(code) ? code : defaultCurrency } : {}), ...(list ? { list } : {}), ...(type === 'formula' ? { formula } : {}) }]
-  }).slice(0, maxColumns)
+  })
   const rowIds = new Set<string>(), rowKeys = new Set<string>(), rowSeqs = new Set<number>()
   const rows = (file.rows as unknown[]).flatMap((entry): OnDemandRow[] => {
     const row = entry as Partial<Record<keyof OnDemandRow, unknown>> | null
@@ -743,14 +776,14 @@ export function parseOnDemandPage(raw: string, expectedId?: string): OnDemandPag
     const values: Record<string, OnDemandValue> = Object.fromEntries(columns.flatMap((column): [string, OnDemandValue][] => {
       const value = cells[column.id]
       if (column.type === 'formula') return []
-      if (column.type === 'multi') { const list = [...new Set((Array.isArray(value) ? value : [value]).map((item) => text(item, maxValue).trim()).filter(Boolean))].slice(0, maxOptions); return list.length ? [[column.id, list]] : [] }
+      if (column.type === 'multi') { const list = [...new Set((Array.isArray(value) ? value : [value]).map((item) => text(item, maxValue).trim()).filter(Boolean))]; return list.length ? [[column.id, list]] : [] }
       // Every single value is read up to the Long text size, so changing a column's type never cuts a value (OND-06).
       const single = (Array.isArray(value) ? value.map((item) => text(item, maxLongValue)).filter(Boolean).join(', ') : text(value, maxLongValue)).trim().slice(0, maxLongValue)
       return single ? [[column.id, single]] : []
     }))
     const refs = parseRefs(row.refs, columns, values)
     return [{ id: row.id, ...(key ? { key } : {}), ...(seq ? { seq } : {}), ...(addedBy ? { addedBy } : {}), ...(addedAt ? { addedAt } : {}), ...(log.length ? { log } : {}), ...(hidden ? { hidden } : {}), ...(refs ? { refs } : {}), cells: values }]
-  }).slice(0, maxRows)
+  })
   const name = cleanName(text(file.name, 80)) || id
   const keyPrefix = typeof file.keyPrefix === 'string' && keyPrefixPattern.test(file.keyPrefix) ? file.keyPrefix : prefixFor(name)
   const colors = parseColors(file.colors)
@@ -814,7 +847,7 @@ export function parseInsights(list: unknown): Insight[] {
     if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !idPattern.test(item.id) || seen.has(item.id) || !insightTypeKeys.includes(item.type as InsightType)) return []
     seen.add(item.id)
     const type = item.type as InsightType
-    const measure: InsightMeasure = type !== 'list' && measureKeys.includes(item.measure as InsightMeasure) ? item.measure as InsightMeasure : 'count'
+    const measure: InsightMeasure = type !== 'list' && type !== 'histogram' && measureKeys.includes(item.measure as InsightMeasure) ? item.measure as InsightMeasure : 'count'
     const filters = (Array.isArray(item.filters) ? item.filters : []).flatMap((raw): InsightFilter[] => {
       const filter = raw as Partial<Record<keyof InsightFilter, unknown>> | null
       const column = ref(filter?.column)
@@ -828,7 +861,7 @@ export function parseInsights(list: unknown): Insight[] {
     const options = cleanOptions(type, measure, item.options)
     // CHT-60, CHT-68: a Narrative's sentences and rules, validated (unknown sentences, operators and placeholders dropped).
     const narrative = type === 'narrative' ? { narrative: parseNarrative((item as { narrative?: unknown }).narrative) } : {}
-    return [{ id: item.id, title: cleanName(text(item.title, 120)) || 'Untitled', type, category: type === 'kpi' || type === 'list' ? '' : ref(item.category), second: type === 'pie' || type === 'pareto' || type === 'kpi' || type === 'narrative' || type === 'list' ? '' : ref(item.second), measure, value: measure === 'count' ? '' : ref(item.value), filters, sort: type === 'line' ? 'label' : type === 'pareto' || type === 'narrative' ? 'value' : item.sort === 'label' ? 'label' : 'value', ...(options ? { options } : {}), ...narrative, ...pivotLevels(type, item as Record<string, unknown>, ref), ...(type === 'list' ? { list: parseList((item as { list?: unknown }).list) } : {}) }]
+    return [{ id: item.id, title: cleanName(text(item.title, 120)) || 'Untitled', type, category: type === 'kpi' || type === 'list' ? '' : ref(item.category), second: hasSecond(type) ? ref(item.second) : '', measure, value: measure === 'count' ? '' : ref(item.value), filters, sort: overTime(type) || type === 'histogram' ? 'label' : type === 'pareto' || type === 'narrative' ? 'value' : item.sort === 'label' ? 'label' : 'value', ...(options ? { options } : {}), ...narrative, ...pivotLevels(type, item as Record<string, unknown>, ref), ...(type === 'list' ? { list: parseList((item as { list?: unknown }).list) } : {}) }]
   }).slice(0, maxInsights)
 }
 // CHT: the options are written only when an insight has any.
@@ -838,6 +871,8 @@ export const insightOut = ({ id, title, type, category, second, measure, value, 
 const logOut = ({ id, at, by, added, action, comment, changes }: LogEntry) => ({ id, at, by, ...(added ? { added } : {}), ...(action ? { action } : {}), ...(comment ? { comment } : {}), changes })
 // fill: false (the copy kept in this browser) writes the page as it is, without giving keys and numbers.
 export function serializeOnDemandPage(input: OnDemandPage, { fill = true }: { fill?: boolean } = {}) {
+  const over = limitProblem(input)
+  if (over) throw new Error(over)
   // OND-66: a page shown with sample rows is never written to Git (nor kept as the page last read).
   if (input.sample) throw new Error(`Sample data is shown for ${input.name}: nothing is saved to Git. Switch to Live to change it.`)
   // OND-18, OND-19: a saved file has a key and a sequential number on every row.
@@ -846,6 +881,17 @@ export function serializeOnDemandPage(input: OnDemandPage, { fill = true }: { fi
   const page = fill ? withRowNumbers(withRowKeys(input)) : input
   const out = `${JSON.stringify({ schema: 1, kind: 'on-demand-page', id: page.id, name: page.name, description: page.description, keyPrefix: page.keyPrefix, columns: page.columns.map(({ id, name, type, options, required, description, currency, list, formula }) => ({ id, name, type, ...(hasOptions(type) ? { options } : {}), ...(required && type !== 'formula' ? { required } : {}), ...(description ? { description } : {}), ...(type === 'currency' ? { currency: currency ?? defaultCurrency } : {}), ...(list && hasOptions(type) ? { list } : {}), ...(type === 'formula' ? { formula: formula ?? '' } : {}) })), rows: page.rows.map(({ id, key, seq, addedBy, addedAt, log, hidden, refs, cells }) => ({ id, ...(key ? { key } : {}), ...(seq ? { seq } : {}), ...(addedBy ? { addedBy } : {}), ...(addedAt ? { addedAt } : {}), ...(log?.length ? { log: log.map(logOut) } : {}), ...(hidden ? { hidden } : {}), ...(refs && Object.keys(refs).length ? { refs } : {}), cells })), ...(page.insights.length ? { insights: page.insights.map(insightOut) } : {}), ...(page.colors && Object.keys(page.colors).length ? { colors: page.colors } : {}), ...(page.storage === 'rows' ? { storage: 'rows' } : {}), ...(page.lastSeq ? { lastSeq: page.lastSeq } : {}), ...insightFiltersPart(page.insightFilters), ...pageTabsPart(page.tabs), ...tabOfPart(page.tabOf) }, null, 1)}\n`
   return sized(out)
+}
+// GIT-72 (M04-007): why a page is over a limit of its file, or '' — said before it is written, so no row, column or
+// option is ever cut from a file. Row files (OND-31) have no limit of rows: each row is its own file.
+export function limitProblem(page: Pick<OnDemandPage, 'name' | 'columns' | 'rows' | 'insights' | 'storage'>): string {
+  const n = (value: number) => formatInteger(value)
+  const over = page.storage !== 'rows' && page.rows.length > maxRows ? `${n(page.rows.length)} rows; one file holds at most ${n(maxRows)}`
+    : page.columns.length > maxColumns ? `${n(page.columns.length)} columns; a page holds at most ${n(maxColumns)}`
+    : page.insights.length > maxInsights ? `${n(page.insights.length)} charts and tables; a page holds at most ${n(maxInsights)}` : ''
+  if (over) return `Not saved: “${page.name}” would have ${over}. Nothing was cut and nothing was written. Remove some, or split the page, then save again.`
+  const full = page.columns.find((column) => !column.list && column.options.length > maxOptions)
+  return full ? `Not saved: “${full.name}” would have ${n(full.options.length)} options; a column holds at most ${n(maxOptions)}. Nothing was cut and nothing was written. Remove some options, then save again.` : ''
 }
 function sized(out: string) {
   if (new TextEncoder().encode(out).length > onDemandMaxBytes) throw new Error(`The page is too large to save to Git (over ${Math.round(onDemandMaxBytes / 1000)} KB). Remove rows, or split it into two pages.`)
@@ -920,7 +966,7 @@ export function mergeInsightParts(base: InsightParts | null, mine: InsightParts,
 export const mergeOnDemandText: Merge = (baseText, mineText, theirsText, mineLater) => {
   const read = (raw: string | null) => { if (!raw) return null; try { return parseOnDemandPage(raw) } catch { return null } }
   const mine = read(mineText), theirs = read(theirsText), base = read(baseText)
-  if (!mine || !theirs) return mineText
+  if (!mine || !theirs) return cannotMerge(mineText, theirsText)
   const headOf = (page: OnDemandPage) => ({ name: page.name, description: page.description, keyPrefix: page.keyPrefix })
   const head = later(base ? headOf(base) : undefined, headOf(mine), headOf(theirs), mineLater) ?? headOf(mine)
   const columns = mergeById(base?.columns ?? null, mine.columns, theirs.columns, mineLater)
@@ -936,6 +982,8 @@ export const mergeOnDemandText: Merge = (baseText, mineText, theirsText, mineLat
   const orderedTabs = mergePageTabs(base ? base.tabs ?? [] : null, mine.tabs ?? [], theirs.tabs ?? [], mineLater)
   const tabOf = later(base ? base.tabOf ?? '' : undefined, mine.tabOf ?? '', theirs.tabOf ?? '', mineLater) ?? ''
   // Read back through the parser: values of columns that are gone are dropped, every rule of the file applies.
+  const over = limitProblem({ name: head.name, columns: ordered, rows, insights: orderedInsights, storage: mine.storage ?? theirs.storage })
+  if (over) throw new Error(over)
   return serializeOnDemandPage(parseOnDemandPage(JSON.stringify({ schema: 1, kind: 'on-demand-page', id: mine.id, ...head, columns: ordered, rows, insights: orderedInsights.map(insightOut), ...(colors ? { colors } : {}), ...(mine.storage === 'rows' || theirs.storage === 'rows' ? { storage: 'rows' } : {}), ...(Math.max(mine.lastSeq ?? 0, theirs.lastSeq ?? 0) ? { lastSeq: Math.max(mine.lastSeq ?? 0, theirs.lastSeq ?? 0) } : {}), ...insightFiltersPart(insightFilters), ...source, ...pageTabsPart(orderedTabs), ...tabOfPart(tabOf) }), mine.id))
 }
 

@@ -35,9 +35,9 @@ export function SharedListsPanel({ env, draft, clearDraft }: { env: SharedListsE
   }, [draft, clearDraft])
   const close = () => setDialog(null)
   return <Panel className="admin-section shared-lists" eyebrow="BUILT-IN LISTS" title="Team lists from Azure DevOps" action={<button type="button" className="primary" disabled={Boolean(block)} title={block || undefined} onClick={() => setDialog({ mode: 'new' })}>＋ New list…</button>} info={<>
-    <p>Lists of people — the members of an Azure DevOps team, with their display names (and, to tell people apart, their Azure DevOps identity ids; no emails) — that the On-Demand table pages use as the choices of a column (<strong>Dropdown (built-in list)</strong>, <strong>Multi-select (built-in list)</strong>). The Value lists above can be used the same way.</p>
-    <p><strong>↻ Refresh…</strong> reads the team again from Azure DevOps with your own PAT (read only; nothing is written to Azure DevOps) and shows who is added, removed and renamed before you save. A row keeps a person who leaves the list, marked “not in the list”; a renamed person (the same Azure DevOps identity) keeps their rows under the new name. Two people with the same display name are told apart by a short part of their identity id, e.g. “Sam Lee (#3f2a)”.</p>
-    <p>Shared with everyone in Git as {sharedListsFile}. Created, refreshed and edited by “Manage built-in lists” (Tool Owner, Admin and Scrum Master by default) and by the co-owners of On-Demand pages; removed by “Manage built-in lists” only, and only when no column uses the list.</p>
+    <p>Lists of the members of an Azure DevOps team, for the column types <strong>Dropdown (built-in list)</strong> and <strong>Multi-select (built-in list)</strong>. No emails are kept.</p>
+    <p><strong>↻ Refresh…</strong> reads the team again and shows who is added, removed and renamed before you save. A person who left stays in old rows, marked “not in the list”. Two people with the same name get a short ID, e.g. “Sam Lee (#3f2a)”.</p>
+    <p>Shared in Git as {sharedListsFile}. Changed by “Manage built-in lists” and by the co-owners of On-Demand pages. Removed by “Manage built-in lists” only, when no column uses the list.</p>
   </>}>
     {store.error && <Notice tone="warning">{sharedListsFile} could not be used, so the lists stay as they were: {store.error}</Notice>}
     <WriteBlocked reason={block} />

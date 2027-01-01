@@ -1,7 +1,7 @@
 import { hiddenFigure } from './onDemand.ts'
 import type { PublishedFile } from './publishData.ts'
 
-// PUB-01…PUB-15 Publishing a report page (Team Capacity, Team overview, a stream's Release page,
+// PUB-01…PUB-15 Publishing a report page (Team Capacity, a stream's Release page,
 // Backlog Health) as an interactive HTML file of the kind 'page': what the page shows when Publish now is
 // pressed — its KPI tiles and its tables — cut by the publisher's choice for people's figures. Kept free of React and of
 // the DOM so that every rule is tested on its own (tests/publish-report.test.mjs); src/publishCollect.ts reads the page,
@@ -113,7 +113,7 @@ export function reportTargetId(key: string): string {
 }
 
 // PUB-11: the published file of a report page.
-export function cutReportPage(page: CollectedPage, { name, group, month, filters, publishedBy, now, at, choices = safePeopleChoices, scheduled = false }: { name: string; group: string; month?: string; filters: PageFilter[]; publishedBy: string; now: Date; at: string; choices?: PeopleChoices; scheduled?: boolean }): PublishedFile {
+export function cutReportPage(page: CollectedPage, { name, group, month, filters, publishedBy, now, at, choices = safePeopleChoices, scheduled = false, data = '' }: { name: string; group: string; month?: string; filters: PageFilter[]; publishedBy: string; now: Date; at: string; choices?: PeopleChoices; scheduled?: boolean; data?: string }): PublishedFile {
   const people = hasPeople(page)
   const chosen = people ? readPeopleChoices(choices) : safePeopleChoices
   const notes: string[] = []
@@ -122,7 +122,7 @@ export function cutReportPage(page: CollectedPage, { name, group, month, filters
   const tableFilters = page.tables.flatMap((table) => filterText(table, chosen.names).map((entry) => `${table.name} — ${entry}`))
   const cut = [...(month ? [`Month: ${month}`] : []), ...filters.map((filter) => pageFilterText(filter, chosen.names)), ...tableFilters]
   const rows = tables.reduce((sum, table) => sum + table.rows.length, 0), all = page.tables.reduce((sum, table) => sum + table.all, 0)
-  const lines = [...notes, chartsNote(name), ...(people ? [peopleText(chosen), chosen.names ? namesWarning : chosen.hideSmall ? smallHiddenNote : smallShownNote] : []), otherNamesNote]
+  const lines = [...(data ? [data] : []), ...notes, chartsNote(name), ...(people ? [peopleText(chosen), chosen.names ? namesWarning : chosen.hideSmall ? smallHiddenNote : smallShownNote] : []), otherNamesNote]
   const report: PublishedReport = { group, ...(month ? { month } : {}), tiles, tables, ...(people ? { people: chosen } : {}) }
   return { schema: 1, kind: 'page', name, description: '', meta: { by: publishedBy, at, atIso: now.toISOString(), cut, rows, all, notes: lines, ...(scheduled ? { scheduled } : {}) }, sources: [], charts: false, page: report }
 }

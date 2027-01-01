@@ -57,7 +57,7 @@ export function GitHistoryPanel({ git }: { git: GitStorage }) {
     <input type="search" placeholder="Search…" aria-label="Search the Git history" value={search} onChange={(event) => setSearch(event.target.value)} />
     <button type="button" className="ghost" onClick={() => { setFile(''); setSearch(''); setOwner('me') }}>Reset filters</button>
   </div>
-  return <TablePanel title="Git history" info="Every save to the Git data repository, newest first: when, what, who and the email. It opens on your own changes; choose Owner → Everyone for all. Changes you made here and did not save yet are on top. Read from GitHub when this section opens; nothing is changed or kept here." count={`${shown.length} of ${all.length} changes read`}
+  return <TablePanel title="Git history" info="Every save to the Git data repository, newest first. It opens on your changes; choose Owner → Everyone for all." count={`${shown.length} of ${all.length} changes read`}
     action={<button type="button" className="ghost" disabled={busy} onClick={() => void read(file, 1)}>↻ Refresh</button>}>
     {error && <Notice tone="error">{error}</Notice>}
     <DataTable id="git-history" columns={columns} rows={shown} toolbar={toolbar} rowKey={(row) => row.sha || 'unsaved'} exportName="Git history" defaultSort={{ id: 'date', desc: true }} empty={busy ? 'Reading the Git history…' : rows.length ? chosen === 'me' && !words.length ? `None of the ${rows.length} newest changes is yours. Choose Owner → Everyone${more ? ', or read older changes' : ''}.` : 'No change matches the filters.' : 'No changes found.'} />

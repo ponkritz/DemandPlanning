@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { deleteFileAt, fileSha, readTextFile } from '../src/gitStorage.ts'
-import { isRetiredFile, staleQeLine, retiredCopyName, retiredDeleteBlock, retiredDeleteMessage, retiredFiles, retiredNotice } from '../src/retiredData.ts'
+import { isRetiredFile, retiredCopyName, retiredDeleteBlock, retiredDeleteMessage, retiredFiles, retiredNotice } from '../src/retiredData.ts'
 import { pageFor, pageGroups, pages } from '../src/pages/registry.ts'
 import { areas, defaultPolicy, parseAccess, serializeAccess } from '../src/access.ts'
 import { loadUsage, usageKey } from '../src/usageCounts.ts'
@@ -10,10 +10,10 @@ import { fakeGitHub } from '../e2e/fakeGitHub.mjs'
 // NAV-54, GIT-28: QE Mapping removed — the page is gone from the app, and the Tool Owner deletes its data file
 // (qe-mapping.json) from the Git data repository once, after Download a copy. Synthetic data only.
 
-test('NAV-54: QE Mapping is no longer a page — not in the menu, Data & governance or Ctrl K; a remembered visit to it is not counted (TC-NAV-54)', () => {
+test('NAV-54: QE Mapping is no longer a page — not in the menu, Documentation or Ctrl K; a remembered visit to it is not counted (TC-NAV-54)', () => {
   assert.equal(pages.some((page) => page.id === 'qemapping' || /qe mapping/i.test(page.label)), false, 'not in the registry the menu, Home, pins and Ctrl K are built from')
-  assert.deepEqual(pages.filter((page) => page.group === 'Data & governance').map((page) => page.label), ['Backlog Health', 'Documentation'])
-  assert.ok(pageGroups.includes('Data & governance'))
+  assert.deepEqual(pages.filter((page) => page.group === 'Documentation').map((page) => page.label), ['Role Guides', 'Tool Documentation'])
+  assert.ok(pageGroups.includes('Documentation'))
   const stored = { [usageKey]: JSON.stringify({ enabled: true, counts: { qemapping: 4, board: 2 } }) }
   const usage = loadUsage({ getItem: (key) => stored[key] ?? null })
   assert.deepEqual(usage.counts, { board: 2 }, 'a count kept for the removed page is dropped')
@@ -26,9 +26,6 @@ test('GIT-28: only the retired files can be deleted this way; the notice, the co
   assert.equal(retiredNotice(retiredFiles[0]), 'qe-mapping.json is no longer used by the app — Delete it from Git')
   assert.equal(retiredCopyName(retiredFiles[0], new Date('2026-11-25T10:00:00Z')), 'qe-mapping-copy-2026-11-25.json')
   assert.equal(retiredDeleteMessage(retiredFiles[0]), 'Delete qe-mapping.json: no longer used by the app (QE Mapping removed)')
-  assert.equal(staleQeLine([]), '', 'every bulk Epic has its QE page')
-  assert.equal(staleQeLine(['Epic #13946 (DP)']), 'Set the QE page in each bulk Epic\'s Feature setup first: Epic #13946 (DP) still uses the old QE Mapping columns only.')
-  assert.equal(staleQeLine(['Epic #13946 (DP)', 'Epic #21000 (IOCC)']), 'Set the QE page in each bulk Epic\'s Feature setup first: Epic #13946 (DP), Epic #21000 (IOCC) still use the old QE Mapping columns only.')
 })
 
 test('GIT-28: Delete it from Git is blocked without Git, in View as, with the synthetic sample, with a read-only token, for anyone but the Tool Owner and before Download a copy (TC-GIT-23)', () => {
@@ -67,9 +64,9 @@ test('GIT-28: the file is deleted in one commit at the version downloaded; a fil
 })
 
 // NAV-65: Baselines removed (product owner, 18 Dec 2026) — the page and its Home tile are gone; its data stays in Git.
-test('NAV-65: Baselines is no longer a page — not in the menu, Data & governance or the page search; a remembered visit or a key of it names no page (TC-NAV-65)', () => {
+test('NAV-65: Baselines is no longer a page — not in the menu, Documentation or the page search; a remembered visit or a key of it names no page (TC-NAV-65)', () => {
   assert.equal(pages.some((page) => page.id === 'baselines' || /baseline/i.test(page.label)), false, 'not in the registry the menu, Home, pins and Ctrl K are built from')
-  assert.deepEqual(pages.filter((page) => page.group === 'Data & governance').map((page) => page.id), ['health', 'docs'])
+  assert.deepEqual(pages.filter((page) => page.group === 'Documentation').map((page) => page.id), ['roles', 'docs'])
   assert.equal(pageFor('baselines'), null, 'an old link or remembered page of it opens Home')
   const stored = { [usageKey]: JSON.stringify({ enabled: true, counts: { baselines: 9, health: 2 } }) }
   assert.deepEqual(loadUsage({ getItem: (key) => stored[key] ?? null }).counts, { health: 2 }, 'a count kept for the removed page is dropped')

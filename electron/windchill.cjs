@@ -11,6 +11,9 @@ function windchillUrl(request) {
   return new URL(request.servicePath, host.origin)
 }
 
+// A server that does not answer never leaves a test or a search waiting: one minute per request, its body included.
+const withTimeout = (fetch, ms = 60_000) => (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(ms) })
+
 async function testWindchill(request, fetch) {
   const url = windchillUrl(request)
   let response
@@ -26,7 +29,7 @@ async function testWindchill(request, fetch) {
   // Read as text, so a non-JSON answer can be described: an XML service list is accepted; anything else is reported
   // with its type, final address and page title (a sign-in page, or REST not enabled at this path).
   let text = ''
-  try { text = await response.text() } catch { text = '' }
+  try { text = await response.text() } catch (error) { return { ok: false, status: response.status, message: `The answer of ${url.host} stopped halfway: ${error instanceof Error ? error.message : 'network error'}. Try again.`, services: [] } }
   let body
   try { body = JSON.parse(text) } catch {
     const collections = [...text.matchAll(/<collection[^>]*href="([^"]+)"/gi)].map((match) => match[1])
@@ -75,11 +78,11 @@ async function queryWindchill(request, fetch) {
     if (/html/i.test(type)) throw new Error(`Windchill answered with a web page, not results (a sign-in page). ${signInHint}`)
     const body = await response.json()
     if (!Array.isArray(body?.value)) throw new Error('Windchill answered without a list of results; check the object type.')
-    rows.push(...body.value)
-    if (rows.length > 20000) throw new Error('The search returned more than 20,000 results. Narrow the filters.')
+    if (rows.length + body.value.length > 20000) throw new Error('The search returned more than 20,000 results. Narrow the filters.')
+    for (const row of body.value) rows.push(row)
     next = typeof body['@odata.nextLink'] === 'string' ? new URL(body['@odata.nextLink'], url).href : ''
   }
   return { rows }
 }
 
-module.exports = { windchillUrl, testWindchill, queryWindchill }
+module.exports = { withTimeout, windchillUrl, testWindchill, queryWindchill }

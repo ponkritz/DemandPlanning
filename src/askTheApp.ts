@@ -8,7 +8,7 @@ import { abbreviations, comparison, nearest, readPhrases, synonyms } from './ask
 // HLP-01…HLP-10: Ask the app — answers to "how do I…", "where do I find…" and "what can the app do?" from the app's own
 // documents of this build (the User guide first, then the README and the requirements), found by their words in the
 // browser. Nothing leaves the computer: no server, no AI model, no key. An answer is the documents' own passages as
-// plain text (never HTML), each with where it comes from, the section of the Documentation page it opens and the pages
+// plain text (never HTML), each with where it comes from, the section of the Tool Documentation page it opens and the pages
 // of the app it names.
 
 export interface AskSource { file: string; label: string; source: string; weight: number; inDocs: boolean }
@@ -34,7 +34,7 @@ export interface Passages { kind: 'passages'; hits: AskHit[]; compared?: true; c
 export type AskAnswer = Guidance | Passages | { kind: 'capabilities'; intro?: AskHit; features: string[] } | { kind: 'none' }
 
 // HLP-02: the sources in order of preference; the weight favours the User guide when two passages match as well.
-export const askSourceWeights: Record<string, number> = { 'USER-GUIDE.md': 1, 'README.md': 0.6, 'REQUIREMENTS-SPECIFICATION.md': 0.35 }
+export const askSourceWeights: Record<string, number> = { 'USER-GUIDE.md': 1, 'README.md': 0.6, 'REQUIREMENTS-SPECIFICATION.md': 0.25 }
 export const maxPassageChars = 900
 // HLP-04: the weight of a passage under a release-history heading of the User guide.
 export const whatsNewWeight = 0.3
@@ -89,7 +89,7 @@ export const isRetired = (raw: string, title = '') => /^\s*(?:\*\(retired\b|[*_]
 
 // HLP-02: a document → passages. A passage starts at a heading or at a paragraph that begins with a bold lead-in
 // (and, in the README, at each item of a list with bold-led items), and holds the paragraphs, lists and tables that follow; its anchor
-// is its heading's id on the Documentation page (the same ids, the whole document parsed at once). The User guide's
+// is its heading's id on the Tool Documentation page (the same ids, the whole document parsed at once). The User guide's
 // Contents is left out (a list of links that would match every question); a requirements row is a passage of its own.
 export function splitDocument(doc: AskSource): Passage[] {
   const blocks: Block[] = parseMarkdown(doc.source)
@@ -425,7 +425,7 @@ export function targetsOf(raw: string, limit = maxHits): AskTarget[] {
   }
   const menu = pages.filter((entry) => !entry.hidden && entry.id !== 'admin')
   for (const match of raw.matchAll(/\*\*([^*]+?)\*\*/g)) {
-    // "**Backlog Health**", or a path "**Data & governance → Backlog Health**" whose last part is a page of the menu.
+    // "**Backlog Health**", or a path "**Data Insights → Backlog Health**" whose last part is a page of the menu.
     const bold = plain(match[1]).replace(/[.:]$/, '')
     const last = bold.split(' → ').pop() ?? bold
     const entry = menu.find((page) => page.label === last && (last === bold || !/^(Admin|Settings)$/.test(bold.split(' → ')[0])))
@@ -583,7 +583,7 @@ function direct(index: AskIndex, question: string, help: Guidance | undefined): 
     const intro = index.purpose ? { ...passageHit(index.purpose), score: 0 } : undefined
     return { kind: 'capabilities', features: index.features, ...(intro ? { intro } : {}) }
   }
-  // HLP-19: "difference between Team overview and Team Capacity": both, side by side.
+  // HLP-19: "difference between Pulse Check and Team Capacity": both, side by side.
   const both = comparisonAnswer(index, question)
   if (both) return both
   // HLP-17: "concept of Time Writing", "what is Pulse Check", "how does Tool Validations work": the concept first. A fixed

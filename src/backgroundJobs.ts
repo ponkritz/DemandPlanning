@@ -19,6 +19,10 @@ const listeners = new Set<() => void>()
 const emit = () => { for (const listener of listeners) listener() }
 const update = (id: number, change: Partial<Job>) => { jobs = jobs.map((job) => job.id === id ? { ...job, ...change } : job); emit() }
 
+// The list keeps every running job and the newest 20 finished ones.
+export const maxFinishedJobs = 20
+const capped = (list: Job[]) => { let finished = 0; return list.filter((job) => job.state === 'running' || ++finished <= maxFinishedJobs) }
+
 export const listJobs = () => jobs
 export function subscribeJobs(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener) } }
 export const isRunning = (key: string) => jobs.some((job) => job.key === key && job.state === 'running')
@@ -31,7 +35,7 @@ export function runInBackground(key: string, label: string, work: (progress: (te
   const id = nextId++
   const controller = new AbortController()
   const job: Job = { id, key, label, state: 'running', detail: 'Starting…', started: now(), ...(stoppable ? { stop: () => { controller.abort(); update(id, { stop: undefined, detail: 'Stopping after the current step…' }) } } : {}) }
-  jobs = [job, ...jobs].slice(0, 20)
+  jobs = capped([job, ...jobs])
   emit()
   void (async () => {
     try {
@@ -47,7 +51,7 @@ export function runInBackground(key: string, label: string, work: (progress: (te
 export function recordJob(key: string, label: string, result: JobResult, now = Date.now): number {
   const id = nextId++, at = now()
   const job: Job = { id, key, label, state: result.failed ? 'error' : 'done', detail: result.text, started: at, finished: at }
-  jobs = [job, ...jobs].slice(0, 20)
+  jobs = capped([job, ...jobs])
   emit()
   return id
 }

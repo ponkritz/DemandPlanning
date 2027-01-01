@@ -116,6 +116,9 @@ export function templateChoices(shared: EpicSetupFile | null | undefined, mine: 
     mine: [...mine].sort((a, b) => a.title.localeCompare(b.title)),
   }
 }
+// What a template would replace: the title or description a person typed (not what the template before it filled in).
+export const templateReplaces = (now: { title: string; description: string }, filled: { title: string; description: string } | null) => [now.title.trim() && now.title !== filled?.title ? 'title' : '', now.description.trim() && now.description !== filled?.description ? 'description' : ''].filter(Boolean).join(' and the ')
+export const replaceQuestion = (typed: string) => ({ title: 'Replace what you typed?', body: `The template replaces the ${typed} you typed.`, action: 'Use the template' })
 export const choiceKey = (source: 'shared' | 'mine', id: string) => `${source}:${id}`
 export function findChoice(choices: TemplateChoices, key: string): StoryTemplateItem | undefined {
   const [source, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)]

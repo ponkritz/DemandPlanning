@@ -40,10 +40,16 @@ test('background jobs: a failed result or a thrown error marks the job; Clear fi
   resetJobs()
 })
 
-import { recordJob } from '../src/backgroundJobs.ts'
+import { maxFinishedJobs, recordJob } from '../src/backgroundJobs.ts'
 test('QV-63: an instant result is a finished entry — done or to check — without blocking a job of the same key (TC-QV-44)', async () => {
   resetJobs()
   let release
+  runInBackground('windchill:a', 'Fetch from Windchill · S&S IT', () => new Promise((resolve) => { release = resolve }))
+  // The list is cut at 20 finished entries; a running job stays, however old it is.
+  for (let at = 0; at < 30; at += 1) recordJob(`import:${at}`, `Import ${at}`, { text: 'Done.' }, () => at)
+  assert.equal(listJobs().length, maxFinishedJobs + 1)
+  assert.equal(isRunning('windchill:a'), true, 'the running job is not cut')
+  resetJobs()
   runInBackground('windchill:a', 'Fetch from Windchill · S&S IT', () => new Promise((resolve) => { release = resolve }))
   const id = recordJob('windchill:a', 'Import Windchill export · S&S IT', { text: '12 results imported from sit.csv.' }, () => 1000)
   assert.equal(typeof id, 'number')

@@ -89,8 +89,10 @@ test('TC-CON-68: the Tool Owner removes an Other view for everyone — the next 
   // The Tool Owner removes Supplier X: the pop-up says whom it affects and that My views and PATs are not touched.
   const owner = await open(gh, 'owner@example.com')
   await until(async () => (await ids(owner.page)).includes('supplier-x'), 'the Other views for the Tool Owner')
+  // CON-263: his start first moves the data of his own views to his own folder.
+  await until(() => gh.read('azure-data/supplier-x.json') === null, 'the data in his own folder')
   const dialog = await forEveryone(owner.page, 'Supplier X', 'Remove for everyone…')
-  assert.match(await text(dialog), /everyone who uses the shared setup in Git \(example\/storage\) — the app cannot tell how many people that is.*My views.*PATs are not touched/)
+  assert.match(await text(dialog), /everyone who uses the shared setup in Git \(example\/storage\)\..*My views.*PATs are not touched/)
   if (shots) { mkdirSync(shots, { recursive: true }); await owner.page.screenshot({ path: `${shots}/remove-for-everyone-confirm-1440-light.png` }) }
   await dialog.getByRole('button', { name: 'Remove for everyone' }).click()
   await owner.page.getByText(/“Supplier X” removed for everyone/).waitFor()
@@ -99,7 +101,7 @@ test('TC-CON-68: the Tool Owner removes an Other view for everyone — the next 
   const markers = JSON.parse(gh.read('azure-views-removed.json')).removed
   assert.deepEqual(markers.map((entry) => [entry.id, entry.mode, entry.by]), [['supplier-x', 'remove', 'owner@example.com']])
   assert.ok(gh.read(markers[0].backup), 'a backup of its definition is in Git')
-  assert.ok(gh.read('azure-data/supplier-x.json'), 'Remove keeps its data file')
+  assert.ok(gh.read('other-views/owner@example.com/supplier-x.json'), 'Remove keeps its data file')
   for (const path of ['other-views/owner@example.com.json', 'azure-views-removed.json', markers[0].backup]) assert.equal(gh.read(path).includes('synthetic-onprem-pat'), false, `no PAT in ${path}`)
   assert.equal((await ids(owner.page)).includes('supplier-x'), false, 'removed in the Tool Owner’s browser too')
 
@@ -143,14 +145,16 @@ test('TC-CON-69: Delete for everyone lists and deletes the view’s data file in
   const gh = fakeGitHub({ files: { 'access.json': serializeAccess(policy), 'other-views/owner@example.com.json': ownFile('owner@example.com', [audit, kept]), 'azure-data/audit-y.json': snapshot(audit), 'azure-data/kept-z.json': snapshot(kept) } })
   const owner = await open(gh, 'owner@example.com')
   await until(async () => (await ids(owner.page)).includes('audit-y'), 'his Other views')
+  // CON-263: his start first moves the data of his own views to his own folder.
+  await until(() => gh.read('azure-data/kept-z.json') === null, 'the data in his own folder')
   const dialog = await forEveryone(owner.page, 'Audit Y', 'Delete for everyone…')
   await dialog.locator('.remove-for-everyone-files').waitFor()
-  assert.deepEqual(await dialog.locator('.remove-for-everyone-files li').allInnerTexts(), ['azure-data/audit-y.json'])
+  assert.deepEqual(await dialog.locator('.remove-for-everyone-files li').allInnerTexts(), ['other-views/owner@example.com/audit-y.json'])
   await dialog.getByRole('button', { name: 'Delete for everyone' }).click()
-  await owner.page.getByText(/“Audit Y” deleted for everyone.*Deleted in Git: azure-data\/audit-y\.json/).waitFor()
-  assert.equal(gh.read('azure-data/audit-y.json'), null, 'its data file is deleted')
-  assert.ok(gh.read('azure-data/kept-z.json'), 'another view keeps its data')
-  assert.deepEqual(JSON.parse(gh.read('azure-views-removed.json')).removed.map((entry) => [entry.id, entry.mode, entry.files]), [['audit-y', 'delete', ['azure-data/audit-y.json']]])
+  await owner.page.getByText(/“Audit Y” deleted for everyone.*Deleted in Git: other-views\/owner@example\.com\/audit-y\.json/).waitFor()
+  assert.equal(gh.read('other-views/owner@example.com/audit-y.json'), null, 'its data file is deleted')
+  assert.ok(gh.read('other-views/owner@example.com/kept-z.json'), 'another view keeps its data')
+  assert.deepEqual(JSON.parse(gh.read('azure-views-removed.json')).removed.map((entry) => [entry.id, entry.mode, entry.files]), [['audit-y', 'delete', ['other-views/owner@example.com/audit-y.json']]])
   // Another computer that still has the deleted view (an earlier start) loses it, and the on-prem data in Git does not add it back.
   const late = await open(gh, 'owner@example.com', [{ ...audit, token: '' }])
   await late.page.locator('.views-removed-note').waitFor()

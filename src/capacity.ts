@@ -1,4 +1,6 @@
 import type { AzureWorkItem } from './domain'
+import { itemIndex, parentsOf, type ItemIndex } from './itemChain.ts'
+import { calendarCovers, calendarDaysFor, calendarMonth, countedDays, normalizeHolidayCalendar, type CalendarDay } from './holidayCalendar.ts'
 import { isMonthTask, timeWritingMonth, workingDays } from './azureInsights.ts'
 import { isMine, type Me } from './myWork.ts'
 import { isAdhocTagged, isImportedRow } from './adhocFigures.ts'
@@ -6,8 +8,9 @@ import { absenceKindBy, defaultBucketRules, isNpraTaskBy, isTrainingTaggedBy, is
 import { normalizeInsightThresholds, type InsightThresholds } from './insightThresholds.ts'
 import { storedSpeedThresholds, type SpeedThresholds } from './connectionSpeed.ts'
 // CAP-75: a saved default may be any built-in (v1, v2, v3) or a profile of one's own.
+import { defaultActualsLockDay, defaultPlanLockDay } from './planningLock.ts'
 import { currentProfileId, deductionsProfileId, oldProfileId } from './calculationProfiles.ts'
-import { activeFigureLock, addHours, applyProfile, groupUtilization, type FormulaFigureSet, defaultProfile, emptyCalcInputs, normalizeCalculationProfiles, normalizeFigureLocks, normalizeProfileTerms, profileFormula, type ProfileTerms, type BucketHours, type BucketKey, type CalcInputs, type CalculationProfile, type FigureLock } from './calculationProfiles.ts'
+import { activeFigureLock, damagedLocks, addHours, applyProfile, groupUtilization, type FormulaFigureSet, defaultProfile, emptyCalcInputs, normalizeCalculationProfiles, normalizeFigureLocks, normalizeProfileTerms, profileFormula, type ProfileTerms, type BucketHours, type BucketKey, type CalcInputs, type CalculationProfile, type FigureLock } from './calculationProfiles.ts'
 
 // Capacity model for the selected month. Source rows are the Tasks whose title starts or ends with the month and year
 // ("October 2026 | …", any delimiter), under any story; absence is everything under the
@@ -21,8 +24,8 @@ export type SharedTimeScope = 'everyone' | Region
 export interface SharedTimeRule { id: number; kind: SharedTimeKind; scope: SharedTimeScope; label?: string }
 // NPRA (non-project related activities: internal meetings such as stand-ups, special projects and town halls, and
 // trainings such as white belt, AI and Cornerstone): a Task is NPRA when it or an ancestor carries a tag starting with
-// "NPRA" ("NPRA", "NPRA Hours", "NPRA - Training") or "Training" (CAP-32). The hours booked on NPRA Tasks come off the person's available
-// hours (only what is booked, nothing is reserved up front) and are tracked against npraHoursPerMonth (20 by default),
+// "NPRA" ("NPRA", "NPRA Hours", "NPRA - Training") or "Training" (CAP-32). The hours booked on NPRA Tasks count as
+// utilized hours (CAP-13, CAP-38; a calculation profile can set this) and are tracked against npraHoursPerMonth (20 by default),
 // the maximum per person per month; hours over it are flagged. 0 tracks without a maximum.
 // defaultJoinedOn: the Time tracking started of everyone without their own (YYYY-MM-DD; '' for none): months before it give them no
 // capacity (CAP-15).
@@ -30,14 +33,18 @@ export interface SharedTimeRule { id: number; kind: SharedTimeKind; scope: Share
 // open), an early lock per month, and the reason and who changed it — kept with the capacity settings in Git.
 // CAP-36: hours every person keeps for standard activities, deducted from the Old Calculation Net Capacity; the total
 // is the sum of the breakup lines (one set for everyone and every month, shared in Git with the capacity settings).
+// A number as people write it: a finite number or a plain decimal text; '0x10', '1e3' and true are none.
+export const plainDecimal = (value: unknown) => typeof value === 'number' ? value : typeof value === 'string' && /^\s*-?\d+(\.\d+)?\s*$/.test(value) ? Number(value) : NaN
+const hoursLineValid = (raw: unknown) => { const hours = plainDecimal((raw as { hours?: unknown } | null)?.hours); return Number.isFinite(hours) && hours >= 0 && hours <= 744 }
 export interface StandardHourLine { label: string; hours: number }
 export const defaultStandardHours: StandardHourLine[] = [{ label: 'Standard hours', hours: 32 }]
 export function normalizeStandardHours(value: unknown): StandardHourLine[] {
-  if (!Array.isArray(value)) return defaultStandardHours.map((line) => ({ ...line }))
+  // An empty list is 0 h (the breakup was emptied); a list without one usable line is not: the default applies (SET-81 names it).
+  if (!Array.isArray(value) || (value.length > 0 && !value.some(hoursLineValid))) return defaultStandardHours.map((line) => ({ ...line }))
   return value.slice(0, 20).flatMap((raw) => {
     const entry = (raw && typeof raw === 'object' ? raw : {}) as { label?: unknown; hours?: unknown }
-    const hours = Number(entry.hours)
-    if (!Number.isFinite(hours) || hours < 0 || hours > 744) return []
+    if (!hoursLineValid(raw)) return []
+    const hours = plainDecimal(entry.hours)
     const label = typeof entry.label === 'string' && entry.label.trim() ? entry.label.trim().slice(0, 80) : 'Standard hours'
     return [{ label, hours: Math.round(hours * 100) / 100 }]
   })
@@ -52,7 +59,7 @@ function normalizeTeamCapacityDeductions(value: unknown): TeamCapacityDeductions
   const input = value as Record<string, unknown>
   const hours = (key: keyof TeamCapacityDeductions) => {
     const raw = input[key]
-    const number = typeof raw === 'number' || typeof raw === 'string' ? Number(raw) : 0
+    const number = plainDecimal(raw)
     return Number.isFinite(number) && number > 0 ? number : 0
   }
   const deductions = { travel: hours('travel'), breaks: hours('breaks'), meetings: hours('meetings') }
@@ -66,8 +73,10 @@ export interface CapacitySettings { teamCapacityDeductions?: TeamCapacityDeducti
   profileTerms?: ProfileTerms
   // CAP-46: the words and tags that decide absence kinds, training and other NPRA (built-in ones when unset).
   bucketRules?: BucketRules
-  // CAP-47: the insight thresholds of Team overview (built-in values when unset).
+  // CAP-47: the insight thresholds of Team Capacity (built-in values when unset).
   insightThresholds?: InsightThresholds
+  // CAP-132: the public holidays and wellness days per region, by date.
+  holidayCalendar?: CalendarDay[]
   // SPD-05: the Connection speed thresholds (built-in values when unset; a value outside its range is dropped when read).
   connectionSpeed?: SpeedThresholds
   // CAP-50: the team roles and app access roles left out of capacity (built-in: Lead, Manager; People Manager).
@@ -105,9 +114,18 @@ export const resourceRoles = ['QE', 'QMS', 'CAPA', 'Lead', 'Manager'] as const
 export type ResourceRole = typeof resourceRoles[number]
 // removed (CAP-33): taken out of Admin → People & access → People and out of every capacity figure (their hours too); restorable.
 // CAP-49: email links the person (Azure DevOps display name) to their app access (access.json is keyed by email).
-export interface ResourceProfile { region?: Region; role?: ResourceRole; reportsTo?: string; peopleManager?: boolean; joinedOn?: string; leftOn?: string; listed?: 'team' | 'added'; removed?: boolean; email?: string }
+export interface ResourceProfile { region?: Region; role?: ResourceRole; reportsTo?: string; peopleManager?: boolean; joinedOn?: string; leftOn?: string; listed?: 'team' | 'added'; removed?: boolean; email?: string; sample?: boolean }
+// An impossible day (2026-13-01) is no day, never an error (KB-413).
 const isDay = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value)
 
+// SMP-10: a person of the synthetic sample is never part of the shared data; withoutSample takes the sample's people and
+// release documents out of the state when real data replaces the sample.
+export const realProfiles = <P extends { sample?: boolean }>(profiles: Record<string, P>): Record<string, P> => Object.fromEntries(Object.entries(profiles).filter(([, profile]) => !profile.sample))
+export function withoutSample<T extends { resourceProfiles?: Record<string, { sample?: boolean }>; releaseSource?: { sample?: boolean } }>(draft: T): T {
+  if (draft.resourceProfiles) draft.resourceProfiles = realProfiles(draft.resourceProfiles)
+  if (draft.releaseSource?.sample) delete draft.releaseSource
+  return draft
+}
 export function normalizeProfiles(value: unknown): Record<string, ResourceProfile> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
   const result: Record<string, ResourceProfile> = {}
@@ -123,6 +141,7 @@ export function normalizeProfiles(value: unknown): Record<string, ResourceProfil
     if (isDay(input.leftOn) && !(profile.joinedOn && input.leftOn < profile.joinedOn)) profile.leftOn = input.leftOn
     if (input.listed === 'team' || input.listed === 'added') profile.listed = input.listed
     if (input.removed === true) profile.removed = true
+    if (input.sample === true) profile.sample = true
     if (typeof input.email === 'string' && /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(input.email.trim())) profile.email = input.email.trim().toLowerCase()
     if (Object.keys(profile).length) result[name] = profile
   }
@@ -133,10 +152,11 @@ export function normalizeProfiles(value: unknown): Record<string, ResourceProfil
 // that region's holidays; its month Tasks apply to everyone mapped to the region instead of to the assignee.
 export function holidayRegion(title: string): Region | null {
   if (!/\bholidays?\b/i.test(title)) return null
-  if (/\bindia\b/i.test(title) || /\bIN\b/.test(title)) return 'India'
-  if (/\b(netherlands|holland|dutch)\b/i.test(title) || /\bNL\b/.test(title)) return 'Netherlands'
-  if (/\b(united states|usa)\b/i.test(title) || /\bUS\b/.test(title)) return 'US'
-  return null
+  // A country by its name anywhere, or by its code: set apart by a separator (any case), or in capitals next to the
+  // holiday words ("NL Public Holidays", "Holidays US 2026"). "Holidays IN the summer" names none; two countries: none.
+  const named = (name: RegExp, code: string) => name.test(title) || new RegExp(`(?:^|[-–—|:,/([])\\s*${code}\\s*(?:$|[-–—|:,/)\\]])`, 'i').test(title) || new RegExp(`^${code}\\s|\\s${code}\\s*(?:$|[-–—|:,/)\\]\\d])`).test(title)
+  const found: Region[] = [...(named(/\bindia\b/i, 'IN') ? ['India' as const] : []), ...(named(/\b(netherlands|holland|dutch)\b/i, 'NL') ? ['Netherlands' as const] : []), ...(named(/\b(united states|usa)\b/i, 'US') ? ['US' as const] : [])]
+  return found.length === 1 ? found[0] : null
 }
 
 // Working days (Monday–Friday) of a month that fall within a person's employment, joining and leaving days included.
@@ -155,7 +175,7 @@ export function employedDays(month: string, profile?: Pick<ResourceProfile, 'joi
 // adhocPlanned / adhocWork (CAP-86): the part of planned / work on month Tasks tagged ad-hoc (absent in figures locked before).
 export interface StreamLoad { key: string; epic?: AzureWorkItem; title: string; work: number; planned: number; tasks: number; adhocPlanned?: number; adhocWork?: number }
 // npra: hours booked on NPRA Tasks; npraAllowance: the per-person allowance; npraOver: hours over it (0 within it);
-// npraDeducted: what comes off the funded hours — the booked NPRA hours.
+// npraDeducted: the NPRA hours a calculation profile takes off the capacity (0 in the built-in profiles).
 export interface PersonLoad {
   name: string; employedDays: number; funded: number; absence: number; absenceByKind: Record<AbsenceKind, number>; reserved: number; available: number
   npra: number; npraPlanned: number; npraTasks: number; npraAllowance: number; npraOver: number; npraDeducted: number
@@ -181,10 +201,10 @@ export interface StreamSummary extends StreamLoad { people: number; features: nu
 
 type ThresholdKey = 'absenceEpicId' | 'hoursPerDay' | 'overloadedAt' | 'availableBelow' | 'npraHoursPerMonth'
 // The default Time tracking started: a valid day, '' when cleared, else the built-in default (1 May 2026).
-const defaultJoinedOf = (value: unknown) => value === '' ? '' : typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value) ? value : defaultCapacitySettings.defaultJoinedOn!
+const defaultJoinedOf = (value: unknown) => value === '' ? '' : isDay(value) ? value : defaultCapacitySettings.defaultJoinedOn!
 export function normalizeCapacitySettings(value: unknown): CapacitySettings {
   const input = (value && typeof value === 'object' ? value : {}) as Partial<Record<ThresholdKey, unknown>>
-  const number = (key: ThresholdKey, min: number) => { const candidate = Number(input[key]); return Number.isFinite(candidate) && candidate >= min ? candidate : defaultCapacitySettings[key] }
+  const number = (key: ThresholdKey, min: number) => { const candidate = plainDecimal(input[key]); return Number.isFinite(candidate) && candidate >= min ? candidate : defaultCapacitySettings[key] }
   const sharedTime = normalizeSharedTime((value as { sharedTime?: unknown } | null)?.sharedTime)
   const settings = { absenceEpicId: Math.trunc(number('absenceEpicId', 1)), hoursPerDay: number('hoursPerDay', 0.25), overloadedAt: number('overloadedAt', 1), availableBelow: number('availableBelow', 0), npraHoursPerMonth: number('npraHoursPerMonth', 0), defaultJoinedOn: defaultJoinedOf((value as { defaultJoinedOn?: unknown } | null)?.defaultJoinedOn), ...(sharedTime.length ? { sharedTime } : {}) }
   const locks = normalizeLocks(value)
@@ -208,19 +228,46 @@ export function normalizeCapacitySettings(value: unknown): CapacitySettings {
   const figureLocks = normalizeFigureLocks(raw.figureLocks)
   const actualsNotUpdatedBelow = actualsBelowOf((value as { actualsNotUpdatedBelow?: unknown } | null)?.actualsNotUpdatedBelow)
   const planningNotCompletedBelow = actualsBelowOf((value as { planningNotCompletedBelow?: unknown } | null)?.planningNotCompletedBelow)
-  const withLocks = { ...settings, ...locks, ...(deductions ? { teamCapacityDeductions: deductions } : {}), ...(Array.isArray(standard) ? { standardHours: normalizeStandardHours(standard) } : {}), ...(oldCalcExcludedScopes.length ? { oldCalcExcludedScopes } : {}), ...(calculationProfiles.length ? { calculationProfiles } : {}), ...(defaultProfileId ? { defaultProfileId, ...(raw.defaultChosenWithV3 === true ? { defaultChosenWithV3: true } : {}) } : {}), ...(Object.keys(figureLocks).length ? { figureLocks } : {}), ...(bucketRules ? { bucketRules } : {}), ...(insightThresholds ? { insightThresholds } : {}), ...(connectionSpeed ? { connectionSpeed } : {}), ...(capacityRoles ? { capacityRoles } : {}), ...(profileTerms ? { profileTerms } : {}), ...(actualsNotUpdatedBelow != null ? { actualsNotUpdatedBelow } : {}), ...(planningNotCompletedBelow != null ? { planningNotCompletedBelow } : {}) }
-  return withLocks.availableBelow < withLocks.overloadedAt ? withLocks : { ...withLocks, availableBelow: defaultCapacitySettings.availableBelow, overloadedAt: defaultCapacitySettings.overloadedAt }
+  const holidayCalendar = normalizeHolidayCalendar((value as { holidayCalendar?: unknown } | null)?.holidayCalendar)
+  const withLocks = { ...settings, ...locks, ...(holidayCalendar.length ? { holidayCalendar } : {}), ...(deductions ? { teamCapacityDeductions: deductions } : {}), ...(Array.isArray(standard) ? { standardHours: normalizeStandardHours(standard) } : {}), ...(oldCalcExcludedScopes.length ? { oldCalcExcludedScopes } : {}), ...(calculationProfiles.length ? { calculationProfiles } : {}), ...(defaultProfileId ? { defaultProfileId, ...(raw.defaultChosenWithV3 === true ? { defaultChosenWithV3: true } : {}) } : {}), ...(Object.keys(figureLocks).length ? { figureLocks } : {}), ...(bucketRules ? { bucketRules } : {}), ...(insightThresholds ? { insightThresholds } : {}), ...(connectionSpeed ? { connectionSpeed } : {}), ...(capacityRoles ? { capacityRoles } : {}), ...(profileTerms ? { profileTerms } : {}), ...(actualsNotUpdatedBelow != null ? { actualsNotUpdatedBelow } : {}), ...(planningNotCompletedBelow != null ? { planningNotCompletedBelow } : {}) }
+  // The two limits must be in order: the one that does not fit with the built-in other one is replaced, not both.
+  const { availableBelow, overloadedAt } = withLocks
+  if (availableBelow < overloadedAt) return withLocks
+  if (overloadedAt > defaultCapacitySettings.availableBelow) return { ...withLocks, availableBelow: defaultCapacitySettings.availableBelow }
+  return { ...withLocks, overloadedAt: Math.max(defaultCapacitySettings.overloadedAt, availableBelow + 1) }
 }
+// SET-81: the stored capacity values that were not usable, so another value is used instead (normalizeCapacitySettings):
+// each with its name as Admin shows it, the stored value and the value used. A missing value (an older file) is none.
+export interface ReplacedValue { label: string; stored: string; used: string }
+const plain = (value: unknown) => { const text = typeof value === 'string' ? value : JSON.stringify(value) ?? String(value); return text.length > 40 ? `${text.slice(0, 40)}…` : text || 'empty' }
+export function replacedCapacityValues(value: unknown): ReplacedValue[] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return []
+  const raw = value as Record<string, unknown>, used = normalizeCapacitySettings(value)
+  const number = (key: keyof CapacitySettings, label: string, fallback?: number): ReplacedValue[] => {
+    const now = (used[key] as number | undefined) ?? fallback
+    return raw[key] === undefined || (raw[key] !== null && raw[key] !== '' && Number(raw[key]) === now) ? [] : [{ label, stored: plain(raw[key]), used: String(now) }]
+  }
+  return [
+    ...number('hoursPerDay', 'Funded hours per day'), ...number('absenceEpicId', 'Team Holidays and Training Epic'),
+    ...number('overloadedAt', 'Overloaded above (%)'), ...number('availableBelow', 'Has capacity below (%)'), ...number('npraHoursPerMonth', 'NPRA maximum (h)'),
+    ...number('planningNotCompletedBelow', 'Planning not completed below (%)', defaultPlanningNotCompletedBelow), ...number('actualsNotUpdatedBelow', 'Actuals not completed below (%)', defaultActualsNotUpdatedBelow),
+    ...number('planLockDay', 'Last day to update the plan', defaultPlanLockDay), ...number('actualsLockDay', 'Last day to update actuals', defaultActualsLockDay),
+    ...(Array.isArray(raw.standardHours) ? raw.standardHours.filter((line) => !hoursLineValid(line)).map((line) => ({ label: 'Standard hours line', stored: plain(line), used: `a total of ${standardHoursTotal(used.standardHours)} h` })) : []),
+    ...(raw.teamCapacityDeductions && typeof raw.teamCapacityDeductions === 'object' ? (['travel', 'breaks', 'meetings'] as const).flatMap((key) => { const stored = (raw.teamCapacityDeductions as Record<string, unknown>)[key], hours = plainDecimal(stored); return stored === undefined || (Number.isFinite(hours) && hours >= 0) ? [] : [{ label: `Standard deductions, ${key}`, stored: plain(stored), used: '0 h' }] }) : []),
+    ...damagedLocks(raw.figureLocks).map((entry) => ({ label: `Locked figures of ${entry.month}`, stored: `${entry.count} unreadable figure${entry.count === 1 ? '' : 's'}`, used: '0' })),
+    ...(raw.defaultJoinedOn !== undefined && raw.defaultJoinedOn !== used.defaultJoinedOn ? [{ label: 'Time tracking started', stored: plain(raw.defaultJoinedOn), used: plain(used.defaultJoinedOn) }] : []),
+  ]
+}
+export const replacedText = (list: ReplacedValue[]) => list.map((entry) => `${entry.label}: ${entry.stored} is not valid, ${entry.used} is used`).join('; ')
 const lockDay = (value: unknown) => { const day = Number(value); return Number.isInteger(day) && day >= 1 && day <= 28 ? day : undefined }
-const isLockDate = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value)
 function normalizeLocks(value: unknown) {
   const input = (value && typeof value === 'object' ? value : {}) as { planLockDay?: unknown; actualsLockDay?: unknown; monthLocks?: unknown }
   const monthLocks: Record<string, MonthLock> = {}
   if (input.monthLocks && typeof input.monthLocks === 'object' && !Array.isArray(input.monthLocks)) for (const [month, raw] of Object.entries(input.monthLocks as Record<string, unknown>)) {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !raw || typeof raw !== 'object') continue
     const entry = raw as Record<string, unknown>, lock: MonthLock = {}
-    if (isLockDate(entry.planOn)) lock.planOn = entry.planOn
-    if (isLockDate(entry.actualsOn)) lock.actualsOn = entry.actualsOn
+    if (isDay(entry.planOn)) lock.planOn = entry.planOn
+    if (isDay(entry.actualsOn)) lock.actualsOn = entry.actualsOn
     if (entry.planLocked === true) lock.planLocked = true
     if (entry.actualsLocked === true) lock.actualsLocked = true
     if (typeof entry.reason === 'string' && entry.reason.trim()) lock.reason = entry.reason.trim().slice(0, 500)
@@ -373,17 +420,43 @@ export function loadStatus(utilization: number | null, settings: CapacitySetting
 }
 
 const hours = (value: number | undefined) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0
+// CAP-11, CAP-63: a holiday's hours — its Completed Work if recorded (0 too), else its Original Estimate, else one working day.
+export const holidayHours = (task: Pick<AzureWorkItem, 'completedWork' | 'originalEstimate'>, hoursPerDay: number) => hours(task.completedWork ?? task.originalEstimate ?? hoursPerDay)
 const percent = (numerator: number, denominator: number) => denominator > 0 ? Math.round(numerator / denominator * 10000) / 100 : null
+
+// CAP-68, CAP-71: every spelling of one person's Assigned To (letter case and spaces, the same work e-mail or the same
+// profile) read as one name, so their month counts once: the name of a profile, else the spelling on most Tasks. The
+// same list back when nobody has two spellings.
+export function onePerPerson(items: AzureWorkItem[], settings: Pick<CapacitySettings, 'profiles' | 'azureEmails'>): AzureWorkItem[] {
+  const count = new Map<string, number>(), emails = new Map<string, string>()
+  for (const item of items) {
+    if (!item.assignedTo) continue
+    count.set(item.assignedTo, (count.get(item.assignedTo) ?? 0) + (item.workItemType === 'Task' ? 1 : 0))
+    if (item.assignedToEmail) emails.set(item.assignedTo, item.assignedToEmail.trim().toLowerCase())
+  }
+  const groups = new Map<string, Set<string>>() // a key of the person → every spelling with that key
+  for (const name of count.keys()) {
+    if (name === 'Unassigned') continue
+    const profile = profileKeyOf(name, settings), email = emails.get(name) || settings.azureEmails?.[name]?.trim().toLowerCase()
+    let group = new Set([name])
+    const keys = [`name:${personKey(name)}`, ...(email ? [`email:${email}`] : []), ...(profile !== undefined ? [`profile:${profile}`] : [])]
+    for (const key of keys) { const found = groups.get(key); if (found && found !== group) { for (const entry of group) found.add(entry); for (const [other, set] of groups) if (set === group) groups.set(other, found); group = found } }
+    for (const key of keys) groups.set(key, group)
+  }
+  const shown = new Map<string, string>()
+  for (const group of new Set(groups.values())) {
+    if (group.size < 2) continue
+    const order = [...group].sort((a, b) => Number(settings.profiles?.[b] !== undefined) - Number(settings.profiles?.[a] !== undefined) || count.get(b)! - count.get(a)! || a.localeCompare(b))
+    for (const name of order.slice(1)) shown.set(name, order[0])
+  }
+  return shown.size ? items.map((item) => { const name = shown.get(item.assignedTo); return name === undefined ? item : { ...item, assignedTo: name } }) : items
+}
 
 export function capacityModel(source: AzureWorkItem[], month: string, settings: CapacitySettings = defaultCapacitySettings) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Choose a valid month.')
-  const items = [...new Map(source.filter(item => item.state.trim().toLowerCase() !== 'removed').map(item => [item.key, item])).values()]
-  const byId = new Map(items.map(item => [item.id, item]))
-  const ancestors = (item: AzureWorkItem) => {
-    const chain: AzureWorkItem[] = []; const seen = new Set<number>([item.id]); let current = item.parentId == null ? undefined : byId.get(item.parentId)
-    while (current && !seen.has(current.id)) { chain.push(current); seen.add(current.id); current = current.parentId == null ? undefined : byId.get(current.parentId) }
-    return chain
-  }
+  const items = onePerPerson([...new Map(source.filter(item => item.state.trim().toLowerCase() !== 'removed').map(item => [item.key, item])).values()], settings)
+  const index = itemIndex(items)
+  const ancestors = (item: AzureWorkItem) => parentsOf(item, index)
   const monthlyTasks = items.filter(item => isMonthTask(item) && timeWritingMonth(item.title) === month)
   const funded = workingDays(month) * settings.hoursPerDay
   const rules = rulesOf(settings)
@@ -414,7 +487,9 @@ export function capacityModel(source: AzureWorkItem[], month: string, settings: 
     const group = task.id < 0 && task.organization === 'history' ? /(?:^|;)\s*Shared:\s*(everyone|India|Netherlands|US)\s*(?:;|$)/.exec(task.tags)?.[1] as SharedTimeScope | undefined : undefined
     if (group) {
       const mapped = sharedTimeOf(task, chain, settings)
+      // CAP-132: the calendar holds these days; the row is not counted again.
       const kind: SharedTimeKind = mapped?.kind ?? (epic?.id === settings.absenceEpicId && !isTrainingWorkBy(rules, task, chain) ? 'holiday' : 'activity')
+      if (kind === 'holiday' && calendarCovers(settings, month, group)) continue
       const id = feature?.id ?? task.id, key = `history:${id}:${group}`
       const entry = shared.get(key) ?? { id, kind, scope: group, source: feature ?? task, hours: 0, actual: 0, tasks: 0 }
       entry.hours += hours(task.completedWork) || hours(task.originalEstimate); entry.actual += hours(task.completedWork); entry.tasks += 1
@@ -423,12 +498,14 @@ export function capacityModel(source: AzureWorkItem[], month: string, settings: 
     const rule = sharedTimeOf(task, chain, settings)
     // An imported historical row (HIS-12) is one person's own hours: under a holiday or common-activity Feature it
     // counts for that person only, never added up and spread over everyone in scope like an Azure DevOps booking.
+    const inCalendar = rule?.kind === 'holiday' && calendarCovers(settings, month, rule.scope)
     const ownShare = rule && task.organization === 'history' && task.id < 0 ? rule : undefined
     if (rule && !ownShare) {
+      if (inCalendar) continue // CAP-132
       const entry = shared.get(rule.id) ?? { ...rule, hours: 0, actual: 0, tasks: 0 }
       // CAP-60: a holiday is deducted by its actual if recorded, else planned (Completed Work, else Original Estimate,
       // else one working day); a common activity keeps its plan first (its hours are the planned utilized hours).
-      entry.hours += rule.kind === 'holiday' ? hours(task.completedWork) || hours(task.originalEstimate) || settings.hoursPerDay : hours(task.originalEstimate) || hours(task.completedWork) || settings.hoursPerDay; entry.actual += hours(task.completedWork); entry.tasks += 1
+      entry.hours += rule.kind === 'holiday' ? holidayHours(task, settings.hoursPerDay) : hours(task.originalEstimate) || hours(task.completedWork) || settings.hoursPerDay; entry.actual += hours(task.completedWork); entry.tasks += 1
       shared.set(rule.id, entry); continue
     }
     const name = task.assignedTo || feature?.assignedTo || 'Unassigned'
@@ -445,6 +522,7 @@ export function capacityModel(source: AzureWorkItem[], month: string, settings: 
     const personFunded = days * settings.hoursPerDay
     const person = people.get(name) ?? { name, employedDays: days, funded: personFunded, absence: 0, absenceByKind: emptyKinds(), available: personFunded, work: 0, planned: 0, utilization: null, plannedUtilization: null, status: 'No bookings' as LoadStatus, tasks: 0, streams: [], npra: 0, npraPlanned: 0, npraTasks: 0, npraAllowance, npraOver: 0, npraDeducted: 0, reserved: 0, allPlanned: 0, allActual: 0, sharedByScope: {}, training: 0, trainingPlanned: 0, npraOther: 0, npraOtherPlanned: 0, reservedPlanned: 0, reservedActual: 0, utilized: 0, utilizedPlanned: 0, adhocPlanned: 0, adhocWork: 0, imported: false, streamMap: new Map() }
     people.set(name, person)
+    if (inCalendar) continue // CAP-132: an imported holiday of one's own
     const work = hours(task.completedWork), planned = hours(task.originalEstimate)
     person.allPlanned += planned; person.allActual += work
     if (isImportedRow(task)) person.imported = true
@@ -489,7 +567,22 @@ export function capacityModel(source: AzureWorkItem[], month: string, settings: 
     const stream = streams.get(key) ?? { key, epic, title, work: 0, planned: 0, tasks: 0, people: 0, features: 0, share: null, names: new Set<string>(), featureKeys: new Set<string>() }
     stream.work += work; stream.planned += planned; stream.tasks += 1; stream.names.add(name); if (feature) stream.featureKeys.add(feature.key); streams.set(key, stream)
   }
-  const sharedTime = [...shared.values()].map((entry) => {
+  // CAP-132: each person's own days of the calendar, from their first to their last day, as absence.
+  const calendarPeople = [...people.values()].map((person) => {
+    const region = profileFor(person.name)?.region
+    for (const { scope, hours: each } of calendarDaysFor(settings, month, region, employmentOf(person.name))) {
+      person.absence += each; person.absenceByKind['Public holiday'] += each; person.allPlanned += each; person.allActual += each
+      const byScope = person.sharedByScope[scope] ??= { planned: 0, actual: 0 }
+      byScope.planned += each; byScope.actual += each
+      addHours((calcOf(person.name).shared[scope] ??= {}).absence ??= { estimate: 0, completed: 0, estimateElseCompleted: 0, deducted: 0, tasks: 0 }, { estimate: each, completed: each, estimateElseCompleted: each, deducted: each })
+    }
+    return region
+  })
+  const calendarTime = sharedTimeScopes.flatMap((scope, index) => {
+    const days = calendarMonth(settings, month).filter((day) => day.scope === scope)
+    return days.length ? [{ id: -1 - index, kind: 'holiday' as const, scope, title: 'Holiday calendar', hours: countedDays(days, settings.hoursPerDay).reduce((sum, day) => sum + day.hours, 0), tasks: 0, item: undefined, people: calendarPeople.filter((region) => inScope(scope, region)).length }] : []
+  })
+  const taskTime = [...shared.values()].map((entry) => {
     const inside = [...people.values()].filter((person) => inScope(entry.scope, profileFor(person.name)?.region))
     for (const person of inside) {
       if (entry.kind === 'holiday') { person.absence += entry.hours; person.absenceByKind['Public holiday'] += entry.hours }
@@ -503,7 +596,8 @@ export function capacityModel(source: AzureWorkItem[], month: string, settings: 
     }
     const { source, actual: _actual, ...rule } = entry
     return { ...rule, title: rule.label || source.title, item: source, people: inside.length }
-  }).sort((a, b) => a.kind.localeCompare(b.kind) || a.title.localeCompare(b.title))
+  })
+  const sharedTime = [...taskTime, ...calendarTime].sort((a, b) => a.kind.localeCompare(b.kind) || a.title.localeCompare(b.title))
   // Regional holidays by region (kept for the Resources summary).
   const holidays = regions.map((region) => ({ region, hours: sharedTime.filter((entry) => entry.kind === 'holiday' && entry.scope === region).reduce((sum, entry) => sum + entry.hours, 0), people: [...people.values()].filter(person => profileFor(person.name)?.region === region).length })).filter((entry) => entry.hours > 0)
   // CAP-38 / CAP-41: the figures come from the default calculation profile. Its built-in "v2 — Current" (CAP-75) is the CAP-38
@@ -565,13 +659,9 @@ export interface ProblemSet { feature: ProblemItem[]; epic: ProblemItem[]; total
 export function problemBreakdown(source: AzureWorkItem[], months: string[], settings: CapacitySettings = defaultCapacitySettings) {
   const monthSet = new Set(months)
   const items = [...new Map(source.filter((item) => item.state.trim().toLowerCase() !== 'removed').map((item) => [item.key, item])).values()]
-  const byId = new Map(items.map((item) => [item.id, item]))
+  const index = itemIndex(items)
   const tasks = items.filter((item) => isMonthTask(item) && monthSet.has(timeWritingMonth(item.title) ?? ''))
-  const chainOf = (item: AzureWorkItem) => {
-    const chain: AzureWorkItem[] = []; const seen = new Set<number>([item.id]); let current = item.parentId == null ? undefined : byId.get(item.parentId)
-    while (current && !seen.has(current.id)) { chain.push(current); seen.add(current.id); current = current.parentId == null ? undefined : byId.get(current.parentId) }
-    return chain
-  }
+  const chainOf = (item: AzureWorkItem) => parentsOf(item, index)
   type Bucket = { feature: Map<string, ProblemItem>; epic: Map<string, ProblemItem>; total: number; tasks: number }
   const bucket = (): Bucket => ({ feature: new Map(), epic: new Map(), total: 0, tasks: 0 })
   const overrun = bucket(), adhoc = bucket()
@@ -618,16 +708,13 @@ export function azureResources(source: AzureWorkItem[], month: string, settings:
 // One person's slice of the backlog for the Individual Overview: every Epic, Feature and Story stays (for hierarchy),
 // but only Tasks assigned to that person, plus shared-time Tasks (holidays, common activities), which apply by scope.
 // Scope of a shared-time Task (a holiday or common activity, see sharedTimeOf); undefined for any other item.
-function holidayRegionOf(task: AzureWorkItem, byId: Map<number, AzureWorkItem>, settings: CapacitySettings) {
-  const chain: AzureWorkItem[] = []; const seen = new Set<number>([task.id])
-  let current = task.parentId == null ? undefined : byId.get(task.parentId)
-  while (current && !seen.has(current.id)) { chain.push(current); seen.add(current.id); current = current.parentId == null ? undefined : byId.get(current.parentId) }
-  return sharedTimeOf(task, chain, settings)?.scope
+function holidayRegionOf(task: AzureWorkItem, index: ItemIndex, settings: CapacitySettings) {
+  return sharedTimeOf(task, parentsOf(task, index), settings)?.scope
 }
 
 export function itemsForPerson(source: AzureWorkItem[], person: Me, settings: CapacitySettings = defaultCapacitySettings) {
-  const byId = new Map(source.map((item) => [item.id, item]))
-  return source.filter((item) => item.workItemType !== 'Task' || isMine(item, person) || holidayRegionOf(item, byId, settings) != null)
+  const index = itemIndex(source)
+  return source.filter((item) => item.workItemType !== 'Task' || isMine(item, person) || holidayRegionOf(item, index, settings) != null)
 }
 
 // The team narrowed to a region and to roles (none chosen = all): the Tasks of people whose profile (Settings →
@@ -643,11 +730,11 @@ export function inTeam(name: string, filter: TeamFilter, settings: CapacitySetti
 }
 export function itemsForTeam(source: AzureWorkItem[], filter: TeamFilter, settings: CapacitySettings = defaultCapacitySettings) {
   if (!teamFiltered(filter)) return source
-  const byId = new Map(source.map((item) => [item.id, item]))
+  const index = itemIndex(source)
   const matches = (name: string) => inTeam(name, filter, settings)
   return source.filter((item) => {
     if (item.workItemType !== 'Task') return true
-    const holiday = holidayRegionOf(item, byId, settings)
+    const holiday = holidayRegionOf(item, index, settings)
     return holiday != null ? holiday === 'everyone' || !filter.region || holiday === filter.region : matches(item.assignedTo)
   })
 }
@@ -670,29 +757,6 @@ export function resourceRows(timeWriting: AzureResource[], assignees: string[], 
   for (const name of historyPeople) add(name, 'history')
   for (const [name, profile] of Object.entries(profiles)) add(name, profile.listed === 'team' ? 'team' : profile.listed === 'added' ? 'added' : 'profile')
   return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name))
-}
-
-// CAP-35 Old Calculation (Team overview tab): per person for one month, every hour counted against the full capacity.
-// Net capacity = working days employed × funded hours per day; planned hours = all planned hours (work, absence,
-// holidays, training, NPRA, shared time); available = net capacity − planned (negative when planned above capacity);
-// status from the planned utilization in the Settings bands; actual hours = all hours recorded.
-export interface OldCalculationRow { name: string; funded: number; netCapacity: number; planned: number; plannedUtilization: number | null; available: number; status: LoadStatus; actual: number; actualUtilization: number | null }
-export function oldCalculation(model: CapacityModel): { rows: OldCalculationRow[]; standardHours: number; totals: Omit<OldCalculationRow, 'name' | 'status'> } {
-  const round = (value: number) => Math.round(value * 100) / 100
-  // CAP-36: Net Capacity = working days employed × funded hours per day − Standard Hours (never below 0).
-  const standardHours = standardHoursTotal(model.settings.standardHours)
-  const excluded = model.settings.oldCalcExcludedScopes ?? []
-  const rows = model.people.filter((person) => person.name !== 'Unassigned').map((person) => {
-    const net = Math.max(0, person.funded - standardHours)
-    // CAP-37: a disabled group's shared hours leave both Planned and Actual Hours.
-    const left = excluded.reduce((sum, scope) => ({ planned: sum.planned + (person.sharedByScope[scope]?.planned ?? 0), actual: sum.actual + (person.sharedByScope[scope]?.actual ?? 0) }), { planned: 0, actual: 0 })
-    const planned = Math.max(0, person.allPlanned - left.planned), actual = Math.max(0, person.allActual - left.actual)
-    const plannedUtilization = planned > 0 ? percent(planned, net) : null
-    return { name: person.name, funded: round(person.funded), netCapacity: round(net), planned: round(planned), plannedUtilization, available: round(net - planned), status: loadStatus(plannedUtilization, model.settings), actual: round(actual), actualUtilization: actual > 0 ? percent(actual, net) : null }
-  }).sort((a, b) => a.name.localeCompare(b.name))
-  const sum = (key: 'funded' | 'netCapacity' | 'planned' | 'actual') => round(rows.reduce((total, row) => total + row[key], 0))
-  const netCapacity = sum('netCapacity'), planned = sum('planned'), actual = sum('actual')
-  return { rows, standardHours, totals: { funded: sum('funded'), netCapacity, planned, plannedUtilization: percent(planned, netCapacity), available: round(netCapacity - planned), actual, actualUtilization: percent(actual, netCapacity) } }
 }
 
 // CAP-56: why a person has no capacity in a month (shown instead of a bare 0h): removed, a role not counted, not

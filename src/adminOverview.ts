@@ -37,7 +37,7 @@ export function adminHealth(steps: SetupStep[], facts: AdminFacts): HealthItem[]
   return [...fromSteps, ...checks].sort((a, b) => order[a.tone] - order[b.tone])
 }
 
-// ADM-03, SET-28 Search pages and settings (Ctrl K): every settings page and section by name and by what it affects, one entry per
+// ADM-03, SET-28 Search the app (Ctrl K): every settings page and section by name and by what it affects, one entry per
 // setting (AR-080: keyed by its name; the former Feature setup and Feature fields per Epic are words of Setup per Epic).
 // Old page names are among the words, so they still find the new place.
 export interface SettingsEntry { tab: SettingsTab; section?: string; label: string; page: string; words: string }
@@ -68,8 +68,10 @@ export const settingsIndex: SettingsEntry[] = [
   { tab: 'resources', section: 'log', page: 'People & access', label: 'Change log', words: 'change log who changed what people access roles members tool owner access manager fill the log from git backfill' },
   { tab: 'capacity', section: 'capacity', page: 'Capacity & time', label: 'Capacity', words: 'capacity and absence hours per day overloaded has capacity npra absence epic who counts capacity of the month regional holidays capacity roles qe lead manager counted' },
   { tab: 'capacity', section: 'profiles', page: 'Capacity & time', label: 'Calculation profiles', words: 'utilization figures profile' },
-  { tab: 'capacity', section: 'classification', page: 'Capacity & time', label: 'Hour classification', words: 'bucket rules words tags buckets holidays and common activities holiday leave training region' },
+  { tab: 'capacity', section: 'classification', page: 'Capacity & time', label: 'Hour classification', words: 'bucket rules words tags buckets holidays and common activities leave training region' },
   { tab: 'capacity', section: 'thresholds', page: 'Capacity & time', label: 'Thresholds', words: 'insight thresholds on track connection speed heavy normal duration items freeze' },
+  { tab: 'calendars', section: 'holidays', page: 'Holiday and Leave Calendar', label: 'Holiday Calendar', words: 'public wellness collective holiday region upload excel' },
+  { tab: 'calendars', section: 'leave', page: 'Holiday and Leave Calendar', label: 'Leave Calendar', words: 'pto sick unplanned leave days absence everyone' },
   { tab: 'capacity', section: 'locks', page: 'Capacity & time', label: 'Month locks', words: 'period control lock month plan actuals' },
   { tab: 'pages', section: 'menu', page: 'Pages & reports', label: 'Menu groups & pages', words: 'page builder add page menu group co-owner owner table insights on-demand row locks pages & menu' },
   { tab: 'pages', section: 'pack', page: 'Pages & reports', label: 'Monthly pack', words: 'pptx slides kpi template reports' },
@@ -88,7 +90,7 @@ export const settingsIndex: SettingsEntry[] = [
   { tab: 'design', section: 'colours', page: 'Design defaults', label: 'Colours & type', words: 'design defaults colours colors type font spacing tokens' },
   { tab: 'design', section: 'formats', page: 'Design defaults', label: 'Dates & numbers', words: 'design defaults dates numbers date format decimals hours thousands separator decimal mark number style comma dot space' },
   { tab: 'design', section: 'defaults', page: 'Design defaults', label: 'UI defaults', words: 'design defaults ui defaults which default wins pre-ticked pre-selected' },
-  { tab: 'pages', section: 'broadcasts', page: 'Pages & reports', label: 'Broadcasts', words: 'broadcast notification notice announcement banner message days everyone audience' },
+  { tab: 'pages', section: 'broadcasts', page: 'Pages & reports', label: 'Reminders', words: 'reminder task repeat monthly windchill upload guide pictures steps actuals broadcast notification notice announcement banner message days everyone audience' },
   { tab: 'look', section: 'layout', page: 'Look & feel', label: 'Page layout', words: 'margins border width padding' },
   { tab: 'look', section: 'theme', page: 'Look & feel', label: 'Theme and zoom', words: 'dark light zoom' },
   { tab: 'look', section: 'start', page: 'Look & feel', label: 'Start view and menu', words: 'tiles classic home customize menu' },

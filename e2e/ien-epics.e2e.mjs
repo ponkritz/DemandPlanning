@@ -38,7 +38,7 @@ test('TC-STR-38: as Tool Owner set IEN (Capabilities) to count from Epics and pi
   }, initArg: data })
   // The default: IEN counts from its Windchill exports — no IEN quadrant from Epics on the Month tab.
   await navigate(page, 'Pulse Check')
-  await page.locator('header.topbar input[type=month]').fill('2026-11')
+  await page.getByLabel('Month', { exact: true }).fill('2026-11')
   await panelOf(page, /^Counted releases · Oct 2026|^Counted releases · October 2026/).waitFor()
   assert.equal(await page.locator('.release-quadrant').filter({ has: page.locator('h2', { hasText: 'IEN (Capabilities)' }) }).count(), 0, 'nothing from Epics by default')
 
@@ -85,7 +85,7 @@ test('TC-STR-38: as Tool Owner set IEN (Capabilities) to count from Epics and pi
   await shot(page.locator('main'), 'ien-pulse-month.png')
 
   // A Quarter: Q4 2026 counts the three Features (October and November), and the ⓘ says where IEN counts from.
-  await page.locator('.pulse-period select').first().selectOption('quarter')
+  await page.getByLabel('Period', { exact: true }).selectOption('quarter')
   const periodTable = panelOf(page, /^Releases · Q4 2026 vs Q3 2026/)
   await periodTable.waitFor()
   const ienRow = periodTable.locator('tbody tr', { hasText: 'IEN (Capabilities)' })

@@ -113,4 +113,4 @@ Run this on your diff before every push.
   ```
   A hit is either fixed or named in the pull request as a deliberate exception. `pnpm test` runs the same rules per file
   against `tests/fixtures/ui-lint-baseline.json` (CI-16, `scripts/ui-lint.mjs`): a file may not gain a hit.
-- [ ] UI changed: `pnpm -s build:web` then `pnpm test:e2e` (CLAUDE.md), and the E2E scenario waits on what the step needs, never on time.
+- [ ] UI changed: `pnpm -s build:web` then `pnpm test:e2e:changed` (CLAUDE.md), and the E2E scenario waits on what the step needs, never on time.

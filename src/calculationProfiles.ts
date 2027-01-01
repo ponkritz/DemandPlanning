@@ -279,16 +279,36 @@ const statuses: LoadStatus[] = ['Overloaded', 'Balanced', 'Has capacity', 'No bo
 const kinds: AbsenceKind[] = ['PTO', 'Sick Leave', 'Unplanned Leave', 'Public holiday', 'Other absence']
 const num = (value: unknown) => { const n = Number(value); return Number.isFinite(n) ? n : 0 }
 const nullableNum = (value: unknown) => value == null ? null : Number.isFinite(Number(value)) ? Number(value) : null
+// CAP-55: the figures a typed formula read, as locked (both sides, each a number).
+function normalizeFormulaFigures(raw: unknown): FormulaFigureSet | undefined {
+  const sides = (raw && typeof raw === 'object' ? raw : {}) as Record<string, Record<string, unknown> | undefined>
+  if (!sides.actual || !sides.planned || typeof sides.actual !== 'object' || typeof sides.planned !== 'object') return undefined
+  const side = (from: Record<string, unknown>) => Object.fromEntries(formulaFigures.map(([figure]) => [figure, num(from[figure])])) as FigureValues
+  return { actual: side(sides.actual), planned: side(sides.planned) }
+}
+// The months whose active lock holds a figure that is there but is not a number (read as 0): named in Admin (SET-81).
+export function damagedLocks(value: unknown): { month: string; count: number }[] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return []
+  return Object.entries(value as Record<string, unknown>).flatMap(([month, list]) => {
+    const last = (Array.isArray(list) ? list.at(-1) : undefined) as { people?: unknown; unlockedOn?: unknown } | null | undefined
+    if (!last || last.unlockedOn || !Array.isArray(last.people)) return []
+    const count = last.people.reduce((sum: number, person: unknown) => sum + numberKeys.filter((key) => { const stored = (person as Record<string, unknown> | null)?.[key]; return stored !== undefined && (typeof stored !== 'number' || !Number.isFinite(stored)) }).length, 0)
+    return count ? [{ month, count }] : []
+  })
+}
 function normalizeLockedPerson(raw: unknown): LockedPerson | null {
   if (!raw || typeof raw !== 'object') return null
   const entry = raw as Record<string, unknown>
-  const name = text(entry.name, 200)
+  const name = text(entry.name, 200), figures = normalizeFormulaFigures(entry.formulaFigures)
   if (!name) return null
   const kindsIn = (entry.absenceByKind && typeof entry.absenceByKind === 'object' ? entry.absenceByKind : {}) as Record<string, unknown>
   const scopesIn = (entry.sharedByScope && typeof entry.sharedByScope === 'object' ? entry.sharedByScope : {}) as Record<string, { planned?: unknown; actual?: unknown } | undefined>
-  const streams = (Array.isArray(entry.streams) ? entry.streams : []).slice(0, 100).flatMap((stream: unknown) => { const s = (stream && typeof stream === 'object' ? stream : {}) as Record<string, unknown>; const key = text(s.key, 200); return key ? [{ key, title: text(s.title, 300), work: num(s.work), planned: num(s.planned), tasks: num(s.tasks) }] : [] })
+  const streams = (Array.isArray(entry.streams) ? entry.streams : []).slice(0, 100).flatMap((stream: unknown) => { const s = (stream && typeof stream === 'object' ? stream : {}) as Record<string, unknown>; const key = text(s.key, 200); return key ? [{ key, title: text(s.title, 300), work: num(s.work), planned: num(s.planned), tasks: num(s.tasks), ...(s.adhocPlanned != null ? { adhocPlanned: num(s.adhocPlanned) } : {}), ...(s.adhocWork != null ? { adhocWork: num(s.adhocWork) } : {}) }] : [] })
   return {
     name, ...Object.fromEntries(numberKeys.map((key) => [key, num(entry[key])])) as Record<typeof numberKeys[number], number>,
+    // CAP-74: absent in figures locked before standard deductions existed.
+    ...(entry.standardDeductions != null ? { standardDeductions: num(entry.standardDeductions) } : {}), ...(figures ? { formulaFigures: figures } : {}),
+    ...(entry.adhocPlanned != null ? { adhocPlanned: num(entry.adhocPlanned) } : {}), ...(entry.adhocWork != null ? { adhocWork: num(entry.adhocWork) } : {}), ...(typeof entry.imported === 'boolean' ? { imported: entry.imported } : {}),
     utilization: nullableNum(entry.utilization), plannedUtilization: nullableNum(entry.plannedUtilization), status: pick(entry.status, statuses, 'No bookings'),
     absenceByKind: Object.fromEntries(kinds.map((kind) => [kind, num(kindsIn[kind])])) as Record<AbsenceKind, number>,
     sharedByScope: Object.fromEntries(sharedTimeScopes.flatMap((scope) => scopesIn[scope] && typeof scopesIn[scope] === 'object' ? [[scope, { planned: num(scopesIn[scope]!.planned), actual: num(scopesIn[scope]!.actual) }]] : [])),

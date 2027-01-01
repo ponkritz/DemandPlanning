@@ -33,7 +33,7 @@ export function ModelReleaseSettingsDialog({ store, onClose }: { store: PageProp
   }
   return <Modal eyebrow="STREAM MAPPING · MODEL RELEASES" title="Edit model releases from Windchill" onClose={onClose}>
     <form onSubmit={(event) => { event.preventDefault(); save() }}>
-      <p className="muted">Documents of the {labelOf(sitStream())} Windchill export whose Location has one of these group folders at this level count for {labelOf(modelStream())}: each release folder below a group folder is a release, its sub folder (e.g. “1.0”, “v2.0”) the release number. They no longer count for {sitStream().name}.</p>
+      <p className="muted">{labelOf(sitStream())} documents in these group folders count for {labelOf(modelStream())}, no longer for {sitStream().name}. Each folder below is a release; its sub folder (e.g. “v2.0”) is the number.</p>
       <label>Folder level<select aria-label="Folder level" value={level} onChange={(event) => setLevel(Number(event.target.value))}>
         {modelFolderLevels.map((value) => <option key={value} value={value}>{levelLabel(value)}{value === defaultModelFolderLevel ? ' (default)' : ''}</option>)}
       </select></label>
@@ -43,7 +43,7 @@ export function ModelReleaseSettingsDialog({ store, onClose }: { store: PageProp
       </select></label>
       <small className="model-release-position">Releases are read from folder {level + depth} of the Location.{depth > 1 ? ` The ${depth === 2 ? 'folder' : `${depth - 1} folders`} between the group folder and the release folder (e.g. a product line or a year) only group the releases: shown, not part of the release name.` : ' The release folder is directly below the group folder.'}</small>
       <label>Folder names<textarea aria-label="Folder names" rows={6} value={names} onChange={(event) => setNames(event.target.value)} placeholder={'GRP-A\nGRP-B'} /></label>
-      <small>The group folders that hold the model folders, one per line (at most {modelFolderLimits.names}, each up to {modelFolderLimits.length} characters). Whole names only, letter case ignored: “Models” matches “MODELS”, not “Models 2”. Without a name the stream reads Azure DevOps only.</small>
+      <small>One group folder per line (at most {modelFolderLimits.names}, each up to {modelFolderLimits.length} characters). Whole names, letter case ignored. Empty: Azure DevOps only.</small>
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions">
         <button type="button" className="ghost" onClick={onClose}>Cancel</button>

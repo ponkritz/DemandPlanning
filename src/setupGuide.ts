@@ -28,23 +28,27 @@ export function fetchProblemKind(message: string): FetchProblemKind {
 // input (NAV-38): the token the step needs, entered in the pop-up itself. connection: its row of the shared list, whose
 // name is the title, whose instructions are shown as the help text and whose link opens the token page.
 export type SetupInput = 'git-token' | 'pat'
-export interface SetupStep { id: string; title: string; why: string; how: string[]; state: StepState; required: boolean; tab?: SettingsTab; section?: string; action?: 'fetch'; input?: SetupInput; connection?: SetupRow; needsEmail?: boolean; askOrganization?: { saved: string[] } }
+export interface SetupStep { id: string; title: string; why: string; how: string[]; state: StepState; required: boolean; tab?: SettingsTab; section?: string; action?: 'fetch'; input?: SetupInput; connection?: SetupRow; needsEmail?: boolean; askOrganization?: { saved: string[] }; awaitsGit?: boolean }
 
 export function setupSteps(facts: SetupFacts): SetupStep[] {
   const has = (row: SetupRow) => facts.tokens.includes(row.key)
   const timeWriting = facts.connections.find((row) => row.timeWriting), tokenReady = Boolean(timeWriting && has(timeWriting))
+  // KB-419: before Git is connected no row is marked as the Time Writing server, but the shared list already holds it: the
+  // dev.azure.com row named Time Writing, or the only one. Its own step takes the token; no second step is added.
+  const cloud = timeWriting ? [] : facts.connections.filter((row) => /^https:\/\/dev\.azure\.com\//i.test(row.key))
+  const early = cloud.find((row) => /time.?writing/i.test(row.name)) ?? (cloud.length === 1 ? cloud[0] : undefined)
   const step = (row: SetupRow): SetupStep => {
     if (row.type === 'git') return {
       id: 'git', title: row.name, required: true, tab: 'my', section: 'servers', input: 'git-token', connection: row,
       state: facts.gitConnected ? 'done' : 'todo',
       why: 'The team keeps its shared setup in one private GitHub repository: the Azure DevOps connections, Feature setup, holidays and common activities, regions and roles. Connecting it first fills the next steps for you.',
-      how: ['My settings → Connections → Git storage holds the same connection.', 'Create a GitHub fine-grained token limited to this repository: Contents Read, or Read and write to save changes.', 'Paste it here and press Connect.', ...(facts.gitConnected && facts.gitReadOnly ? ['Your token can read but not save: that is enough to use the app.'] : [])],
+      how: ['My settings → Connections has it too.', 'Create a GitHub fine-grained token for this repository only: Contents Read, or Read and write to save.', 'Paste it here and press Connect.', ...(facts.gitConnected && facts.gitReadOnly ? ['Your token can read but not save: that is enough to use the app.'] : [])],
     }
     // CON-259: the email comes with the Time Writing token; without one the step stays open and offers Try again.
-    if (row.timeWriting) return {
+    if (row.timeWriting || row === early) return {
       id: 'pat', title: row.name, required: true, tab: 'my', section: 'servers', connection: row, input: 'pat',
-      ...(has(row) && !facts.email ? { needsEmail: true } : {}),
-      state: has(row) && facts.email && facts.fetchProblem !== 'auth' ? 'done' : 'todo',
+      ...(!has(row) ? {} : row === early ? { awaitsGit: true } : facts.email ? {} : { needsEmail: true }),
+      state: row !== early && has(row) && facts.email && facts.fetchProblem !== 'auth' ? 'done' : 'todo',
       why: 'The Time Writing backlog is where your Features, User Stories and month Tasks live. The app reads and updates it as you, with your own token; it stays in this browser only and is never saved to Git. Your work email is read from the token: it tells the app which work is yours.',
       how: ['In Azure DevOps: User settings → Personal access tokens → New token, scope Work Items: Read & write.', 'Paste it here and press Save PAT. One token covers every connection on that server.'],
     }
@@ -56,12 +60,12 @@ export function setupSteps(facts: SetupFacts): SetupStep[] {
     }
   }
   const steps = facts.connections.map(step)
-  // NAV-103: without a Time Writing connection (it comes with the Git storage) the step asks for the organization too, so
+  // NAV-103: with no dev.azure.com server known at all (the list comes with the Git storage) the step asks for the organization too, so
   // the token can be saved or replaced at any time; the connection finds it under the same server.
-  if (!timeWriting) steps.push({
+  if (!timeWriting && !cloud.length) steps.push({
     id: 'pat', title: 'Azure DevOps · Time Writing', required: true, tab: 'my', section: 'servers', state: 'todo', input: 'pat', askOrganization: { saved: facts.organizations ?? [] },
-    why: 'The project and team come with the shared setup in Git storage. You can save or replace your token before that; it stays in this browser only.',
-    how: ['Type the organization (the name after dev.azure.com/) and paste the token, scope Work Items: Read & write. Press Save PAT.', 'The step turns Done when the Git storage is connected.', 'Without Git storage: Admin → Streams → Stream mapping, set up Time Writing (server https://dev.azure.com, your organization, project and team).'],
+    why: 'The project and team come from Git storage. You can save or replace your token before that; it stays in this browser only.',
+    how: ['Type the organization (the name after dev.azure.com/) and paste the token, scope Work Items: Read & write. Press Save PAT.', 'Without Git storage: Admin → Streams → Stream mapping, set up Time Writing (server https://dev.azure.com, your organization, project and team).'],
   })
   return [
     ...steps,
@@ -75,7 +79,7 @@ export function setupSteps(facts: SetupFacts): SetupStep[] {
       id: 'region', title: 'Region and role', required: false, tab: facts.canManage ? 'resources' : undefined,
       state: facts.region ? 'done' : facts.fetched ? 'todo' : 'blocked',
       why: 'Your region decides which public holidays and regional activities lower your capacity; your role groups you on the Dashboard.',
-      how: facts.canManage ? ['Admin → People & access → People: set your region and role, then Save to Git.'] : ['Ask your People Manager or Scrum Master to set your region and role in Admin → People & access → People.'],
+      how: facts.canManage ? ['Admin → People & access → People: set your region and role, then Save to Git.'] : ['Ask your People Manager or Scrum Master to set them in Admin → People & access → People.'],
     },
   ]
 }

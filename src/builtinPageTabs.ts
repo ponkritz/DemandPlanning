@@ -1,3 +1,4 @@
+import { cannotMerge } from './gitSaveQueue.ts'
 import { gitReasonOf, mergeOwners, ownersOf, readOnlyMenuReason, type Viewer } from './menuLayout.ts'
 import { mergePageTabs, parsePageTabs, type PageTab } from './pageTabs.ts'
 
@@ -57,7 +58,7 @@ export function serializeBuiltinTabs(file: BuiltinTabsFile): string {
 export function mergeBuiltinTabsText(baseText: string | null, mineText: string, theirsText: string, mineLater: boolean): string {
   const read = (raw: string | null) => { if (!raw) return null; try { return parseBuiltinTabs(raw) } catch { return null } }
   const mine = read(mineText), theirs = read(theirsText), base = read(baseText)
-  if (!mine || !theirs) return mineText
+  if (!mine || !theirs) return cannotMerge(mineText, theirsText)
   const ids = [...new Set([...Object.keys(theirs.pages), ...Object.keys(mine.pages)])]
   const pages = Object.fromEntries(ids.map((id) => {
     const b = base ? builtinEntry(base, id) : null, m = builtinEntry(mine, id), t = builtinEntry(theirs, id)

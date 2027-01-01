@@ -1,5 +1,5 @@
 import { siblingConfig, writeTextFile, type Fetch, type GitConfig } from './gitStorage.ts'
-import { writeQueuedBinary, saveStamp, type QueuedOutcome } from './gitSaveQueue.ts'
+import { retryTransient, writeQueuedBinary, saveStamp, type QueuedOutcome } from './gitSaveQueue.ts'
 import { viewingAs } from './viewAs.ts'
 import { arrangementPath, isArrangementPath, isMeetingPath, isNotesPath, meetingTemplateFile, notesPath } from './piMeetingFile.ts'
 import { packTemplateFile } from './fileNames.ts'
@@ -78,6 +78,6 @@ export const templateFileOf = (kind: 'meetingTemplate' | 'packTemplate') => kind
 export async function writeTemplateBytes(writer: MeetingWriter, kind: 'meetingTemplate' | 'packTemplate', bytes: Uint8Array | null, commitMessage: string, enqueue: Enqueue = (_path, _at, run) => run()) {
   const { config, token } = checked(writer, kind)
   const target = siblingConfig(config, templateFileOf(kind)), at = saveStamp()
-  const result = await enqueue(target.path, at, () => writeQueuedBinary(target, token, { bytes, at, message: commitMessage }, writer.fetchImpl))
+  const result = await enqueue(target.path, at, () => retryTransient(() => writeQueuedBinary(target, token, { bytes, at, message: commitMessage }, writer.fetchImpl), target.path, bytes?.length ?? 0))
   return { ...result, target }
 }

@@ -21,12 +21,12 @@ rather than a new page; a stream only adds its own columns and rules.
 A stream leaves out a part it cannot have; it never reorders them.
 
 1. **Source bar** — only the controls, right-aligned:
-   - **Show: Selected month / All months** (segmented, see `ui-tabs-filters`);
+   - **Period** and its fields (`useReleasePeriod` with `MonthField`, see `ui-tabs-filters`); no month in the top bar (QV-134);
    - ↻;
    - ⋯ — its first line (not an action) is "source · when fetched or imported"; **About this source…** at the end opens a pop-up with that line and the data details.
    - No view name, source, fetched time or ⓘ in the bar. Warnings about the data shown go **below** the bar.
    - The bar is `ReleaseSourceBar` passed as the `Page` **`bar`** (UI-STANDARDS §1, QV-73, UI-33), so it shares one row with the page
-     ⚙ (`actions`, last); the Product Owner filter sits in the bar with its label beside the field. The warnings are the
+     ⚙ (`actions`, last). The warnings are the
      page's first children, under that row — never children of the bar.
 2. **Counts** — `Metrics`: Releases in the month, Completed, Supported (as the stream counts them), with ⓘ "What was counted".
    - **At most three tiles.** An extra count goes in the Releases table's count line.

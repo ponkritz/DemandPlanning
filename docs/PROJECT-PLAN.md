@@ -2,56 +2,45 @@
 
 ## Objective
 
-Deliver a centrally governed demand-planning tool for 20–25 Quality Engineering users, replacing monthly spreadsheet handling.
+Give Software Quality Engineering and System Quality Engineering, one shared function of 20–25 users, one tool for demand planning in place of the monthly spreadsheets.
 
-## Delivery plan
+## State of the plan
 
-| Phase | Duration | Outcome |
-|---|---:|---|
-| Release 1 build | 3–5 working days | Desktop UI, activities, effort, baselines, locks, dashboards and admin controls |
-| Release 1 test | 5 working days | Functional test, role/lock checks and stakeholder review |
-| Production connection | 3–5 working days after approvals | Entra authentication and access groups |
-| Reporting | 3–5 working days | Governed PDF/image/PPT monthly pack and snapshot evidence |
-| Release integrations | 5–10 working days | Validated TFS/Windchill mappings and YoY release analytics |
-| AI insights | 3–5 working days | Traceable summaries, anomaly prompts and insight review workflow |
+The first plan had six phases. Its working-day estimates are no longer of use; this is where each phase stands.
 
-The 3–5 day target is viable for a testable Release 1, not for every production integration. Approval lead time for identity, signing and distribution is outside development effort.
+| Phase | Outcome planned | State |
+|---|---|---|
+| Release 1 build and test | Activities, effort, locks, dashboards, admin | In use. Baselines were built and later removed (NAV-65). |
+| Production connection | Company sign-in and access groups | Not built. Each user enters a personal access token per server; roles are kept in the app (Role rights). |
+| Reporting | Monthly pack | In use: PowerPoint pack (PCK area). |
+| Release integrations | Azure DevOps and Windchill releases | In use for all streams (QV, STR areas); Windchill through CSV export. |
+| AI insights | Summaries with sources | Not built as planned. The insights are fixed calculations. |
 
 ## Dependencies
 
-- Confirmed security groups
-- TFS and Windchill export samples
-- the company code-signing and approved executable distribution route
+- A company code-signing certificate and an approved way to distribute the desktop app. The installers are not signed; the updater checks SHA-256 only (R-06, LIM-05).
+- Sample exports from the source systems where an open issue asks for one ([KNOWN-ISSUES.md](KNOWN-ISSUES.md) §1.2).
 
 ## Risks and mitigations
 
 | Risk | Mitigation |
 |---|---|
-| In-house tool maintained by one person; departure creates continuity risk | Secondary maintainer, PR review, runbook, recorded handover, tagged releases and restore rehearsal |
-| Users do not update regularly | Focused monthly workbench, reminders later, update completeness signals and short entry flow |
-| Planning or actuals changed after deadline | Separate period locks, reasoned temporary extensions and immutable audit events |
-| Unsigned executable is blocked | Enterprise signing certificate and software-center distribution |
-| AI creates unsupported conclusions | Source-linked insights, human review, no automated control decisions |
+| The tool is maintained by one person | [Handover](HANDOVER.md) and [Move guide](MOVE-GUIDE.md), pull request checks, tagged releases, restore rehearsal |
+| Users do not update regularly | Time Writing on one page, the unsaved and not-updated signs, month locks |
+| Plan or actuals changed after the deadline | Separate plan and actual locks for each month |
+| The unsigned desktop app is blocked | Use the web app; company certificate |
 
-## Operating ownership
+## Who does what
 
-- Application Owner: service continuity and access model
-- Admin: configuration, roles and period controls
-- Process Owner: master values, deadline exceptions and data quality
-- Contributor: owned activities and monthly actuals
-- Viewer: dashboards and exports
+| Role | Responsibility |
+|---|---|
+| Product owner | Approves requirements, UI rules and accepted risks |
+| Tool Owner | Stream mapping, shared connections, menu groups, co-owners |
+| Admin | People, roles, capacity settings, month locks |
+| Scrum Master, Product Owner, Team Member | Their own work and the rights set in Admin → People & access → Role rights |
 
 ## Backlog
 
-The [Code Review Backlog](CODE-REVIEW-BACKLOG.md) lists P1 fixes and records requirement and behavior contradictions under **Potential Bug** (imported from `ponkritz/DemandPlanning`; to be confirmed against this repository).
+Open bugs, open issues and limitations are in [KNOWN-ISSUES.md](KNOWN-ISSUES.md). The [Code Review Backlog](CODE-REVIEW-BACKLOG.md) is an imported review; each finding has its outcome.
 
-Deferred on request; to be decided again when needed:
-
-- **Baseline rules with nothing saved** (design defaults review DEF-16, OI-12): whether the example rules apply or none — to be decided later.
-- **Dates typed as text in imports** (DEF-20, DEF-51): the history import reads "05/10/2026" as day/month, the Windchill import as month/day; the owner checks the real files before one rule is chosen.
-- **PI Review Discussions stored in Git** (OI-19, PIR-02, PIR-05, PIR-06; parked by the product owner on 25 Nov 2026 — the data is also wanted for another analysis): after Read all Discussions keep each Feature's latest review (text, author, date, split fields, comment count) in the Git data repository, loaded first and refreshed only for the Features that changed; the file format and the privacy of comment text and names in Git are to be designed.
-- **Windchill export removal marker and Delete for stream exports** (OI-20, OI-21; parked by the product owner on 25 Nov 2026): a marker so other browsers drop a deleted Windchill export, and Delete this export… for the S&S IT / ECP exports in Release Details.
-
-
-- **DP release matching and DHFI linking (Release Details → DP).** The DP page now shows only the DP connection's query with chosen columns (QV-22). Each DP row is matched again to its QMS-0025 Feature / User Story by SourceProgram + Title at 80%, with Create Feature when none matches (QV-29). The Pedestal and DHFI data sets were removed (STR-24). Pulse Check and the Dashboard count DP from its query by its milestones (QV-24, QV-25).
-
+One item is kept only here: **dates typed as text in imports** (DEF-20, DEF-51) — the history import reads "05/10/2026" as day/month, the Windchill import as month/day; the owner checks the real files before one rule is chosen.

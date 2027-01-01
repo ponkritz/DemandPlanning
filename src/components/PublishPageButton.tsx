@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { recordJob } from '../backgroundJobs'
-import { formatDateTime } from '../format'
+import { isRunning, recordJob } from '../backgroundJobs'
+import { formatDateTime, monthName } from '../format'
+import { runningText } from '../insightFilters'
 import { exportStamp } from '../printExport'
 import { collectPage, findPublishParts, outsideTabs, type CollectedPart, type PublishParts } from '../publishCollect'
 import { cutReportPage, mergeParts, readPageFilters, hasPeople, minPeople, rememberPeopleChoices, rememberedPeopleChoices, reportCounts, reportTargetId, safePeopleChoices, type CollectedPage, type PageFilter, type PeopleChoices } from '../publishReport'
-import { readSchedules, runPublish, useSchedules, writeSchedule } from '../publishRun'
+import { otherRepoReason, readSchedules, runningReason, runPublish, useSchedules, writeSchedule } from '../publishRun'
 import { dayNames, isDue, offSchedule, scheduleText, type PublishSchedule, type ScheduleMode } from '../publishSchedule'
 import { chooseTarget, currentTarget, targetKind } from '../publishTarget'
 import { publishFileName } from '../standaloneHtml'
@@ -17,8 +18,9 @@ import { Modal, Notice, RequiredLegend, RequiredMark, WriteBlocked } from './ui'
 // it overwrites, the Schedule (PUB-18) and Cancel / Publish now, as a Background job (UI-STANDARDS §8). A due schedule
 // publishes while the page is drawn (PUB-19, useReportSchedule), with the filters on screen then (PUB-20).
 
-// viewingAs: View as is on (a due scheduled run waits, uncounted, PUB-19).
-export interface PublishPage { key: string; name: string; group: string; month?: string; publishedBy: string; reason: string; sample: boolean; viewingAs?: boolean }
+// viewingAs: View as is on (a due scheduled run waits, uncounted, PUB-19). loading: the page's data is still being read or
+// fetched (it waits too). data: when the data was fetched, for the file's header (PUB-11).
+export interface PublishPage { key: string; name: string; group: string; month?: string; publishedBy: string; reason: string; sample: boolean; viewingAs?: boolean; loading?: boolean; data?: string; repo?: string }
 export function PublishPageButton({ page }: { page: PublishPage }) {
   const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState<{ collected: CollectedPage; filters: PageFilter[]; parts: PublishParts | null } | null>(null)
@@ -36,8 +38,15 @@ export function PublishPageButton({ page }: { page: PublishPage }) {
   </>
 }
 
+// The page's month (YYYY-MM) as the file names it; the month still running is said to be not finished.
+const monthText = (month: string | undefined) => month && `${monthName(month)}${runningText([month])}`
 const filtersOf = (root: Element | null): PageFilter[] => { try { return readPageFilters(JSON.parse(root?.getAttribute('data-publish-filters') ?? '[]')) } catch { return [] } }
-const tabsFilter = (labels: string[]): PageFilter[] => labels.length ? [{ label: 'Tabs', values: labels }] : []
+// PUB-11, PUB-16: the filters of the tabs (once where tabs share them) and the tabs themselves.
+const partFilters = (parts: CollectedPart[]): PageFilter[] => {
+  const seen = new Set<string>()
+  const own = parts.flatMap((part) => part.filters).filter((entry) => { const key = JSON.stringify(entry); return seen.has(key) ? false : Boolean(seen.add(key)) })
+  return [...own, ...(parts.length ? [{ label: 'Tabs', values: parts.map((part) => part.label) }] : [])]
+}
 const sampleReason = (name: string) => `Sample data is shown: load your Azure DevOps data to publish ${name}.`
 
 // PUB-19, PUB-20: the page's schedule on this computer, run while the page is drawn — when it is drawn, when what it
@@ -50,14 +59,15 @@ function useReportSchedule(page: PublishPage, button: RefObject<HTMLButtonElemen
   useEffect(() => { latest.current = { page, paused } })
   const busy = useRef(false)
   useEffect(() => {
-    if (!active || paused || page.viewingAs) return
+    if (!active || paused || page.viewingAs || page.loading) return
     const root = button.current?.closest('section.content') ?? null
     let live = true, timerOnly = false
     const check = (fromTimer: boolean) => {
       const { page: current } = latest.current
       const schedule = readSchedules()[id], now = new Date()
-      if (!live || busy.current || !schedule || !isDue(schedule, now) || (timerOnly && !fromTimer)) return
+      if (!live || busy.current || !schedule || !isDue(schedule, now) || isRunning(`publish:${id}`) || (timerOnly && !fromTimer)) return
       const fail = (text: string) => { writeSchedule(id, (entry) => entry && { ...entry, lastRun: now.toISOString(), lastOk: false, lastText: text }); recordJob(`publish:${id}`, `Scheduled publish · ${current.name}`, { text, failed: true }) }
+      if (schedule.repo && current.repo && schedule.repo !== current.repo) { fail(otherRepoReason); return }
       if (current.reason) { fail(current.reason); return }
       if (current.sample) { fail(sampleReason(current.name)); return }
       const parts = findPublishParts(root), own = collectPage(root, parts ? outsideTabs : undefined)
@@ -68,7 +78,7 @@ function useReportSchedule(page: PublishPage, button: RefObject<HTMLButtonElemen
         if (!still || !isDue(still, new Date())) return true
         writeSchedule(id, (entry) => entry && { ...entry, lastRun: now.toISOString() })
         const choices = schedule.people ?? safePeopleChoices
-        runPublish({ pageId: id, name: current.name, interactive: false, scheduled: true, prepare: (at) => cutReportPage(collected, { name: current.name, group: current.group, month: current.month, filters, publishedBy: current.publishedBy, now: at, at: exportStamp(at), choices, scheduled: true }) })
+        runPublish({ pageId: id, name: current.name, interactive: false, scheduled: true, prepare: (at) => cutReportPage(collected, { name: current.name, group: current.group, month: monthText(current.month), filters, publishedBy: current.publishedBy, now: at, at: exportStamp(at), choices, scheduled: true, data: current.data }) })
         return true
       }
       if (!parts) { go(own, filtersOf(root)); return }
@@ -79,7 +89,7 @@ function useReportSchedule(page: PublishPage, button: RefObject<HTMLButtonElemen
         busy.current = false
         if (!live) return
         // Drawing the tabs changes the page: an empty result waits for the next minute, not for its own changes.
-        timerOnly = !go(mergeParts(own, found), [...filtersOf(root), ...tabsFilter(found.map((part) => part.label))])
+        timerOnly = !go(mergeParts(own, found), [...filtersOf(root), ...partFilters(found)])
       }, () => { busy.current = false; timerOnly = true })
     }
     const observer = root ? new MutationObserver(() => check(false)) : null
@@ -87,7 +97,7 @@ function useReportSchedule(page: PublishPage, button: RefObject<HTMLButtonElemen
     check(true)
     const timer = window.setInterval(() => { timerOnly = false; check(true) }, 60_000)
     return () => { live = false; observer?.disconnect(); window.clearInterval(timer) }
-  }, [id, active, paused, button, page.reason, page.sample, page.viewingAs])
+  }, [id, active, paused, button, page.reason, page.sample, page.viewingAs, page.loading])
 }
 
 // PUB-19: the warning of a failed scheduled publish on the page (App passes it to Page, UI-STANDARDS §8).
@@ -98,6 +108,13 @@ export function ReportScheduleNotice({ pageKey, name }: { pageKey: string; name:
   return <Notice tone="warning" className="publish-schedule-failed">The scheduled publish of {name}{schedule.lastRun ? ` at ${formatDateTime(schedule.lastRun)}` : ''} failed: {schedule.lastText ?? 'unknown reason'}. <button type="button" className="text-button" onClick={() => writeSchedule(id, () => undefined)}>Remove schedule</button></Notice>
 }
 
+// OV-17: a schedule kept for Team overview does not run any more: the page is retired and its tabs are on Team Capacity.
+export function RetiredScheduleNotice() {
+  const id = reportTargetId('overview'), schedule = useSchedules()[id]
+  if (!schedule || schedule.mode === 'off') return null
+  return <Notice tone="warning" className="publish-schedule-failed">The scheduled publish of Team overview has stopped: its tabs are on Team Capacity now. Save a schedule in Publish interactive HTML… here. <button type="button" className="text-button" onClick={() => writeSchedule(id, () => undefined)}>Remove the old schedule</button></Notice>
+}
+
 function PublishReportDialog({ page, own, parts, filters: pageFilters, onClose }: { page: PublishPage; own: CollectedPage; parts: PublishParts | null; filters: PageFilter[]; onClose: () => void }) {
   // PUB-16: every tab read once when the pop-up opens; all ticked (the product owner's choice, UI-STANDARDS §12 exception).
   const [read, setRead] = useState<CollectedPart[] | null>(parts ? null : [])
@@ -105,7 +122,7 @@ function PublishReportDialog({ page, own, parts, filters: pageFilters, onClose }
   useEffect(() => { if (!parts) return; let live = true; void parts.collect(parts.parts.map((part) => part.key)).then((found) => { if (live) setRead(found) }, () => { if (live) setRead([]) }); return () => { live = false } }, [parts])
   const chosen = useMemo(() => (read ?? []).filter((part) => ticked.includes(part.key)), [read, ticked])
   const collected = useMemo(() => parts ? mergeParts(own, chosen) : own, [parts, own, chosen])
-  const filters = useMemo(() => parts ? [...pageFilters, ...tabsFilter(chosen.map((part) => part.label))] : pageFilters, [parts, pageFilters, chosen])
+  const filters = useMemo(() => parts ? [...pageFilters, ...partFilters(chosen)] : pageFilters, [parts, pageFilters, chosen])
   const id = reportTargetId(page.key)
   const how = targetKind()
   const [target, setTarget] = useState<string | null | undefined>(undefined)
@@ -116,7 +133,7 @@ function PublishReportDialog({ page, own, parts, filters: pageFilters, onClose }
   const [choice, setChoice] = useState<PeopleChoices>(() => rememberedPeopleChoices(page.key))
   const choose = (change: Partial<PeopleChoices>) => setChoice((current) => ({ ...current, ...change }))
   useEffect(() => { let live = true; void currentTarget(id).then((value) => { if (live) setTarget(value) }, () => { if (live) setTarget(null) }); return () => { live = false } }, [id])
-  const prepare = (now: Date) => cutReportPage(collected, { name: page.name, group: page.group, month: page.month, filters, publishedBy: page.publishedBy, now, at: exportStamp(now), choices: choice })
+  const prepare = (now: Date) => cutReportPage(collected, { name: page.name, group: page.group, month: monthText(page.month), filters, publishedBy: page.publishedBy, now, at: exportStamp(now), choices: choice, data: page.data })
   const [opened] = useState(() => new Date())
   // eslint-disable-next-line react-hooks/exhaustive-deps -- worked out again only when the choices or the tabs change
   const preview = useMemo(() => prepare(opened), [opened, choice.names, choice.hideSmall, collected, filters])
@@ -134,7 +151,7 @@ function PublishReportDialog({ page, own, parts, filters: pageFilters, onClose }
   const scheduleReason = how === 'download' ? 'This browser cannot write to a chosen file: use the desktop app, or Chrome or Edge, to schedule.' : !target ? 'Choose the file first: Publish now asks where to save it.' : problem && problem !== 'Reading the tabs…' ? problem : ''
   const saveSchedule = () => {
     if (people) rememberPeopleChoices(page.key, choice)
-    writeSchedule(id, () => draft.mode === 'off' ? undefined : { mode: draft.mode, day: draft.day, time: draft.time, setAt: new Date().toISOString(), ...(parts ? { tabs: ticked } : {}), ...(people ? { people: choice } : {}) })
+    writeSchedule(id, () => draft.mode === 'off' ? undefined : { mode: draft.mode, day: draft.day, time: draft.time, setAt: new Date().toISOString(), ...(page.repo ? { repo: page.repo } : {}), ...(parts ? { tabs: ticked } : {}), ...(people ? { people: choice } : {}) })
     setSavedNow(true)
   }
   const publish = async () => {
@@ -142,8 +159,8 @@ function PublishReportDialog({ page, own, parts, filters: pageFilters, onClose }
     try {
       if (how !== 'download' && (!target || again)) { const chosen = await chooseTarget(id, page.name); if (!chosen) { setBusy(false); return } setTarget(chosen) }
       if (people) rememberPeopleChoices(page.key, choice)
-      runPublish({ pageId: id, name: page.name, prepare, interactive: true })
-      onClose()
+      if (runPublish({ pageId: id, name: page.name, prepare, interactive: true })) onClose()
+      else { setError(runningReason(page.name)); setBusy(false) }
     } catch (failure) { setError(`The file could not be chosen: ${failure instanceof Error ? failure.message : String(failure)}`); setBusy(false) }
   }
   return <Modal eyebrow={`PUBLISH · ${page.name.toUpperCase()}`} title="Publish interactive HTML" guard={false} onClose={() => { if (!busy) onClose() }}>

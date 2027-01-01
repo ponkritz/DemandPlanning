@@ -32,7 +32,8 @@ function kill() {
   else child.kill('SIGKILL')
 }
 function finish(problems) {
-  rmSync(profile, { recursive: true, force: true, maxRetries: 3 })
+  // A stopped process may still hold the temporary folder: a folder that stays is no failure of the app.
+  try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) } catch (error) { console.log(`Desktop check: the temporary folder stays (${error.code}).`) }
   if (problems.length) { console.error(`Desktop check failed:\n- ${problems.join('\n- ')}`); process.exit(1) }
   console.log(`Desktop check passed${program ? ` (${path.basename(program)})` : ''}: the window opens, the app renders, the bridges are there, the page cannot reach Node.js.`)
   process.exit(0)
@@ -50,6 +51,8 @@ try {
   const page = await app.firstWindow({ timeout: stepLimit })
   const errors = []
   page.on('pageerror', (error) => errors.push(String(error)))
+  // The page may have started before the line above: it is loaded once more, so an error while it starts is seen.
+  await page.reload({ timeout: stepLimit })
   at('waiting for the app to render')
   await page.waitForFunction(() => (document.getElementById('root')?.childElementCount ?? 0) > 0, null, { timeout: stepLimit })
   await page.getByRole('navigation').first().waitFor({ timeout: stepLimit })

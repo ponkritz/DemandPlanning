@@ -97,7 +97,7 @@ test('TC-ACT-20: at start the background job Month Task states closes my Month T
   assert.match(detail, /Task #502 set to Closed \(Active before\), because its Feature #500 is Closed\./)
   assert.match(detail, /Time Writing story #301 set to Closed \(Active before\), because all its Tasks are Closed\./)
   assert.deepEqual(states(azure.patches).sort(), ['301:Closed', '302:Closed', '501:Closed', '502:Closed'], 'only my items; Ben\'s Task #402 and his story stay as they are, the Features are not closed')
-  assert.ok(azure.patches.every((patch) => patch.host === 'dev.azure.com' && patch.body.length === 1 && patch.body[0].op === 'add'), 'each PATCH sets the State only')
+  assert.ok(azure.patches.every((patch) => patch.host === 'dev.azure.com' && patch.body.length === 2 && patch.body[0].op === 'test' && patch.body[0].path === '/rev' && patch.body[1].op === 'add'), 'each PATCH tests the revision and sets the State only')
   await shot(page, 'month-task-states-1-jobs')
   await panel.getByRole('button', { name: 'Close', exact: true }).click()
   // TC-ACT-18: this month, my Month Tasks are under Core platform and Retired reports — 2 Features.
@@ -127,7 +127,7 @@ test('TC-ACT-19: saving hours on a New Month Task sets the Task, its Time Writin
   assert.ok(hours, 'the hours are written first')
   assert.equal(hours.body.find((entry) => entry.path === '/fields/Microsoft.VSTS.Scheduling.CompletedWork').value, 6)
   assert.deepEqual(states(saved), ['202:Active', '201:Active', '200:Active'], 'Task, Time Writing story, then the Feature — each from New')
-  for (const patch of saved.filter((entry) => entry.body.some((op) => op.path === '/fields/System.State'))) assert.deepEqual(patch.body, [{ op: 'add', path: '/fields/System.State', value: 'Active' }])
+  for (const patch of saved.filter((entry) => entry.body.some((op) => op.path === '/fields/System.State'))) { assert.equal(patch.body[0].path, '/rev'); assert.deepEqual(patch.body.slice(1), [{ op: 'add', path: '/fields/System.State', value: 'Active' }]) }
   const message = await text(page.locator('.act-message'))
   assert.match(message, /Task #202 set to Active \(New before\), because hours were entered\./)
   assert.match(message, /Feature #200 set to Active \(New before\), because its Time Writing story is Active\./)

@@ -8,7 +8,7 @@ import { autoZoom, clampZoom, loadZoom, saveZoom, stepZoom, type ZoomSetting } f
 export function ZoomControl() {
   const bridge = typeof window === 'undefined' ? undefined : window.desktopZoom
   const [setting, setSetting] = useState<ZoomSetting>(() => loadZoom())
-  const applied = useRef(1)
+  const applied = useRef(setting.factor)
   const apply = (next: ZoomSetting) => { setSetting(next); saveZoom(next) }
   const fitted = () => autoZoom(window.innerWidth * applied.current, window.innerHeight * applied.current)
   // The zoom shown is the one set.

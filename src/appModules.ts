@@ -4,15 +4,16 @@ import type { Page } from './pages/registry'
 // The app shell's on-demand code (split from App.tsx, no change in behaviour): every page, pop-up and module below is
 // its own chunk, loaded when first used (NFR-08).
 // Pages load on demand (their own chunk), so the first download is the shell and the start page only; the
-// Documentation page brings the bundled documents with it.
+// Tool Documentation page brings the bundled documents with it.
 // Dialogs open on a click (or once at the first start), so their code loads when first shown.
 export const MenuCustomizer = lazy(() => import('./components/PersonalLayout').then((module) => ({ default: module.MenuCustomizer })))
 export const PublishPageButton = lazy(() => import('./components/PublishPageButton').then((module) => ({ default: module.PublishPageButton })))
+export const RetiredScheduleNotice = lazy(() => import('./components/PublishPageButton').then((module) => ({ default: module.RetiredScheduleNotice })))
 export const ReportScheduleNotice = lazy(() => import('./components/PublishPageButton').then((module) => ({ default: module.ReportScheduleNotice })))
 export const GuidedTour = lazy(() => import('./components/GuidedTour').then((module) => ({ default: module.GuidedTour })))
 // RSK-01…RSK-11: the project risks (the monthly question and the Record risk pop-up), loaded on demand (NFR-08).
-// BRD-06: the broadcasts banner of the shell, loaded on demand (NFR-08).
-export const BroadcastBanner = lazy(() => import('./components/BroadcastBanner').then((module) => ({ default: module.BroadcastBanner })))
+// BRD-06, CON-274: the broadcasts and the Windchill reminder of the shell, loaded on demand (NFR-08).
+export const StartNotices = lazy(() => import('./components/StartNotices').then((module) => ({ default: module.StartNotices })))
 export const RiskCenter = lazy(() => import('./components/RiskCenter').then((module) => ({ default: module.RiskCenter })))
 // PIR-214, PIR-215: the PI review reminder, loaded on demand (NFR-08).
 export const PiReviewReminder = lazy(() => import('./components/PiReviewReminder').then((module) => ({ default: module.PiReviewReminder })))
@@ -35,6 +36,7 @@ export const DashboardPage = lazy(() => import('./pages/DashboardPage').then((mo
 export const MyActivitiesPage = lazy(() => import('./pages/MyActivitiesPage').then((module) => ({ default: module.MyActivitiesPage })))
 export const TeamCapacityPage = lazy(() => import('./pages/TeamCapacityPage').then((module) => ({ default: module.TeamCapacityPage })))
 export const AdminPage = lazy(() => import('./pages/AdminPage').then((module) => ({ default: module.AdminPage })))
+export const RoleGuidesPage = lazy(() => import('./pages/RoleGuidesPage').then((module) => ({ default: module.RoleGuidesPage })))
 export const DocsPage = lazy(() => import('./pages/DocsPage').then((module) => ({ default: module.DocsPage })))
 export const BoardPage = lazy(() => import('./pages/BoardPage').then((module) => ({ default: module.BoardPage })))
 export const BacklogHealthPage = lazy(() => import('./pages/BacklogHealthPage').then((module) => ({ default: module.BacklogHealthPage })))
@@ -60,3 +62,5 @@ export const dashboardAppCore = () => import('./dashboardAppCore')
 export const settingSavesModule = () => import('./settingSaves')
 // REC-01: the pages of the shared records.
 export const isRecordsPage = (id: Page): id is 'risks' | 'improvements' | 'initiatives' => id === 'risks' || id === 'improvements' || id === 'initiatives'
+// The build and version status at the foot of the menu, shown right after the first screen (NFR-08).
+export const BuildStatus = lazy(() => import('./components/BuildStatus').then((module) => ({ default: module.BuildStatus })))

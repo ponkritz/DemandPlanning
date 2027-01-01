@@ -89,7 +89,7 @@ function parseList(lines: string[]): ListBlock {
 }
 
 // A line holding only a video element, its attributes as plain values (paths and a title, never markup). Anything else
-// on the line, or an attribute other than src, poster and title, makes it an ordinary paragraph.
+// on the line makes it an ordinary paragraph; attributes other than src, poster and title are ignored.
 export function videoLine(line: string): Block | null {
   const match = /^\s*<video((?:\s+[a-z]+(?:="[^"<>]*")?)*)\s*>\s*<\/video>\s*$/.exec(line)
   if (!match) return null

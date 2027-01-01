@@ -4,7 +4,7 @@ import { openPage, openSection, peopleRepo, sampleOnGitState, startApp } from '.
 import { sampleProfiles } from '../src/sampleData.ts'
 import { defaultPolicy } from '../src/access.ts'
 
-// BRD-13…BRD-20 (TC-BRD-13, UAT): the Tool Owner adds a broadcast with a page link and a web link, assigned to two people
+// BRD-13…BRD-20 (TC-BRD-13, UAT): the Tool Owner adds a reminder with a page link and a web link, assigned to two people
 // (saved to a mocked GitHub: their display names, never an e-mail); each of them gets it as a pop-up at the start (Later
 // closes it) and at the top of every page without Dismiss; the page link opens the page; Mark as done saves their own
 // name and it is gone for them; once both are done it is Completed (2 of 2 done) and nobody sees it; a person not
@@ -20,7 +20,7 @@ async function open(repo, email) {
   return openPage(app, { git: { repo, email }, initArg: state(), init: (data) => { if (!sessionStorage.getItem('broadcast-tasks')) { localStorage.setItem('demand-planning-mvp-v1', JSON.stringify(data)); sessionStorage.setItem('broadcast-tasks', 'loaded') } },
     routes: async (context) => { await context.clock.setFixedTime(new Date('2026-12-17T09:00:00Z')) } })
 }
-const banner = (page) => page.getByRole('region', { name: 'Broadcasts' })
+const banner = (page) => page.getByRole('region', { name: 'Reminders' })
 const until = async (check, what) => { for (const end = Date.now() + 60000; Date.now() < end;) { if (await check()) return; await new Promise((resolve) => setTimeout(resolve, 50)) } assert.fail(`timed out waiting for ${what}`) }
 const file = (repo) => JSON.parse(repo.read('broadcasts.json') ?? '{"broadcasts":{}}')
 const task = (repo) => Object.values(file(repo).broadcasts).find((entry) => entry.message === 'Sign the PI 2027.1 release plan.')
@@ -35,14 +35,14 @@ async function pickPage(dialog, text, name = text) {
   await dialog.getByRole('listbox', { name: 'Pages of the menu' }).waitFor({ state: 'detached' })
 }
 
-test('TC-BRD-13: a broadcast with links assigned to two people pops up for them, each marks it done, then it is completed; nobody else sees it', async () => {
+test('TC-BRD-13: a reminder with links assigned to two people pops up for them, each marks it done, then it is completed; nobody else sees it', async () => {
   const repo = peopleRepo({ profiles: sampleProfiles })
 
   const owner = await open(repo, 'emil@example.com')
-  await openSection(owner.page, 'Pages & reports', 'Broadcasts')
+  await openSection(owner.page, 'Pages & reports', 'Reminders')
   const panel = owner.page.locator('.broadcasts-setup')
-  await panel.getByRole('button', { name: '＋ Add broadcast…' }).click()
-  const dialog = owner.page.getByRole('dialog', { name: 'Add a broadcast' })
+  await panel.getByRole('button', { name: '＋ Add reminder…' }).click()
+  const dialog = owner.page.getByRole('dialog', { name: 'Add a reminder' })
   await dialog.getByRole('textbox', { name: 'Message' }).fill(message)
   await dialog.getByRole('button', { name: '＋ Add link' }).click()
   await pickPage(dialog, 'Pulse Check')
@@ -53,10 +53,10 @@ test('TC-BRD-13: a broadcast with links assigned to two people pops up for them,
   await dialog.getByRole('button', { name: /^Assign to people/ }).click()
   await dialog.getByRole('checkbox', { name: 'Ana Costa' }).check()
   await dialog.getByRole('checkbox', { name: 'Ben Okafor' }).check()
-  await dialog.getByRole('button', { name: 'Add broadcast' }).click()
+  await dialog.getByRole('button', { name: 'Add reminder' }).click()
   await dialog.getByText(/Link 2: .*https:\/\//).waitFor()
   await dialog.getByRole('textbox', { name: 'Web link' }).fill('https://example.invalid/plan')
-  await dialog.getByRole('button', { name: 'Add broadcast' }).click()
+  await dialog.getByRole('button', { name: 'Add reminder' }).click()
   await dialog.waitFor({ state: 'detached' })
   await until(() => Boolean(task(repo)), 'broadcasts.json saved to Git')
   assert.deepEqual({ people: task(repo).people, links: task(repo).links, audience: task(repo).audience }, { people: ['Ana Costa', 'Ben Okafor'], links: [{ label: 'Pulse Check', page: 'pulse' }, { label: 'The plan', url: 'https://example.invalid/plan' }], audience: [] })
@@ -92,7 +92,7 @@ test('TC-BRD-13: a broadcast with links assigned to two people pops up for them,
   // Chen is not assigned: nothing.
   const chen = await open(repo, 'chen@example.com')
   await chen.page.locator('header.topbar').waitFor()
-  await openSection(chen.page, 'Pages & reports', 'Broadcasts')
+  await openSection(chen.page, 'Pages & reports', 'Reminders')
   assert.equal(await banner(chen.page).getByText(message).count(), 0)
   assert.equal(await chen.page.getByRole('dialog', { name: 'A task for you' }).count(), 0)
   await chen.context.close()
@@ -104,7 +104,7 @@ test('TC-BRD-13: a broadcast with links assigned to two people pops up for them,
   await his.waitFor({ state: 'detached' })
   await until(() => Boolean(task(repo)?.done?.['Ben Okafor']), 'Ben’s done mark in Git')
   assert.deepEqual(Object.keys(task(repo).done).sort(), ['Ana Costa', 'Ben Okafor'], 'Ana’s mark kept')
-  await openSection(ben.page, 'Pages & reports', 'Broadcasts')
+  await openSection(ben.page, 'Pages & reports', 'Reminders')
   await ben.page.locator('.broadcasts-setup tbody tr', { hasText: message }).filter({ hasText: 'Completed' }).filter({ hasText: '2 of 2 done' }).waitFor()
   assert.equal(await banner(ben.page).getByText(message).count(), 0)
   assert.deepEqual(ben.errors, [])
@@ -116,9 +116,9 @@ test('TC-BRD-13: a broadcast with links assigned to two people pops up for them,
 test('TC-BRD-14: a link to a Release Details stream — it is in the Page list under its menu group; where the stream is not set up the link says so', async () => {
   const repo = peopleRepo({ profiles: sampleProfiles })
   const owner = await open(repo, 'emil@example.com')
-  await openSection(owner.page, 'Pages & reports', 'Broadcasts')
-  await owner.page.locator('.broadcasts-setup').getByRole('button', { name: '＋ Add broadcast…' }).click()
-  const dialog = owner.page.getByRole('dialog', { name: 'Add a broadcast' })
+  await openSection(owner.page, 'Pages & reports', 'Reminders')
+  await owner.page.locator('.broadcasts-setup').getByRole('button', { name: '＋ Add reminder…' }).click()
+  const dialog = owner.page.getByRole('dialog', { name: 'Add a reminder' })
   await dialog.getByRole('textbox', { name: 'Message' }).fill('Check the Clinical Platform releases.')
   await dialog.getByRole('button', { name: '＋ Add link' }).click()
   // Typing the group's name lists its pages (the group is each option's second text).
@@ -128,7 +128,7 @@ test('TC-BRD-14: a link to a Release Details stream — it is in the Page list u
   const streams = await pageOptions(dialog).allTextContents()
   assert.ok(streams.every((text) => text.includes('Release Details')), `the pages of the menu group: ${streams.join(', ')}`)
   await pageOptions(dialog).filter({ hasText: 'Clinical Platform' }).first().click()
-  await dialog.getByRole('button', { name: 'Add broadcast' }).click()
+  await dialog.getByRole('button', { name: 'Add reminder' }).click()
   await dialog.waitFor({ state: 'detached' })
   const saved = () => Object.values(file(repo).broadcasts).find((entry) => entry.message === 'Check the Clinical Platform releases.')
   await until(() => Boolean(saved()), 'broadcasts.json saved to Git')
@@ -149,9 +149,9 @@ test('TC-BRD-25: a link to an Admin page — found by typing, opens it for the T
   assert.ok(!policy.roles['Team Member'].actions.includes('layout.defaults'), 'the synthetic roles: a Team Member cannot set the design defaults')
   const repo = peopleRepo({ profiles: sampleProfiles, policy })
   const owner = await open(repo, 'emil@example.com')
-  await openSection(owner.page, 'Pages & reports', 'Broadcasts')
-  await owner.page.locator('.broadcasts-setup').getByRole('button', { name: '＋ Add broadcast…' }).click()
-  const dialog = owner.page.getByRole('dialog', { name: 'Add a broadcast' })
+  await openSection(owner.page, 'Pages & reports', 'Reminders')
+  await owner.page.locator('.broadcasts-setup').getByRole('button', { name: '＋ Add reminder…' }).click()
+  const dialog = owner.page.getByRole('dialog', { name: 'Add a reminder' })
   await dialog.getByRole('textbox', { name: 'Message' }).fill('Check the new design defaults.')
   await dialog.getByRole('button', { name: '＋ Add link' }).click()
   await dialog.getByRole('combobox', { name: 'Page' }).click()
@@ -161,7 +161,7 @@ test('TC-BRD-25: a link to an Admin page — found by typing, opens it for the T
   for (const name of ['Overview', 'Streams', 'People & access', 'Pages & reports', 'Design defaults', 'Data & history']) assert.ok(admin.some((text) => text.startsWith(name)), `the Admin page ${name}: ${admin.join(', ')}`)
   await dialog.getByRole('combobox', { name: 'Page' }).fill('Design def')
   await pageOptions(dialog).filter({ hasText: 'Design defaults' }).first().click()
-  await dialog.getByRole('button', { name: 'Add broadcast' }).click()
+  await dialog.getByRole('button', { name: 'Add reminder' }).click()
   await dialog.waitFor({ state: 'detached' })
   const saved = () => Object.values(file(repo).broadcasts).find((entry) => entry.message === 'Check the new design defaults.')
   await until(() => Boolean(saved()), 'broadcasts.json saved to Git')

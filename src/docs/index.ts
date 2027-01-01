@@ -1,4 +1,4 @@
-// The project documents shown on the Documentation page. They are bundled from docs/ at build time, so the page always
+// The project documents shown on the Tool Documentation page. They are bundled from docs/ at build time, so the page always
 // shows the documents of the running build. The user guide comes first (DOC-12), the Quick start second (DOC-16).
 import userGuide from '../../docs/USER-GUIDE.md?raw'
 import quickStart from '../../docs/QUICK-START.md?raw'
@@ -14,6 +14,7 @@ import uiStandards from '../../docs/UI-STANDARDS.md?raw'
 import validationPackage from '../../docs/VALIDATION-PACKAGE.md?raw'
 import traceability from '../../docs/TRACEABILITY-MATRIX.md?raw'
 import knownIssues from '../../docs/KNOWN-ISSUES.md?raw'
+import fixedIssues from '../../docs/FIXED-ISSUES.md?raw'
 import handover from '../../docs/HANDOVER.md?raw'
 import moveGuide from '../../docs/MOVE-GUIDE.md?raw'
 import components from '../../docs/SOFTWARE-COMPONENTS.md?raw'
@@ -24,6 +25,7 @@ import process from '../../docs/DEVELOPMENT-PROCESS.md?raw'
 import cpReporting from '../../docs/CP_Release_Reporting_Implementation.md?raw'
 import releaseNotes from '../../docs/RELEASE-NOTES.md?raw'
 import configuration from '../../docs/CONFIGURATION-MANAGEMENT.md?raw'
+import appMap from '../../docs/APP-MAP.md?raw'
 import dataFlow from '../../docs/DATA-FLOW.md?raw'
 import technicalDesign from '../../docs/TECHNICAL-DESIGN.md?raw'
 import { docList, type DocEntry } from './list'
@@ -42,6 +44,7 @@ const sources: Record<string, string> = {
   'DFMEA.md': dfmea,
   'SECURITY-ASSESSMENT.md': security,
   'TECHNICAL-DESIGN.md': technicalDesign,
+  'APP-MAP.md': appMap,
   'DATA-FLOW.md': dataFlow,
   'SOFTWARE-COMPONENTS.md': components,
   'SWBOM.md': swbom,
@@ -53,6 +56,7 @@ const sources: Record<string, string> = {
   'UAT-PLAN.md': uat,
   'RELEASE-NOTES.md': releaseNotes,
   'KNOWN-ISSUES.md': knownIssues,
+  'FIXED-ISSUES.md': fixedIssues,
   'HANDOVER.md': handover,
   'MOVE-GUIDE.md': moveGuide,
   'CP_Release_Reporting_Implementation.md': cpReporting,

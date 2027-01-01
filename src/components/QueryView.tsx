@@ -8,7 +8,8 @@ import { MultiSelect } from './MultiSelect'
 // A field's value for sorting and export: dates as they are (exported as date-times), numbers as numbers, the rest as shown.
 const exportValue = (value: ReturnType<typeof cellValue>) => typeof value === 'number' || (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value)) ? value : formatCell(value)
 import { DataTable, type DataColumn } from './DataTable'
-import { readLayout, saveLayout, compareCells } from '../tableDefaults'
+import { compareCells } from '../tableDefaults'
+import { readOwnView, writeOwnView } from '../tableViews'
 import { useFormulaColumns } from './FormulaColumns'
 import type { RawColumn } from '../tableFormulas'
 import { useTableDefaults } from './tableDesign'
@@ -28,10 +29,10 @@ const noMore: DataColumn<AzureWorkItem>[] = []
 const wideRows = 500
 export function QueryView({ name, items, columns, orderBy = [], unresolved = [], queryOnly = false, extra, lead = noMore, more = noMore, summary: withSummary = true, actions, formulaView }: { formulaView?: string; actions?: ReactNode; name: string; items: AzureWorkItem[]; columns?: QueryColumn[]; orderBy?: QueryOrder[]; unresolved?: string[]; queryOnly?: boolean; choose?: boolean; extra?: ExtraColumn; lead?: DataColumn<AzureWorkItem>[]; more?: DataColumn<AzureWorkItem>[]; summary?: boolean }) {
   const { rowLimit } = useTableDefaults()
-  const base = columns?.length ? columns : defaultViewColumns.map((ref) => ({ ref, name: columnName(ref) }))
-  const all = queryOnly ? base : withReleaseColumns(base, items, (ref) => ({ ref, name: columnName(ref) }))
+  const base = columns?.length ? columns : defaultViewColumns.map((ref): QueryColumn => ({ ref, name: columnName(ref) }))
+  const all: QueryColumn[] = queryOnly ? base : withReleaseColumns(base, items, (ref) => ({ ref, name: columnName(ref) }))
   // The column choice and order kept before the table default (per view) carry over once to the table's own layout.
-  useState(() => { const id = `query:${name}`, current = readLayout(id); if (current.order || current.hidden) return; try { const list = (key: string) => { const saved = JSON.parse(localStorage.getItem(key) ?? '[]'); return Array.isArray(saved) ? saved.filter((ref): ref is string => typeof ref === 'string') : [] }; const hidden = list(hiddenColumnsKey(name)), order = list(columnOrderKey(name)); if (hidden.length || order.length) saveLayout(id, { ...current, ...(hidden.length ? { hidden } : {}), ...(order.length ? { order } : {}) }) } catch { /* nothing to carry over */ } })
+  useState(() => { const id = `query:${name}`, current = readOwnView(id); if (current?.order || current?.hidden) return; try { const list = (key: string) => { const saved = JSON.parse(localStorage.getItem(key) ?? '[]'); return Array.isArray(saved) ? saved.filter((ref): ref is string => typeof ref === 'string') : [] }; const hidden = list(hiddenColumnsKey(name)), order = list(columnOrderKey(name)); if (hidden.length || order.length) writeOwnView(id, { ...current, ...(hidden.length ? { hidden } : {}), ...(order.length ? { order } : {}) }); localStorage.removeItem(hiddenColumnsKey(name)); localStorage.removeItem(columnOrderKey(name)) } catch { /* nothing to carry over */ } })
   const [search, setSearch] = useState('')
   const [states, setStates] = useState<string[]>([])
   const [types, setTypes] = useState<string[]>([])
@@ -41,9 +42,9 @@ export function QueryView({ name, items, columns, orderBy = [], unresolved = [],
   const summary = useMemo(() => viewSummary(items, today), [items, today])
   // QFC-01, QFC-07: the Formula columns of this view's Source data table. They see every column of the table as the view
   // defines it (hidden ones too), never the computed lead / more / extra columns; the types come from all the rows.
-  const allKey = all.map((column) => `${column.ref}\u0000${column.name}`).join('\n')
+  const allKey = all.map((column) => `${column.ref}\u0000${column.name}\u0000${column.type ?? ''}`).join('\n')
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const raw = useMemo((): RawColumn<AzureWorkItem>[] => all.map((column) => ({ id: column.ref, name: column.name, value: (item) => cellValue(item, column.ref), text: (value) => formatCell(value as ReturnType<typeof cellValue>) })), [allKey])
+  const raw = useMemo((): RawColumn<AzureWorkItem>[] => all.map((column) => ({ id: column.ref, name: column.name, ...(column.type === 'number' || column.type === 'date' ? { declared: column.type } : {}), value: (item) => cellValue(item, column.ref), text: (value) => formatCell(value as ReturnType<typeof cellValue>) })), [allKey])
   const formulas = useFormulaColumns({ viewId: formulaView, table: 'source', tableName: name, raw, rows: items })
   const shown = useMemo(() => {
     const text = search.trim().toLowerCase()
@@ -85,7 +86,7 @@ export function QueryView({ name, items, columns, orderBy = [], unresolved = [],
         {withSummary && <>
           <MultiSelect inlineLabel label="State" options={options(summary.byState, states)} value={states} onChange={setStates} />
           <MultiSelect inlineLabel label="Type" options={options(summary.byType, types)} value={types} onChange={setTypes} />
-          <MultiSelect inlineLabel label="People" search options={options(summary.byPerson, people)} value={people} onChange={setPeople} />
+          <MultiSelect inlineLabel label="People" people search options={options(summary.byPerson, people)} value={people} onChange={setPeople} />
         </>}
         <input type="search" className="search" aria-label={`Search ${name}`} placeholder="Search all columns" value={search} onChange={(event) => setSearch(event.target.value)} />
         {withSummary && <button type="button" className="ghost" disabled={!filtered && !search} onClick={() => { setStates([]); setTypes([]); setPeople([]); setSearch('') }}>Reset filters</button>}

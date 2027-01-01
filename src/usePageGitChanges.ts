@@ -54,7 +54,9 @@ export function usePageGitChanges({ pageKey, dash, git, azure, access, onDemand,
   async function loadNewer() {
     if (fullReload) { window.location.reload(); return }
     const loaders = [...new Set(pageChanges.map((change) => targetOf(change.path).loader))]
-    for (const loader of loaders) {
+    // Every loader runs; one that fails does not stop the others and is named at the end.
+    const failed: string[] = []
+    for (const loader of loaders) try {
       if (loader === 'planning') await git.load()
       else if (loader.startsWith('ondemand:')) await onDemand.reloadPage(loader.slice('ondemand:'.length))
       else if (loader === 'access') await access.reload()
@@ -72,10 +74,11 @@ export function usePageGitChanges({ pageKey, dash, git, azure, access, onDemand,
       else if (loader === 'views') personalViews.reload()
       else if (loader === 'rowLocks') await onDemand.reloadLockSettings()
       else if (loader === 'recordsSetup') await recordsSetup.reload()
-    }
+    } catch (failure) { failed.push(`${pageChanges.find((change) => targetOf(change.path).loader === loader)?.label ?? loader} (${failure instanceof Error ? failure.message : String(failure)})`) }
     // Pages that hold the data they show (an added page's drawer and pop-ups, a dashboard's blocks, the KPI
     // tracker copy) open afresh; the others show the data just loaded and keep their open forms.
     if (pageKey.startsWith('ondemand:') || loaders.includes('remount')) setPageReads((count) => count + 1)
+    if (failed.length) throw new Error(`${failed.join('; ')}.${loaders.length > failed.length ? ' The rest was loaded.' : ''}`)
   }
   // The menu layout and the views: read again quietly as soon as a newer version is found.
   const quietPaths = git.remoteChanges.filter((change) => quietTarget(targetOf(change.path))).map((change) => `${change.path}@${change.sha}`).join('|')

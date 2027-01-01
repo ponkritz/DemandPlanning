@@ -11,6 +11,8 @@ const docs = new URL('../docs/', import.meta.url)
 const read = (file) => readFileSync(new URL(file, docs), 'utf8').replace(/\r\n/g, '\n')
 // Retired requirements and their test cases are kept apart, in one document (DOC-28).
 export const retiredFile = 'RETIRED-REQUIREMENTS.md'
+// DOC-30: the fixed and closed issues, apart from the open ones of KNOWN-ISSUES.md.
+export const fixedFile = 'FIXED-ISSUES.md'
 const out = fileURLToPath(new URL('TRACEABILITY-MATRIX.md', docs))
 
 const cells = (line) => line.slice(1, -1).split(/(?<!\\)\|/).map((cell) => cell.trim())
@@ -31,7 +33,8 @@ const byTc = (a, b) => { const [pa, na] = tcKey(a), [pb, nb] = tcKey(b); return 
 const list = (ids, sort = byId) => [...new Set(ids)].sort(sort).join(', ') || '—'
 
 export function readRequirements() {
-  const srs = `${read('REQUIREMENTS-SPECIFICATION.md')}\n${read(retiredFile)}`
+  // The retired document also keeps retired failure modes, risks and mitigations (§7, §8): they are no requirements.
+  const srs = `${read('REQUIREMENTS-SPECIFICATION.md')}\n${read(retiredFile).split(/^## 7\. /m)[0]}`
   const useCases = [], userReqs = [], systemReqs = [], detailed = []
   for (const line of srs.split('\n')) {
     if (!line.startsWith('| ')) continue
@@ -73,12 +76,12 @@ export function readUat() {
   for (const line of uat.split('\n')) {
     if (!/^\| \d+ \|/.test(line)) continue
     const row = cells(line)
-    days.push({ day: Number(row[0]), focus: row[1], cases: idsIn(row[2]).filter((id) => id.startsWith('TC-')).map((id) => id) })
+    days.push({ day: Number(row[0]), focus: row[1], cases: [] })
   }
-  // idsIn drops the "TC-" prefix pattern (three parts), so read the cases directly.
+  // Ranges as in the other documents: “…”, “...” or “–”.
   for (const [index, line] of uat.split('\n').filter((line) => /^\| \d+ \|/.test(line)).entries()) {
     const ids = new Set()
-    for (const m of cells(line)[2].matchAll(/TC-([A-Z]+)-(\d+)(?:…(\d+))?/g)) {
+    for (const m of cells(line)[2].matchAll(/TC-([A-Z]+)-(\d+)(?:(?:…|\.\.\.|–)(\d+))?/g)) {
       for (let n = Number(m[2]); n <= Number(m[3] ?? m[2]); n += 1) ids.add(`TC-${m[1]}-${String(n).padStart(2, '0')}`)
     }
     days[index].cases = [...ids]
@@ -100,7 +103,7 @@ export function readComponents() {
 }
 
 export function readKnownIssues() {
-  return read('KNOWN-ISSUES.md').split('\n').filter((line) => /^\| (OI|KB)-\d+ \|/.test(line)).map((line) => { const row = cells(line); return { id: row[0], affects: idsIn(row.at(-1)) } })
+  return `${read('KNOWN-ISSUES.md')}\n${read(fixedFile)}`.split('\n').filter((line) => /^\| (OI|KB)-\d+ \|/.test(line)).map((line) => { const row = cells(line); return { id: row[0], affects: idsIn(row.at(-1)) } })
 }
 
 export function build() {

@@ -1,12 +1,18 @@
+import { VisualTable } from './VisualParts'
 import { EmptyState, Info, Metric, Metrics, Panel, Pill, TablePanel, type Tone } from './ui'
 import { DonutChart, EpicBulletChart } from './WorkloadCharts'
 import { epicColors } from '../chartUtils'
-import { absenceKinds, capacityModel, monthlyHours, type CapacitySettings, type LoadStatus } from '../capacity'
+import { absenceKinds, capacityModel, monthlyHours, profileOf, type CapacitySettings, type LoadStatus } from '../capacity'
 import { formatDateTime, formatHours, formatPercent, monthName } from '../format'
 import { defaultTerms, termHints, termsOf, type TermKey } from '../calculationProfiles'
 import type { AzureWorkItem } from '../domain'
+import { Util } from './Util'
+import type { Bands } from '../dashboard'
 import type { Page as PageId } from '../pages/registry'
 import { useSettingGear } from '../usePageSettingsGear'
+
+// All NPRA hours a person booked: Training and Other NPRA, also the part a calculation profile does not count.
+const npraBooked = (person: { training: number; npraOther: number }) => person.training + person.npraOther
 
 // Overview "This month", for any month: Overview shows the selected month, Pulse Check → Last month the one before it.
 const statusTone: Record<LoadStatus, Tone> = { 'Overloaded': 'danger', 'Balanced': 'open', 'Has capacity': 'info', 'No bookings': 'neutral' }
@@ -15,9 +21,9 @@ export type CapacityModel = ReturnType<typeof capacityModel>
 
 // CAP-38 / CAP-39: one person per row — Funded, Absence, Available (= funded − absence), Work, Trainings,
 // Other NPRA, Common activities, Planned, Utilized (= work + trainings + other NPRA + common activities), Utilization.
-// PUB-15: publishName marks it for Publish on Team overview (one team member per row).
-export function UtilizationTable({ people, profileLine = () => '', terms = defaultTerms, publishName }: { people: CapacityModel['people']; profileLine?: (name: string) => string; terms?: Record<TermKey, string>; publishName?: string }) {
-  return <table data-publish-name={publishName}><thead><tr><th>Person</th><th>Status</th><th>{terms.funded}</th><th>{terms.absence}</th><th>{terms.available}</th><th>{terms.work}</th><th>Training</th><th>Other NPRA</th><th>Common activities</th><th>Total planned</th><th>Total actual</th><th>Actual utilization</th><th>Main stream</th></tr></thead><tbody>{people.map((person) => <tr key={person.name} data-person={publishName ? true : undefined}><td><strong>{person.name}</strong>{profileLine(person.name) && <small>{profileLine(person.name)}</small>}{person.npraOver > 0 && <small className="negative">NPRA {formatHours(person.npraOver)}h over the {formatHours(person.npraAllowance)}h maximum</small>}</td><td><Pill tone={statusTone[person.status]}>{person.status}</Pill></td><td>{formatHours(person.funded)}</td><td>{formatHours(person.absence)}</td><td>{formatHours(person.available)}</td><td>{formatHours(person.work)}</td><td>{formatHours(person.training)}</td><td>{formatHours(person.npraOther)}</td><td>{formatHours(person.reservedActual)}</td><td>{formatHours(person.utilizedPlanned)}</td><td>{formatHours(person.utilized)}</td><td><div className="load"><div className="progress"><i className={person.status === 'Overloaded' ? 'over' : ''} style={{ width: `${Math.min(100, person.utilization ?? 0)}%` }} /></div><span>{formatPercent(person.utilization)}</span></div></td><td>{person.streams[0]?.title ?? '—'}{person.streams.length > 1 && <small>+{person.streams.length - 1} more</small>}</td></tr>)}</tbody></table>
+// PUB-15: publishName marks it for Publish on Team Capacity (one team member per row).
+export function UtilizationTable({ people, profileLine = () => '', terms = defaultTerms, bands, publishName }: { bands: Bands; people: CapacityModel['people']; profileLine?: (name: string) => string; terms?: Record<TermKey, string>; publishName?: string }) {
+  return <VisualTable name={publishName} part="Month"><thead><tr><th>Person</th><th>Status</th><th>{terms.funded}</th><th>{terms.absence}</th><th>{terms.available}</th><th>{terms.work}</th><th>Training</th><th>Other NPRA</th><th>Common activities</th><th>Total planned</th><th>Total actual</th><th>Actual utilization</th><th>Main stream</th></tr></thead><tbody>{people.map((person) => <tr key={person.name} data-person={publishName ? true : undefined}><td><strong>{person.name}</strong>{profileLine(person.name) && <small>{profileLine(person.name)}</small>}{person.npraOver > 0 && <small className="negative">NPRA {formatHours(person.npraOver)}h over the {formatHours(person.npraAllowance)}h maximum</small>}</td><td><Pill tone={statusTone[person.status]}>{person.status}</Pill></td><td>{formatHours(person.funded)}</td><td>{formatHours(person.absence)}</td><td>{formatHours(person.available)}</td><td>{formatHours(person.work)}</td><td>{formatHours(person.training)}</td><td>{formatHours(person.npraOther)}</td><td>{formatHours(person.reservedActual)}</td><td>{formatHours(person.utilizedPlanned)}</td><td>{formatHours(person.utilized)}</td><td><Util value={person.utilization} bands={bands} /></td><td>{person.streams[0]?.title ?? '—'}{person.streams.length > 1 && <small>+{person.streams.length - 1} more</small>}</td></tr>)}</tbody></VisualTable>
 }
 
 // CAP-52: four clean cards — the figure and its formula in brackets, in the calculation profile's own names. Overloaded and
@@ -38,7 +44,7 @@ export function MonthSections({ items, month, settings, navigate, utilizationOnl
   const gear = useSettingGear()
   const model = capacityModel(items, month, settings)
   const terms = termsOf(settings, model.profile.definition.id)
-  const profileLine = (name: string) => [settings.profiles?.[name]?.role, settings.profiles?.[name]?.region].filter(Boolean).join(' · ')
+  const profileLine = (name: string) => [profileOf(name, settings)?.role, profileOf(name, settings)?.region].filter(Boolean).join(' · ')
   const fundedOver = Math.max(0, model.totals.utilized + model.totals.absence - model.totals.funded)
   const matrixMax = Math.max(1, ...model.people.flatMap((person) => person.streams.map((stream) => stream.work)))
   // Epic colours come from a fixed 12-month window, as on Overview, so an Epic keeps its colour.
@@ -56,10 +62,10 @@ export function MonthSections({ items, month, settings, navigate, utilizationOnl
       {model.outsideEmployment.length > 0 && <>Not employed in {monthName(month)}, so not counted: {model.outsideEmployment.map((person) => `${person.name}${person.leftOn ? ` (left ${person.leftOn})` : person.joinedOn ? ` (joins ${person.joinedOn})` : ''}${person.hours ? ` — ${formatHours(person.hours)}h booked on ${person.tasks} Task${person.tasks === 1 ? '' : 's'}, check them` : ''}`).join(' · ')}.</>}
     </p>}
     <TablePanel title="Who has capacity" info={`${model.profile.formula} ${model.workingDays} working days in ${monthName(month)}: ${formatHours(model.fundedPerPerson)}h for a full month. Available = the capacity of the profile.`} count={`${model.people.length} people · ${model.counts.overloaded} overloaded · ${model.counts.hasCapacity} with capacity`} empty={model.people.length ? undefined : 'No Time Writing Tasks for this month.'}>
-      <UtilizationTable people={model.people} profileLine={profileLine} terms={terms} />
+      <UtilizationTable bands={{ overloadedAt: settings.overloadedAt, availableBelow: settings.availableBelow }} people={model.people} profileLine={profileLine} terms={terms} />
     </TablePanel>
-    <TablePanel title={`NPRA · ${monthName(month)}`} setting={gear('npra')} info={`Non-project related activities — internal meetings (stand-up, special projects, town hall) and trainings (white belt, AI, Cornerstone) — are Tasks (or Stories / Features) tagged “NPRA”. Trainings (tagged Training, or training under the absence Epic) and Other NPRA are shown apart; both count as utilized hours, nothing is deducted. ${settings.npraHoursPerMonth > 0 ? `The maximum is ${formatHours(settings.npraHoursPerMonth)}h per person per month; hours over it are flagged.` : 'No maximum is set; the hours are tracked only.'} Unplanned sick leave is not NPRA: book it under the absence Epic by the end of the month at the latest — it is absence, deducted from the Funded Hours.`} count={`${formatHours(model.totals.npra)}h booked`} empty={model.people.some((person) => person.npra > 0 || person.npraPlanned > 0) ? undefined : 'No NPRA hours booked this month. Tag the Tasks (or their Story / Feature) with “NPRA”.'}>
-      <table><thead><tr><th>Person</th><th>Total actual</th><th>Training</th><th>Other NPRA</th><th>Total planned</th><th>Maximum</th><th>Left</th><th>Status</th></tr></thead><tbody>{model.people.filter((person) => person.npra > 0 || person.npraPlanned > 0).sort((a, b) => b.npra - a.npra || a.name.localeCompare(b.name)).map((person) => <tr key={person.name}><td><strong>{person.name}</strong><small>{person.npraTasks} task{person.npraTasks === 1 ? '' : 's'}</small></td><td>{formatHours(person.npra)}</td><td>{formatHours(person.training)}</td><td>{formatHours(person.npraOther)}</td><td>{formatHours(person.npraPlanned)}</td><td>{person.npraAllowance > 0 ? formatHours(person.npraAllowance) : '—'}</td><td>{person.npraAllowance > 0 ? formatHours(Math.max(0, person.npraAllowance - person.npra)) : '—'}</td><td>{person.npraOver > 0 ? <Pill tone="danger">{formatHours(person.npraOver)}h over the maximum</Pill> : person.npraAllowance > 0 ? <Pill tone="open">Within {formatHours(person.npraAllowance)}h</Pill> : <Pill tone="neutral">Tracked</Pill>}</td></tr>)}</tbody></table>
+    <TablePanel title={`NPRA · ${monthName(month)}`} setting={gear('npra')} info={`Internal meetings and trainings: Tasks tagged “NPRA” or “Training”, and training under the absence Epic. They count as utilized hours. ${settings.npraHoursPerMonth > 0 ? `The maximum is ${formatHours(settings.npraHoursPerMonth)}h per person per month; hours over it are flagged.` : 'No maximum is set.'}`} count={`${formatHours(model.people.reduce((hours, person) => hours + npraBooked(person), 0))}h booked`} empty={model.people.some((person) => npraBooked(person) > 0 || person.npraPlanned > 0) ? undefined : 'No NPRA hours booked this month. Tag the Tasks (or their Story / Feature) with “NPRA”.'}>
+      <table><thead><tr><th>Person</th><th>Total actual</th><th>Training</th><th>Other NPRA</th><th>Total planned</th><th>Maximum</th><th>Left</th><th>Status</th></tr></thead><tbody>{model.people.filter((person) => npraBooked(person) > 0 || person.npraPlanned > 0).sort((a, b) => npraBooked(b) - npraBooked(a) || a.name.localeCompare(b.name)).map((person) => <tr key={person.name}><td><strong>{person.name}</strong><small>{person.npraTasks} task{person.npraTasks === 1 ? '' : 's'}</small></td><td>{formatHours(npraBooked(person))}</td><td>{formatHours(person.training)}</td><td>{formatHours(person.npraOther)}</td><td>{formatHours(person.npraPlanned)}</td><td>{person.npraAllowance > 0 ? formatHours(person.npraAllowance) : '—'}</td><td>{person.npraAllowance > 0 ? formatHours(Math.max(0, person.npraAllowance - npraBooked(person))) : '—'}</td><td>{person.npraOver > 0 ? <Pill tone="danger">{formatHours(person.npraOver)}h over the maximum</Pill> : person.npraAllowance > 0 ? <Pill tone="open">Within {formatHours(person.npraAllowance)}h</Pill> : <Pill tone="neutral">Tracked</Pill>}</td></tr>)}</tbody></table>
     </TablePanel>
     {!utilizationOnly && <>
     <TablePanel title="Streams of work" info="Epics with booked hours this month. Absence is excluded." count={`${model.streams.length} streams`} empty={model.streams.length ? undefined : 'No booked hours this month.'}>
@@ -87,9 +93,9 @@ export function MonthSections({ items, month, settings, navigate, utilizationOnl
   <div className="how-calculated"><Info label="How utilization is calculated">
     <p>{terms.funded} per person: {model.workingDays} working days × {settings.hoursPerDay}h funded hours per day = {formatHours(model.fundedPerPerson)}h.</p>
     <p>{model.profile.formula}</p>
-    {model.locked && <p>The figures of {monthName(month)} are locked: they stay as they were on {formatDateTime(model.locked.lockedOn)} whatever changes later (Team overview → Utilization).</p>}
+    {model.locked && <p>The figures of {monthName(month)} are locked: they stay as they were on {formatDateTime(model.locked.lockedOn)} whatever changes later (Team Capacity → Utilization).</p>}
     <p>Status: overloaded above {settings.overloadedAt}%; has capacity below {settings.availableBelow}%.</p>
-    <p className="muted">Tasks are matched to the month when their title starts or ends with the month and year (e.g. “{monthName(month)} | …” or “… | {monthName(month)}”, any delimiter). Thresholds and the absence Epic are set under Admin → Capacity & time and absence.</p>
+    <p className="muted">A Task belongs to the month at the start or end of its title, e.g. “{monthName(month)} | …” or “… | {monthName(month)}”.</p>
     <div className="button-row"><button className="text-button" onClick={() => navigate('activities')}>Open Time Writing →</button><button className="text-button" onClick={() => navigate('admin')}>Capacity settings →</button></div>
   </Info></div>
   </>

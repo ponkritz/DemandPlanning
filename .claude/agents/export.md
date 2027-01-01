@@ -1,6 +1,6 @@
 ---
 name: export
-description: Owns the app's export features of the Demand Planning app — CSV exports (formula neutralising), JSON backups, Git snapshots of view data, Windchill export handling and the Monthly pack .pptx — their formats, schemas, round trips and safety. Use when a change adds, removes or alters anything the app writes to a file or Git, or reads back from one.
+description: Owns the app's export features of the Demand Planning app — CSV exports (formula neutralising), JSON backups, view data in Git, Windchill export handling and the Monthly pack .pptx — their formats, schemas, round trips and safety. Use when a change adds, removes or alters anything the app writes to a file or Git, or reads back from one.
 tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 

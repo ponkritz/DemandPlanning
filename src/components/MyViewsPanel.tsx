@@ -14,7 +14,7 @@ export function MyViewsPanel({ azure, startersBlocked = '', waitReason = '' }: {
   const [done, setDone] = useState('')
   // SET-19: the same pop-up and deletion as ⋯ → Delete this view… on the view's own page.
   const [deleting, setDeleting] = useState<AzureConnectionProfileSummary | null>(null)
-  return <Panel className="connection-panel my-views" eyebrow="MY VIEWS" title="My views — moving to My Playground" info="My views moved to My Playground: each of your views becomes a private Table (Query) page there, with the same name and query, saved to your own file in Git. Only you see them. The views listed here are still in this browser only and move at the next start once Git storage is connected and can be written; nothing is lost meanwhile. Add new views as pages in My Playground (＋ Add page → Table (Query)).">
+  return <Panel className="connection-panel my-views" eyebrow="MY VIEWS" title="My views — moving to My Playground" info="My views moved to My Playground, as private Table (Query) pages. The views below move once Git storage is connected.">
     {startersBlocked && <Notice tone="info" className="starters-blocked">No starter views for your role here yet: {startersBlocked}</Notice>}
     <Notice tone="info" className="my-views-waiting">{mine.length} view{mine.length === 1 ? '' : 's'} of your own {mine.length === 1 ? 'waits' : 'wait'} to move to My Playground{waitReason ? `: ${waitReason}` : '.'}</Notice>
     {mine.length > 0 && <div className="azure-table"><table className="connection-table"><thead><tr><th>View</th><th>Server / project</th><th>Status</th><th /></tr></thead><tbody>{mine.map((profile) => {

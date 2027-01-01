@@ -45,7 +45,7 @@ export const designTabs: DesignTab[] = [
   { key: 'filters', label: 'Tabs & filters', heading: '7. Tabs and filters', settable: true, rules: [
     'Sections of a page are SectionTabs, views of one result ResultTabs; the last tab is remembered per page.',
     'One filter bar: MultiSelect, segmented controls, search last and Reset filters; every control 36 px high.',
-    'Period: the top-bar month, or one Show: Selected month / All months toggle.',
+    'Period: the top-bar month, or one Period drop-down with its fields in the filter row.',
   ] },
   { key: 'messages', label: 'Messages', heading: '8. Messages', settable: false, rules: [
     'The result of an action is a Background jobs entry; a warning about the data shown is a Notice.',

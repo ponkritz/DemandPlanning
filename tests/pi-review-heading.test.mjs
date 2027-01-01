@@ -67,6 +67,8 @@ test('PIR-49: the heading is matched tolerantly — letter case, spaces, Azure D
   for (const text of ['Feature Review', 'Feature Review for PI', 'Feature Review for PI Planning', 'Review for PI 26.4', 'Feature review PI 26.4', 'Feature Review for PI 26.4 was postponed', 'Thanks!\nFeature Review for PI 26.4', 'Learnings of PI 26.4:\n- a', 'Feature Review for API 26.4', 'Feature Review for PI 26.4x', '', undefined]) assert.equal(reviewHeadingIn(text), undefined, JSON.stringify(text))
   // Same PI by its numbers: PI 26.4 = PI 2026.4 = Q\PI 26.4; not PI 26.5 or PI 26.4.1.
   assert.equal(samePiNumber('PI 26.4', 'Q\\PI 2026.4'), true)
+  assert.equal(samePiNumber('PI 26.4', 'Q\\Program Increment 26.4'), true)
+  assert.equal(samePiNumber('PI 26.4', 'PI\u200b 26.4'), true, 'a zero-width character')
   assert.equal(samePiNumber('PI 26.4', 'PI 26.5'), false)
   assert.equal(samePiNumber('PI 26.4', 'PI 26.4.1'), false)
   assert.equal(samePiNumber('PI 26.4', 'PI Planning'), false)

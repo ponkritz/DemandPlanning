@@ -4,7 +4,7 @@ import { piFormFile } from './fileNames.ts'
 import { formSetupProblems } from './piReviewPost.ts'
 import { parsePiFormSetup, type PiFormSetup } from './piReviewSetup.ts'
 
-export { builtInSetup, serializePiFormSetup } from './piReviewSetup.ts'
+export { builtInSetup, serializePiFormSetup, withFormerHeadings } from './piReviewSetup.ts'
 export { setDiscussionsFrom } from './piReview.ts'
 export { reviewStartOf } from './piReviewStart.ts'
 

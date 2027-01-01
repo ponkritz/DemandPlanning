@@ -254,7 +254,7 @@ test('GIT-17, TVL-02: two saves of the master list are merged — tools by tool,
   assert.deepEqual(merged.tools.map((entry) => `${entry.name}:${entry.notes ?? ''}`), ['JMP:', 'Minitab:checked'], 'both changes kept')
   assert.deepEqual(merged.owners, ['b@example.com'], 'a removed by them, b added by me')
   assert.equal(merged.defaultDays, 45, 'both changed: the later save wins')
-  assert.equal(mergeToolValidationsText(base, mine, '{broken', true), mine, 'an unreadable file in Git is not merged into')
+  assert.throws(() => mergeToolValidationsText(base, mine, '{broken', true), /cannot be read by this version of the app, so it was not written over/, 'GIT-70: an unreadable file in Git is never written over')
   assert.deepEqual(pagesOfFile('tool-validations.json', 'planning-data.json'), { pages: ['board'], loader: 'toolValidations' })
   assert.equal(fileLabel('tool-validations.json', 'planning-data.json'), 'Tool Validations master list')
 })

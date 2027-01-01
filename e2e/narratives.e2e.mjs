@@ -75,7 +75,7 @@ const lines = (locator) => locator.locator('.narrative-line').evaluateAll((list)
 const filterRow = (page) => page.getByRole('group', { name: 'Insights filters' })
 async function tick(page, label, options) {
   await filterRow(page).getByRole('button', { name: new RegExp(`^${label}:`) }).click()
-  const list = page.getByRole('listbox', { name: label })
+  const list = page.getByRole('group', { name: label })
   for (const option of options) await list.getByRole('checkbox', { name: option, exact: true }).check()
   await page.keyboard.press('Escape')
   await list.waitFor({ state: 'detached' })

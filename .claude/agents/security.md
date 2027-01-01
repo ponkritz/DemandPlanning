@@ -17,7 +17,7 @@ security assessment current. Read `CLAUDE.md` and `docs/SECURITY-ASSESSMENT.md` 
 - **Desktop proxy**: https only, no credentials in URLs, fixed API paths, no redirects, JSON only, PAT redacted.
 - **Rendering**: no HTML injection sink (`dangerouslySetInnerHTML`), rich text shown as text, only https links clickable.
 - **Imports / exports**: schema-validated, size-limited, prototype-pollution safe; CSV formula neutralising.
-- **Updater**: downloads only from the fixed `desktop-latest` release and verifies SHA-256.
+- **Updater**: downloads only from the fixed `desktop-latest` release and verifies SHA-256 (approved exception, MOV-05 and MOV-06: `CLAUDE.md` → Constraints).
 
 ## What you own
 

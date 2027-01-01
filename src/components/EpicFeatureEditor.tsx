@@ -1,14 +1,12 @@
 import { Fragment, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { clampSplit, readSplit, splitByKey, splitDefault, splitMax, splitMin, writeSplit } from '../splitWidth'
 import type { AzureWorkItem } from '../domain'
-import { classificationOf, classRuleProblems, releaseParts, toggleClassRule, usualClassRules, type ClassRule, copyEpicFields, emptyEpicSetup, newStoryTemplateId, templatesFor, upsertStoryTemplate, type StoryTemplateItem, featureFromFields, fieldTypes, ifEmptyOptions, intoOptions, maxEpicFields, serializeEpicSetup, upsertEpicFields, type EpicField, type EpicFields, type EpicSetupFile, withoutEpicFields } from '../epicSetup'
-import { chooseSetup, classSetKey, emptySetup, fieldKey, inheritFields, serializeFeatureSetup, setForClass, setupFor, type EpicSetup, type FeatureSetupFile, type InheritField, type SetupDefaults, type StoryTemplate } from '../featureSetup'
+import { classificationOf, classRuleProblems, releaseParts, toggleClassRule, usualClassRules, type ClassRule, copyEpicFields, emptyEpicSetup, newStoryTemplateId, templatesFor, upsertStoryTemplate, type StoryTemplateItem, featureFromFields, fieldTypes, ifEmptyOptions, intoOptions, labelProblems, maxEpicFields, serializeEpicSetup, upsertEpicFields, type EpicField, type EpicFields, type EpicSetupFile, withoutEpicFields } from '../epicSetup'
+import { chooseSetup, classSetKey, emptySetup, fieldKey, inheritFields, maxStories, serializeFeatureSetup, setForClass, setupFor, type EpicSetup, type FeatureSetupFile, type InheritField, type SetupDefaults, type StoryTemplate, setupsMissingDoD } from '../featureSetup'
 import { useCan } from '../useCan'
 import type { EpicSetupStore } from '../useEpicSetup'
 import type { FeatureSetup } from '../useFeatureSetup'
 import type { GitStorage } from '../useGitStorage'
-import { QePageFields } from './QePageFields'
-import { useBulkEpic } from '../useStreamEpics'
 import { dpDateColumns, dpDateLabel } from '../dpBulkDates'
 import { Notice, RequiredLegend, RequiredMark } from './ui'
 import { useMyStoryTemplates } from '../useMyStoryTemplates'
@@ -26,7 +24,6 @@ const sectionField: Record<Exclude<Section, 'fields'>, InheritField> = { dod: 'f
 // EPS-10: dateColumns — the DP query's date columns a User Story's "Sprint from" offers (the four DP milestones always).
 export function EpicFeatureEditor({ setup, epicSetup, git, items, initialEpicId = 0, dateColumns = dpDateColumns(undefined) }: { setup: FeatureSetup; epicSetup: EpicSetupStore; git: GitStorage; items: AzureWorkItem[]; initialEpicId?: number; dateColumns?: { field: string; label: string }[] }) {
   const can = useCan()
-  const dpBulkEpic = useBulkEpic('DP').epicId, ioccBulkEpic = useBulkEpic('IOCC').epicId
   const [epicId, setEpicId] = useState<number>(initialEpicId) // 0 = All Epics
   const [mine, setMine] = useState(false)
   const [find, setFind] = useState('')
@@ -78,7 +75,6 @@ export function EpicFeatureEditor({ setup, epicSetup, git, items, initialEpicId 
   const resolved = isAll ? undefined : chooseSetup({ shared: sharedFile, personal: personalFile }, epicId, !useMine).setup
   const inheritsHere = (field: InheritField) => !entry || (entry.inherits ?? []).includes(field)
   const custom: Record<Section, boolean> = { fields: Boolean(fieldsEntry?.fields.length), dod: !isAll && !inheritsHere('featureDoD'), stories: !isAll && !inheritsHere('stories'), task: !isAll && !inheritsHere('estimate') }
-  const hasSets = !isAll && (epicId === dpBulkEpic || epicId === ioccBulkEpic)
   const classes = classificationOf(epicFile, epicId)
   const value = isAll ? '' : cls
   const ownKey = value ? classSetKey(entry, value) : undefined
@@ -159,15 +155,20 @@ export function EpicFeatureEditor({ setup, epicSetup, git, items, initialEpicId 
     // DPF-10: a part of the release number given to two values of a Release Classification is not saved.
     const ruleProblems = dirtyEpic ? (epicSetup.draft?.epics ?? []).flatMap((item) => item.fields.flatMap((field) => classRuleProblems(field.classRules).map((problem) => `Epic #${item.epicId} ${field.label}: ${problem}`))) : []
     if (ruleProblems.length) { setResult({ tone: 'error', text: `Not saved: ${ruleProblems.join(' ')}` }); return }
-    const missingDoD = [...(dirtyShared ? sharedFile.epics : []), ...(dirtyPersonal ? personalFile.epics : [])].filter((item) => !(item.inherits ?? []).includes('featureDoD') && !item.featureDoD.trim())
-    if (missingDoD.length) { setResult({ tone: 'error', text: `Not saved: give Epic ${missingDoD.map((item) => `#${item.epicId}`).join(', ')} Acceptance Criteria (Feature DoD), or switch off “Customize for this Epic”.` }); return }
+    // EPS-13: a save would drop these fields with their type, list and rules.
+    const labels = dirtyEpic ? (epicSetup.draft?.epics ?? []).flatMap((item) => { const names = labelProblems(item.fields); return names.length ? [`Epic #${item.epicId}: ${names.join(', ')}`] : [] }) : []
+    if (labels.length) { setResult({ tone: 'error', text: `Not saved: each field needs its own label (not Feature or Month). ${labels.join('. ')}.` }); return }
+    const missingDoD = [...(dirtyShared ? setupsMissingDoD(sharedFile, setup.shared) : []), ...(dirtyPersonal ? setupsMissingDoD(personalFile, setup.personal) : [])]
+    if (missingDoD.length) { setResult({ tone: 'error', text: `Not saved: give Epic ${missingDoD.map((id) => `#${id}`).join(', ')} Acceptance Criteria (Feature DoD), or switch off “Customize for this Epic”.` }); return }
     setBusy(true)
+    // Up to three files, one after the other: a later one that fails names what is saved already.
+    const saved: string[] = []
     try {
-      if (dirtyEpic) await epicSetup.save(epicSetup.draft!, `Update the Epic setup (${title})`)
-      if (dirtyShared) { await setup.saveShared(shared!, `Update the Feature setup (${title})`); setShared(null) }
+      if (dirtyEpic) { await epicSetup.save(epicSetup.draft!, `Update the Epic setup (${title})`); saved.push('the fields and templates') }
+      if (dirtyShared) { await setup.saveShared(shared!, `Update the Feature setup (${title})`); setShared(null); saved.push('the DoD, User Stories and Task') }
       if (dirtyPersonal) { await setup.savePersonal(personal!, `Update my Feature setup (${title})`); setPersonal(null) }
       setResult({ tone: 'success', text: 'Saved to Git.' })
-    } catch (failure) { setResult({ tone: 'error', text: failure instanceof Error ? failure.message : String(failure) }) }
+    } catch (failure) { setResult({ tone: 'error', text: `${saved.length ? `Saved to Git: ${saved.join(' and ')}. Not saved, still shown here: the rest — ` : ''}${failure instanceof Error ? failure.message : String(failure)}` }) }
     finally { setBusy(false) }
   }
   const discard = () => { setShared(null); setPersonal(null); epicSetup.setDraft(null); setResult(null) }
@@ -248,7 +249,6 @@ export function EpicFeatureEditor({ setup, epicSetup, git, items, initialEpicId 
         : !value && !isAll && !custom.stories ? fromDefaults((defaults.stories ?? []).map((story) => story.title).join('\n') || 'None set: only the Review of Deliverables story and your own') : <>
           <StoriesEditor stories={stories} disabled={!editable} onChange={setStories} dateColumns={dateColumns} templates={allTemplates} offered={offered} mine={useMine ? myTemplates.templates : []} canSaveTemplate={canTemplates} onSaveTemplate={saveAsTemplate} />
         </>}
-        {hasSets && !value && <QePageFields entry={entry} possible={epicId === dpBulkEpic} disabled={!editable} onChange={(next) => changeEntry((item) => { item.qePage = next })} />}
       </section>
 
       <section className="efe-section" aria-label="Month Task">
@@ -301,7 +301,7 @@ function StoriesEditor({ stories, disabled, onChange, templates, offered, mine =
       </div>
     })}
     {!stories.length && <p className="muted">No User Stories: only the Time Writing story and Task are created.</p>}
-    {!disabled && <div className="button-row"><button type="button" className="ghost efe-add" onClick={() => onChange([...stories, { title: '', description: '' }])}>＋ Add User Story</button>
+    {!disabled && <div className="button-row"><button type="button" className="ghost efe-add" disabled={stories.length >= maxStories} onClick={() => onChange([...stories, { title: '', description: '' }])}>＋ Add User Story</button>
       {(offered.length > 0 || others.length > 0 || mine.length > 0) && <select aria-label="Add from templates" className="efe-add" value="" onChange={(event) => { if (event.target.value) add(event.target.value) }}><option value="">＋ Add from templates…</option>
         {offered.filter((item) => !used.has(item.id)).length > 0 && <optgroup label="For this Epic and value">{offered.filter((item) => !used.has(item.id)).map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</optgroup>}
         {others.length > 0 && <optgroup label="Other templates">{others.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</optgroup>}
@@ -350,7 +350,7 @@ function ClassRulesEditor({ field, values, disabled, onChange }: { field: EpicFi
   const stale = rules.filter((rule) => !values.includes(rule.value)).map((rule) => rule.value)
   return <fieldset className="efe-rules">
     <legend>Detect the {field.label} from the release number</legend>
-    <small className="muted">For each value, tick the part of the release number that changes for it to apply — the deepest non-zero part decides (5.0 → x.0, 5.2 → x.y, 5.2.1 → x.y.z, 5.2.1.3 → x.y.z.w). Digital Platform and Interoperability Create Features pre-fill each release with the value found; a release number that is not numeric gets none.</small>
+    <small className="muted">Tick the part of the release number that changes for each value: 5.0 → x.0, 5.2 → x.y, 5.2.1 → x.y.z, 5.2.1.3 → x.y.z.w. Create Features pre-fills the value; a release number that is not numeric gets none.</small>
     {values.length ? <div className="azure-table"><table className="efe-rules-table">
       <thead><tr><th scope="col">Value</th>{releaseParts.map((part) => <th key={part.key} scope="col">{part.label}<small className="muted">{part.detail}</small></th>)}</tr></thead>
       <tbody>{values.map((value) => <tr key={value}><td>{value}</td>{releaseParts.map((part) => {

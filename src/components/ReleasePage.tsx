@@ -13,7 +13,7 @@ import { ViewActions, type ViewAction } from './ViewActions'
 // control is useReleasePeriod (PeriodPickers.tsx), shared with Pulse Check's PI and Date range.
 export type ReleaseScope = 'month' | 'all'
 
-// (1) The source bar (QV-62, QV-70): only the controls, right-aligned — Show, ↻ and ⋯ (the page title already names
+// (1) The source bar (QV-62, QV-70): only the controls, right-aligned — the period, ↻ and ⋯ (the page title already names
 // the view). Where the data comes from and when it was fetched or imported is the first line of the ⋯ menu (not an
 // action); the details of the view (month filter rule, items fetched, milestone names, the Git copy) are behind
 // ⋯ → About this source…, a pop-up with the same source line.

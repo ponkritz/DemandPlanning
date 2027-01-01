@@ -37,7 +37,7 @@ export function NarrativeFields({ page, insight, onChange, part }: { page: OnDem
     </select>
     <small>For the highest and lowest value, the share and the biggest mover.</small>
   </label>
-  return <fieldset className="narrative-fields"><legend>Narrative <Info label="Narrative">Sentences in plain text about the measure (on the Data tab), over the rows the narrative counts — the filter row or the dashboard’s period and filters, then its own filters, as for a chart. Tick the automatic sentences to show; add rules of your own: If a number compares with a value, then show your sentence, with a tone (Info, Good, Warning, Bad). Placeholders in a sentence are replaced by the numbers: {narrativePlaceholders.map((key) => `{${key}}`).join(' ')}. No AI and no request: the same rows always give the same sentences.</Info></legend>
+  return <fieldset className="narrative-fields"><legend>Narrative <Info label="Narrative">Sentences about the measure, over the same rows as a chart. Tick automatic sentences or add your own: if a number compares with a value, show a sentence with a tone. Placeholders: {narrativePlaceholders.map((key) => `{${key}}`).join(' ')}. No AI is used.</Info></legend>
     <div className="form-row">
       <label>Period on
         <select aria-label="Period on" value={narrative.period ?? ''} onChange={(event) => { const { period: _old, ...rest } = narrative; onChange({ ...insight, narrative: event.target.value ? { ...rest, period: event.target.value } : rest }) }}>

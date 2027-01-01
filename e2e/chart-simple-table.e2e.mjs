@@ -60,8 +60,7 @@ async function mockGitHub(context, store) {
   })
   return writes
 }
-async function open() {
-  const store = files()
+async function open(store = files()) {
   const { page, context, errors } = await openPage(app, { init: signIn, width: 1440, height: 1000 })
   const writes = await mockGitHub(context, store)
   await page.reload()
@@ -150,6 +149,47 @@ test('TC-CHT-79: on an On-Demand Dashboard page a Simple table block, sorted by 
   assert.match(await text(panel), /2 of 3 rows \(the first 2 listed\)/)
   const saved = writes.filter((write) => write.path === 'dashboards/plan-board.json').at(-1).data.blocks[0]
   assert.deepEqual([saved.type, saved.source, saved.list], ['list', 'page:delivery-plan', { fields: ['c3', 'c4'], sortBy: 'c4', desc: true, limit: 2 }])
+  assert.deepEqual(errors.filter((entry) => !/401|Unauthorized/.test(entry)), [])
+  await context.close()
+})
+
+// OND-207, OND-208: a Formula column in a chart of the Insights tab and in a block of a dashboard, with the Median.
+test('TC-OND-211: a Tool Owner sums a Formula column by another one in a chart and shows its Median on a dashboard — no value saved', async () => {
+  const store = files()
+  const formulas = [{ id: 'f1', name: 'Cost', type: 'formula', formula: '={c4} * 100' }, { id: 'f2', name: 'Size', type: 'formula', formula: '=IF({c4} > 4, "Large", "Small")' }]
+  store['on-demand/delivery-plan.json'] = JSON.stringify({ ...plan, columns: [...columns, ...formulas] })
+  const { page, context, errors, writes } = await open(store)
+  await page.locator('.sidebar nav button', { hasText: 'Delivery plan' }).click()
+  await page.getByRole('tab', { name: /^Insights/ }).click()
+  await page.getByRole('button', { name: '＋ Add chart / table' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Add a chart or table' })
+  await dialog.getByRole('textbox', { name: 'Title' }).fill('Cost by size')
+  await dialog.getByRole('radio', { name: 'Pivot table' }).check()
+  await dialog.getByLabel('Rows by').selectOption({ label: 'Size (Text)' }).catch(() => dialog.getByLabel('Rows by').selectOption('f2'))
+  await dialog.getByLabel('Measure').selectOption('sum')
+  await dialog.getByLabel('Of the Number column').selectOption('f1')
+  await dialog.getByRole('button', { name: 'Add chart' }).click()
+  await dialog.waitFor({ state: 'detached' })
+  const panel = page.locator('.od-insight', { has: page.locator('h2', { hasText: 'Cost by size' }) })
+  await panel.locator('table tbody tr').nth(1).waitFor()
+  assert.match((await text(panel.locator('table').first())).replace(/\s+/g, ' '), /Large 2,600.*Small 500.*Total 3,100/)
+  await page.locator('.sidebar nav button', { hasText: 'Plan board' }).click()
+  await page.getByRole('button', { name: '＋ Add block…' }).click()
+  const block = page.getByRole('dialog', { name: 'Add a block' })
+  await block.getByRole('textbox', { name: 'Title' }).fill('Middle cost')
+  await block.getByRole('radio', { name: 'KPI tile' }).check()
+  await block.getByLabel('Data source').selectOption({ label: 'Delivery plan (table page)' })
+  await block.getByLabel('Period filter on').selectOption('')
+  await block.getByLabel('Measure').selectOption('median')
+  await block.getByLabel('Of the Number column').selectOption('f1')
+  await block.getByRole('button', { name: 'Add block' }).click()
+  await block.waitFor({ state: 'detached' })
+  await page.locator('main').getByText('Median of Cost · 5 of 5 rows').waitFor()
+  assert.match((await text(page.locator('main'))).replace(/\s+/g, ' '), /Middle cost 500 Median of Cost/)
+  const saved = writes.filter((write) => write.path === 'on-demand/delivery-plan.json').at(-1).data
+  assert.deepEqual([saved.insights[0].category, saved.insights[0].value], ['f2', 'f1'])
+  assert.ok(saved.rows.every((row) => !('f1' in row.cells) && !('f2' in row.cells)), 'no computed value is saved')
+  assert.equal(writes.filter((write) => write.path === 'dashboards/plan-board.json').at(-1).data.blocks[0].measure, 'median')
   assert.deepEqual(errors.filter((entry) => !/401|Unauthorized/.test(entry)), [])
   await context.close()
 })

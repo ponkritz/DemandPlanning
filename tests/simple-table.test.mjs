@@ -43,8 +43,8 @@ test('CHT-84: Simple table is a chart type of its own — no category, measure o
   assert.equal(bar.category, 'nm')
 })
 
-test('CHT-84: the columns are ticked in the order they are to appear, moved up and down; a Formula column is not offered (TC-CHT-73)', () => {
-  assert.deepEqual(listChoices(page()).map((column) => column.id), ['nm', 'st', 'dt', 'ef', 'co'])
+test('CHT-84: the columns are ticked in the order they are to appear, moved up and down; a Formula column too (TC-CHT-73)', () => {
+  assert.deepEqual(listChoices(page()).map((column) => column.id), ['nm', 'st', 'dt', 'ef', 'co', 'fx'])
   let spec = withListField(undefined, 'st', true)
   spec = withListField(spec, 'nm', true)
   spec = withListField(spec, 'ef', true)
@@ -54,7 +54,7 @@ test('CHT-84: the columns are ticked in the order they are to appear, moved up a
   assert.deepEqual(movedListField(spec, 'st', -1).fields, ['st', 'ef', 'nm'], 'the first cannot move up')
   spec = withListField(spec, 'st', false)
   assert.deepEqual(spec.fields, ['ef', 'nm'])
-  assert.deepEqual(listColumns(page(), { fields: ['nm', 'fx', 'st'] }).map((column) => column.id), ['nm', 'st'], 'a Formula column is not listed')
+  assert.deepEqual(listColumns(page(), { fields: ['nm', 'fx', 'st'] }).map((column) => column.id), ['nm', 'fx', 'st'], 'a Formula column is listed (OND-207)')
 })
 
 test('CHT-85: the rows after the Simple table’s own filters, sorted by its column (empty last) and cut to its row limit (TC-CHT-74)', () => {

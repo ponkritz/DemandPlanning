@@ -22,15 +22,15 @@ const open = (page) => openRecord(page, 'Record Improvement', 'Record scope for 
 test('TC-IMP-01: Record Improvement on Home — a scope for improvement with a Feature is saved to improvements/improvements.json and never to the risks file, its title is then suggested, the page Improvements shows it with the recorder\'s name; a holder of improvements.manage closes and removes it; the monthly question stays about risks', async () => {
   const gh = fakeGitHub({ files: { 'access.json': policy() } })
   const { page, context, errors, calls } = await openFor(app, gh, tia.uniqueName, { riskQuestion: true })
-  // IMP-01, AII-01, RSK-01: the three buttons in the head of Home, in this order, as ghost buttons.
-  const head = page.locator('.home-head')
+  // IMP-01, AII-01, RSK-01: the three buttons on Home, in this order, as ghost buttons.
+  const head = page.locator('.home-actions')
   await head.getByRole('button', { name: 'Record Improvement', exact: true }).waitFor()
   assert.deepEqual(await head.locator('.home-records button').allInnerTexts(), ['Risk', 'Improvement', 'AI Initiative'], 'shown without "Record"; the name read out keeps it (aria-label)')
   assert.equal(await head.locator('.home-records button.ghost').count(), 3)
   // …always: with any search text.
-  await head.getByRole('searchbox', { name: 'Search pages' }).fill('nothing matches this')
+  await page.getByRole('searchbox', { name: 'Search pages' }).fill('nothing matches this')
   assert.equal(await head.locator('.home-records button').count(), 3)
-  await head.getByRole('searchbox', { name: 'Search pages' }).fill('')
+  await page.getByRole('searchbox', { name: 'Search pages' }).fill('')
   // IMP-06: the monthly question is about risks; Not now leaves the month unanswered.
   await question(page).waitFor()
   await question(page).getByRole('button', { name: 'Not now' }).click()
@@ -50,7 +50,7 @@ test('TC-IMP-01: Record Improvement on Home — a scope for improvement with a F
   await dialog.getByRole('textbox', { name: 'Improvement 1: title' }).fill('Review checklists earlier in the sprint')
   await dialog.getByRole('textbox', { name: 'Improvement 1: description' }).fill('Findings arrive in the last days; a first pass in week one would spread the work.')
   await dialog.getByRole('button', { name: 'Improvement 1: Features: None' }).click()
-  const features = dialog.getByRole('listbox', { name: 'Improvement 1: Features' })
+  const features = dialog.getByRole('group', { name: 'Improvement 1: Features' })
   assert.deepEqual((await features.locator('label').allInnerTexts()).map((line) => line.trim()), ['#205 Lab rig upgrade', '#207 Sample tracking labels', '#206 Fixture library refresh'])
   await features.getByLabel('#207 Sample tracking labels').check()
   await page.keyboard.press('Escape')

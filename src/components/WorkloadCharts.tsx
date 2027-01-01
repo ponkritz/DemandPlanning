@@ -1,7 +1,9 @@
 import { useId, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { formatHours, formatPercent } from '../format'
 import type { MonthlyHours, StreamSummary } from '../capacity'
-import { AxisTitles, DataLabelsToggle } from './chartLabels'
+import { AxisTitles, DataLabelsToggle, WrappedLabel } from './chartLabels'
+import { labelStyle } from '../chartColors'
+import { EmptyState } from './ui'
 import { useDataLabels } from '../useDataLabels'
 import { useHeightFactor } from '../useChartSize'
 import { arcPath, barPath, columnPath, compactNumber, longMonth, monthTick, niceTicks, paretoSeries, useElementWidth, wrapLabel, type EpicColors } from '../chartUtils'
@@ -17,7 +19,7 @@ function LegendTick({ label }: { label: string }) { return <li><i className="viz
 // exportMenu (QV-131): the chart's Export (ExportMenu: its image and its Table view as Excel / CSV), after Table / Chart.
 export function ChartFrame({ legend, table, setTable, labels, legendAt = 'top', exportMenu, children }: { legend: ReactNode; table: boolean; setTable: (value: boolean) => void; labels?: [boolean, (on: boolean) => void]; legendAt?: 'none' | 'top' | 'bottom' | 'left' | 'right'; exportMenu?: ReactNode; children: ReactNode }) {
   return <div className="viz-root">
-    <div className={legendAt === 'top' ? 'viz-toolbar' : 'viz-toolbar viz-toolbar-end'}>{legendAt === 'top' && <ul className="viz-legend" aria-label="Legend">{legend}</ul>}{labels && !table && <DataLabelsToggle on={labels[0]} set={labels[1]} />}<button type="button" className="ghost" aria-pressed={table} onClick={() => setTable(!table)}>{table ? 'Chart' : 'Table'}</button>{exportMenu}</div>
+    <div className={legendAt === 'top' ? 'viz-toolbar' : 'viz-toolbar viz-toolbar-end'}>{legendAt === 'top' && legend && <ul className="viz-legend" aria-label="Legend">{legend}</ul>}{labels && !table && <DataLabelsToggle on={labels[0]} set={labels[1]} />}<button type="button" className="ghost" aria-pressed={table} onClick={() => setTable(!table)}>{table ? 'Chart' : 'Table'}</button>{exportMenu}</div>
     {children}
   </div>
 }
@@ -51,12 +53,13 @@ export function EpicMixChart({ series, selected, onSelect, colors }: { series: M
   const height = Math.round(316 * useHeightFactor()), pad = { top: 18, right: 104, bottom: 50, left: 66 }
   const plotWidth = Math.max(10, width - pad.left - pad.right), plotHeight = height - pad.top - pad.bottom
   const groups = [...colors.top.map((entry) => ({ key: entry.key, title: entry.title, color: entry.color })), { key: '__other', title: 'Other Epics', color: colors.other }]
+  // A month without booked hours has no bar and no total (the table and the tooltip say “—”).
   const stacks = series.map((point) => {
-    const values = groups.map((group) => group.key === '__other' ? point.streams.filter((stream) => !colors.isTop(stream.key)).reduce((sum, stream) => sum + stream.work, 0) : point.streams.find((stream) => stream.key === group.key)?.work ?? 0)
+    const values = groups.map((group) => group.key === '__other' ? point.streams.filter((stream) => !colors.isTop(stream.key)).reduce((sum, stream) => sum + stream.work, 0) : point.streams.find((stream) => stream.key === group.key)?.work ?? 0).map((value) => point.actual == null ? 0 : Math.max(0, value))
     return { point, values, total: values.reduce((sum, value) => sum + value, 0) }
   })
   const shown = stacks.some((stack) => stack.values[groups.length - 1] > 0) ? groups : groups.slice(0, -1)
-  const ticks = niceTicks(Math.max(1, ...stacks.map((stack) => Math.max(stack.total, stack.point.available ?? 0))))
+  const ticks = niceTicks(Math.max(1, ...stacks.map((stack) => Math.max(stack.total, stack.point.available ?? 0))), 4, true)
   const top = ticks[ticks.length - 1]
   const band = plotWidth / Math.max(1, series.length)
   const x = (index: number) => pad.left + band * (index + 0.5)
@@ -68,6 +71,7 @@ export function EpicMixChart({ series, selected, onSelect, colors }: { series: M
   const indexAt = (event: PointerEvent<SVGSVGElement>) => { const rect = event.currentTarget.getBoundingClientRect(); return Math.min(series.length - 1, Math.max(0, Math.floor((event.clientX - rect.left - pad.left) / band))) }
   const available = series.map((point, index) => point.available == null ? null : `${index === 0 || series[index - 1].available == null ? 'M' : 'L'}${x(index).toFixed(1)},${y(point.available).toFixed(1)}`).filter(Boolean).join(' ')
   const lastAvailable = [...series.keys()].reverse().find((index) => series[index].available != null)
+  if (!series.length) return <EmptyState title="There are no months to show." />
   const legend = <>{shown.map((group) => <LegendBar key={group.key} color={group.color} label={group.title} />)}<LegendLine color="var(--viz-capacity)" label="Available hours" /></>
   return <ChartFrame legend={legend} table={table} setTable={setTable} labels={labels}><div ref={wrap}>
     {table ? <div className="azure-table"><table className="viz-table"><thead><tr><th>Month</th>{shown.map((group) => <th key={group.key}>{group.title}</th>)}<th>Booked (h)</th><th>Available (h)</th></tr></thead><tbody>{stacks.map((stack) => <tr key={stack.point.month} className={stack.point.month === selected ? 'matrix-total' : ''}><td>{longMonth(stack.point.month)}</td>{shown.map((group, index) => <td key={group.key}>{stack.values[index] ? formatHours(stack.values[index]) : '·'}</td>)}<td>{stack.point.actual == null ? '—' : formatHours(stack.total)}</td><td>{formatHours(stack.point.available)}</td></tr>)}</tbody></table></div>
@@ -110,10 +114,11 @@ export function EpicBulletChart({ streams, colors }: { streams: StreamSummary[];
   const id = useId()
   const labels = useDataLabels('epic-bullet')
   const rowHeight = Math.round(34 * useHeightFactor()), barHeight = 16
-  const pad = { top: 6, right: 104, bottom: 46, left: 140 }
+  // The name and value columns shrink with a narrow panel, so the bars keep their room.
+  const pad = { top: 6, right: Math.min(104, Math.max(76, Math.round(width * 0.26))), bottom: 46, left: Math.min(140, Math.max(64, Math.round(width * 0.3))) }
   const height = pad.top + streams.length * rowHeight + pad.bottom
   const plotWidth = Math.max(10, width - pad.left - pad.right)
-  const ticks = niceTicks(Math.max(1, ...streams.flatMap((stream) => [stream.work, stream.planned])), Math.max(2, Math.min(5, Math.floor(plotWidth / 90))))
+  const ticks = niceTicks(Math.max(1, ...streams.flatMap((stream) => [stream.work, stream.planned])), Math.max(2, Math.min(5, Math.floor(plotWidth / 90))), true)
   const top = ticks[ticks.length - 1]
   const x = (value: number) => pad.left + value / top * plotWidth
   const rowY = (index: number) => pad.top + index * rowHeight + (rowHeight - barHeight) / 2
@@ -122,6 +127,7 @@ export function EpicBulletChart({ streams, colors }: { streams: StreamSummary[];
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setHover((value) => Math.min(streams.length - 1, Math.max(0, (value ?? -1) + (event.key === 'ArrowUp' ? -1 : 1)))) }
     else if (event.key === 'Escape') setHover(null)
   }
+  if (!streams.length) return <EmptyState title="There are no Epics with hours to show." />
   const legend = <><LegendBar color="var(--text-3)" label="Booked hours (Epic colour)" /><LegendTick label="Planned hours" /></>
   return <ChartFrame legend={legend} table={table} setTable={setTable} labels={labels}><div ref={wrap}>
     {table ? <div className="azure-table"><table className="viz-table"><thead><tr><th>Epic</th><th>Booked (h)</th><th>Planned (h)</th><th>Variance (h)</th><th>Share</th><th>People</th></tr></thead><tbody>{streams.map((stream) => <tr key={stream.key}><td>{stream.title}</td><td>{formatHours(stream.work)}</td><td>{formatHours(stream.planned)}</td><td>{formatHours(stream.work - stream.planned)}</td><td>{formatPercent(stream.share, 0)}</td><td>{stream.people}</td></tr>)}</tbody></table></div>
@@ -130,10 +136,9 @@ export function EpicBulletChart({ streams, colors }: { streams: StreamSummary[];
         <title id={`${id}-title`}>Booked and planned hours per Epic for the selected month</title>
         {ticks.map((tick) => <g key={tick}><line className="viz-grid" x1={x(tick)} x2={x(tick)} y1={pad.top} y2={height - pad.bottom} /><text className="viz-tick" x={x(tick)} y={height - pad.bottom + 18} textAnchor="middle">{compactNumber(tick)}</text></g>)}
         {streams.map((stream, index) => {
-          const label = stream.title.length > 17 ? `${stream.title.slice(0, 16)}…` : stream.title
           return <g key={stream.key} onPointerEnter={() => setHover(index)}>
             <rect className={index === hover ? 'viz-row-active' : 'viz-row-hit'} x={0} y={pad.top + index * rowHeight} width={width} height={rowHeight} rx={4} />
-            <text className="viz-row-label" x={pad.left - 10} y={rowY(index) + barHeight / 2} textAnchor="end" dominantBaseline="middle"><title>{stream.title}</title>{label}</text>
+            <WrappedLabel className="viz-row-label" text={stream.title} x={pad.left - 10} y={rowY(index) + barHeight / 2} anchor="end" middle chars={Math.floor((pad.left - 14) / 6.4)} lineHeight={12} />
             <path d={barPath(pad.left, rowY(index), x(stream.work) - pad.left, barHeight)} fill={colors.colorOf(stream.key)} />
             {stream.planned > 0 && <><line className="viz-tick-ring" x1={x(stream.planned)} x2={x(stream.planned)} y1={rowY(index) - 4} y2={rowY(index) + barHeight + 4} /><line className="viz-tick-mark" x1={x(stream.planned)} x2={x(stream.planned)} y1={rowY(index) - 4} y2={rowY(index) + barHeight + 4} /></>}
             <text className="viz-end-label" x={Math.max(x(stream.work), x(stream.planned)) + 10} y={rowY(index) + barHeight / 2} dominantBaseline="middle">{formatHours(stream.work)}h<tspan className="viz-muted"> · {formatPercent(stream.share, 0)}{labels[0] && stream.planned > 0 ? ` · plan ${formatHours(stream.planned)}h` : ''}</tspan></text>
@@ -214,14 +219,14 @@ export function DonutChart({ label, segments, centerValue, centerLabel }: { labe
     return { ...segment, start, end: start + segment.value / total * Math.PI * 2, share: segment.value / total * 100 }
   })
   const active = hover == null ? undefined : arcs[hover]
-  if (!total) return null
+  if (!total) return <EmptyState title="There are no hours to show." />
   return <ChartFrame legend={null} table={table} setTable={setTable} labels={labels}>
     {table ? <div className="azure-table"><table className="viz-table"><thead><tr><th>{label}</th><th>Hours</th><th>Share</th></tr></thead><tbody>{arcs.map((arc) => <tr key={arc.key}><td>{arc.label}</td><td>{formatHours(arc.value)}</td><td>{formatPercent(arc.share)}</td></tr>)}<tr className="matrix-total"><td>Total</td><td>{formatHours(total)}</td><td>100%</td></tr></tbody></table></div>
     : <div className="viz-donut">
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-labelledby={`${id}-title`} tabIndex={0} onPointerLeave={() => setHover(null)} onKeyDown={(event) => { if (event.key === 'ArrowRight' || event.key === 'ArrowDown' || event.key === 'ArrowLeft' || event.key === 'ArrowUp') { event.preventDefault(); const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1; setHover((value) => ((value ?? (step > 0 ? -1 : 0)) + step + arcs.length) % arcs.length) } else if (event.key === 'Escape') setHover(null) }}>
         <title id={`${id}-title`}>{label}: {arcs.map((arc) => `${arc.label} ${formatHours(arc.value)} hours`).join(', ')}</title>
         {arcs.map((arc, index) => <path key={arc.key} className={hover == null || hover === index ? 'viz-slice' : 'viz-slice viz-slice-dim'} d={arcPath(center, center, inner, hover === index ? outer + 3 : outer, arc.start, arc.end)} fill={arc.color} fillRule="evenodd" onPointerEnter={() => setHover(index)} />)}
-        {labels[0] && arcs.map((arc) => { const angle = (arc.start + arc.end) / 2, radius = (inner + outer) / 2; return arc.share >= 6 && <text key={arc.key} className="viz-slice-label" x={center + radius * Math.cos(angle)} y={center + radius * Math.sin(angle)} textAnchor="middle" dominantBaseline="middle">{formatPercent(arc.share, 0)}</text> })}
+        {labels[0] && arcs.map((arc) => { const angle = (arc.start + arc.end) / 2, radius = (inner + outer) / 2; return arc.share >= 6 && <text key={arc.key} className="viz-slice-label" style={labelStyle(arc.color)} x={center + radius * Math.cos(angle)} y={center + radius * Math.sin(angle)} textAnchor="middle" dominantBaseline="middle">{formatPercent(arc.share, 0)}</text> })}
         <text className="viz-donut-value" x={center} y={center - 2} textAnchor="middle">{active ? `${formatHours(active.value)}h` : centerValue}</text>
         <text className="viz-donut-label" x={center} y={center + 16} textAnchor="middle">{active ? `${active.label} · ${formatPercent(active.share, 0)}` : centerLabel}</text>
       </svg>

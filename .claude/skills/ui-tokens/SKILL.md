@@ -12,6 +12,7 @@ description: Colours, type scale and spacing of the Demand Planning app — only
 - `--row-stripe` — `src/index.css` (the tint of every second row of a striped table, UI-51)
 - `--line` — `src/index.css`, also `--line-soft`, `--card-border` (borders)
 - `--field-border` — `src/index.css` (the border of form fields and the segmented control: 3:1 against every surface, UI-32)
+- `--on-dark` — `src/index.css` (the text on `--brand`, light in both themes; the head of Home)
 - `--accent` — `src/index.css`, also `--accent-hover`, `--accent-soft`, `--accent-text`, `--link`, `--focus`
 - `--success` — `src/index.css`, also `--success-soft`, `--success-line`, `--success-text`
 - `--warning` — `src/index.css`, also `--warning-soft`, `--warning-line`, `--warning-text`

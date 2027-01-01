@@ -44,7 +44,7 @@
 //   when there is one; read tolerantly (fieldNotes).
 // Pure: nothing here touches the DOM, Git or the network.
 import { completeHidden, completeOrder, defaultHiddenSlides, defaultSlideOrder, readSlides, type SlideKind } from './piMeetingSlides.ts'
-import { sameStream } from './streams.ts'
+import { currentStreamName, sameStream } from './streams.ts'
 
 export type EpicOrder = 'id' | 'features'
 export type TitleTheme = 'light' | 'dark'
@@ -344,6 +344,11 @@ export function readEpicPages(value: unknown): { epicPages: EpicPage[]; notes: s
   return { epicPages, notes }
 }
 // PIR-284: the streams of a team (by its name, letter case and outer spaces ignored; none: []).
+// STR-06: the streams under their present names, each once (a stream renamed since the setup was saved).
+export function withCurrentStreams(settings: MeetingSettings): MeetingSettings {
+  const now = (names: readonly string[]) => names.map(currentStreamName).filter((name, at, all) => all.findIndex((other) => sameStream(other, name)) === at)
+  return { ...settings, streams: now(settings.streams), ...(settings.groupStreams ? { groupStreams: settings.groupStreams.map((entry) => ({ ...entry, streams: now(entry.streams) })) } : {}) }
+}
 export const streamsOfGroup = (settings: Pick<MeetingSettings, 'groupStreams'> | undefined, name: string): string[] => settings?.groupStreams?.find((entry) => sameName(entry.group, name))?.streams ?? []
 // PIR-284: the streams of a team set in the editor — the entry replaced, left out when no stream is ticked; in the teams' order.
 export function withGroupStreams(settings: Pick<MeetingSettings, 'groupStreams' | 'teams'>, name: string, streams: readonly string[]): GroupStreams[] {

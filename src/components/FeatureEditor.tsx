@@ -16,6 +16,8 @@ import { dpMilestoneOf, dpStorySprints, withStorySprints, type DpPrefill } from 
 import { useEpicSetupFile } from '../useEpicSetup'
 import { useMyStoryTemplates } from '../useMyStoryTemplates'
 import { StoryTemplatePick } from './StoryTemplatePick'
+import { askConfirm } from '../confirm'
+import { replaceQuestion, templateReplaces } from '../myStoryTemplates'
 import { onPremValues, useOnPremSources } from '../onPremValues'
 import { asTitleFields, epicFieldsFor, featureFromFields, listOf, offList } from '../epicSetup'
 import { chooseSetup, setForClass, withLinkedStories, emptySetup, fieldKey, fieldLines, fieldPlaceholders, fieldTitle, fieldsFromItems, fieldsFromTitle, fillTitle, missingValues, reviewStoryTitle, setupFor, titleValues, type FeatureSetups } from '../featureSetup'
@@ -52,11 +54,7 @@ export function FeatureEditor({ mode, items, config, savedPat = '', me, canChoos
   const epicOptions = [...offered.filter((epic, index) => !epics.some((item) => item.key === epic.key) && offered.findIndex((item) => item.key === epic.key) === index), ...epics]
   const [parentChoice, setParent] = useState<AzureWorkItem | null | undefined>(undefined)
   const parent = parentChoice === undefined ? dp?.epic ?? null : parentChoice
-  // DPF-17: from a DP release the person starts as the QE from the QE page (DPF-02, the rule of bulk) when it matches
-  // someone on the board, else me; it can still be changed.
-  const [assigneeChoice, setAssigneeName] = useState<string | null>(() => resumeFeature && canChoose ? people.find((person) => person.email === resumeFeature.assignedToEmail && person.email !== me)?.name ?? '' : dp ? null : '')
-  const dpQeName = dp?.email && dp.email !== me ? people.find((person) => person.email === dp.email)?.name ?? '' : ''
-  const assigneeName = assigneeChoice ?? (canChoose ? dpQeName : '')
+  const [assigneeName, setAssigneeName] = useState(() => resumeFeature && canChoose ? people.find((person) => person.email === resumeFeature.assignedToEmail && person.email !== me)?.name ?? '' : '')
   const assignee = canChoose && assigneeName ? people.find((person) => person.name === assigneeName)?.email ?? '' : me
   const [titleText, setTitleText] = useState(resumeFeature?.title ?? initialTitle)
   // BKL-64: with title fields in the Epic's setup the title follows them until it is changed by hand — then it no longer
@@ -87,6 +85,13 @@ export function FeatureEditor({ mode, items, config, savedPat = '', me, canChoos
   const [creating, setCreating] = useState(false)
   // BKL-25: a User Story of the person's own (title, description) created under the new Feature, in the Sprint chosen.
   const [ownStory, setOwnStory] = useState({ title: '', description: '', comment: '' })
+  // STT-07: a template replaces a typed title or description only after a question.
+  const [filledStory, setFilledStory] = useState<{ title: string; description: string } | null>(null)
+  async function pickOwnStory(story: { title: string; description: string }) {
+    const typed = templateReplaces(ownStory, filledStory)
+    if (typed && !(await askConfirm({ ...replaceQuestion(typed), eyebrow: 'NEW FEATURE' }))) return
+    setOwnStory((current) => ({ ...current, ...story })); setFilledStory(story)
+  }
   const submitting = useRef(false)
   const [error, setError] = useState('')
   const pairs = todaysIterationPairs(iterationChoices) // NAV-59: between Sprints, the last ended Sprint
@@ -207,7 +212,7 @@ export function FeatureEditor({ mode, items, config, savedPat = '', me, canChoos
     const token = pat; setError(''); submitting.current = true; setCreating(true)
     const stop = (text: string) => { setError(text); submitting.current = false; setCreating(false) }
     const parseHours = (value: string, label: string) => { if (!value.trim()) return undefined; const hours = Number(value); if (!Number.isFinite(hours) || hours < 0 || hours > 1000000) throw new Error(`${label} must be a number from 0 to 1,000,000.`); return hours }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(assignee)) { stop(me ? 'Choose who the Feature and its children are assigned to.' : 'Configure the Feature creator email in Azure DevOps settings before creating a Feature.'); return }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(assignee)) { stop(me ? 'Choose who the Feature and its children are assigned to.' : 'Set your work email in My settings before creating a Feature.'); return }
     const feature: FeatureInput = { parentId: parent?.id ?? 0, title: title.trim(), description: needsDoD ? withFeatureDoD(dod, description, undefined, (fromFields ? fromFields.lines : fieldLines(titleFields, fieldValues))) : '', acceptanceCriteria: '', areaPath: parent?.areaPath ?? '', iterationPath, assignedTo: assignee, storyIterationPath: sprintPath, ...(isNew && startDate ? { startDate } : {}), targetDate, ...(isNew ? { priority } : {}) }
     // BKL-66: every month with the hours shown in its row (none for a future month's Completed Work); only those with
     // hours get a Task.
@@ -286,13 +291,13 @@ export function FeatureEditor({ mode, items, config, savedPat = '', me, canChoos
   // BKL-49: collapsed until opened; the summary names the story once a title is typed.
   const ownStoryFold = <details className="nf-more nf-own-story-fold"><summary>Your own User Story {ownStory.title.trim() ? <small className="muted"> · {ownStory.title.trim()}</small> : null}</summary>
     <fieldset className="milestone-choices nf-own-story" disabled={creating} aria-label="Your own User Story">
-      <StoryTemplatePick shared={epicFile} mine={myTemplates.templates} epicId={epicId} featureTitle={title} onPick={(story) => setOwnStory((current) => ({ ...current, ...story }))} />
+      <StoryTemplatePick shared={epicFile} mine={myTemplates.templates} epicId={epicId} featureTitle={title} onPick={(story) => void pickOwnStory(story)} />
       <label>User Story title<input value={ownStory.title} maxLength={255} placeholder="Leave empty for none" onChange={(event) => setOwnStory((current) => ({ ...current, title: event.target.value }))} /></label>
       <label>User Story description<textarea value={ownStory.description} rows={2} placeholder="What needs to be done, and why" onChange={(event) => setOwnStory((current) => ({ ...current, description: event.target.value }))} /></label>
       <label>Comment <small className="muted">(added to its Discussion)</small><textarea value={ownStory.comment} rows={2} onChange={(event) => setOwnStory((current) => ({ ...current, comment: event.target.value }))} /></label>
       <small className="muted">Created under {resumeFeature ? 'the' : 'the new'} Feature in the Sprint chosen, assigned like the Feature.</small>
     </fieldset></details>
-  const assignedTo = <>{canChoose ? <PersonPicker label="Assigned to" value={assigneeName} people={people.filter((person) => person.email !== me).map((person) => person.name)} onChange={setAssigneeName} meLabel={me ? `Me (${me})` : 'Choose a person…'} /> : <span className="nf-value" title={me}>{me || 'Read your work email from your token (My settings)'}</span>}{dp && assigneeChoice === null && <small className={dp.email && (dp.email === me || (canChoose && dpQeName)) ? 'muted' : 'warning-text'}>{dp.email && dp.email !== me && !canChoose ? `The QE page names ${dp.qe}; you can assign only to yourself` : dp.email && dp.email !== me && !dpQeName ? `QE ${dp.qe} is not on the loaded board: assigned to you unless you choose` : dp.qeNote}</small>}</>
+  const assignedTo = <>{canChoose ? <PersonPicker label="Assigned to" value={assigneeName} people={people.filter((person) => person.email !== me).map((person) => person.name)} onChange={setAssigneeName} meLabel={me ? `Me (${me})` : 'Choose a person…'} /> : <span className="nf-value" title={me}>{me || 'Read your work email from your token (My settings)'}</span>}</>
 
   // Complete Feature children keeps its own form: everything at once (BKL-63).
   if (resumeFeature) return <Modal title="Complete Feature children" eyebrow="AZURE DEVOPS WRITE" onClose={closeEditor}><form onSubmit={(event) => void create(event)} className="nf-form">
@@ -307,7 +312,7 @@ export function FeatureEditor({ mode, items, config, savedPat = '', me, canChoos
       </div>
       {patLine ? <label><span className="field-label">PAT — Work Items: Read &amp; Write<RequiredMark /></span><input type="password" required autoComplete="off" value={pat} onChange={(event) => { setPat(event.target.value); setIterationChoices([]); setIterationPath(''); setSprintPath('') }} disabled={creating} /><small>Saved in this browser only. Enter it, then ↻ Reload the schedule.</small></label>
         : <p className="muted nf-pat-saved">Using your saved Azure DevOps token. <button type="button" className="text-button" disabled={creating} onClick={() => setPatLine(true)}>Use another token</button></p>}
-      <p className="muted">Adds the missing children of #{resumeFeature.id} without recreating the Feature. Tick the User Stories to add — none is ticked — or add one of your own. Existing children with the same title are reused.</p>
+      <p className="muted">Adds the missing children of #{resumeFeature.id} without recreating the Feature. Tick the User Stories to add, or add your own. Children with the same title are reused.</p>
       <section className="nf-children" aria-label="Child work items"><p className="nf-children-head"><strong>Child work items</strong> · {childCount} will be created or checked{baseSetup && epicSetup ? ` · ${setupSource === 'personal' ? 'your' : 'shared'} setup of Epic #${epicSetup.epicId}${classSet ? ` · ${classValue}` : ''}` : ''}</p>
         {epicSetup && bothSetups && <p className="muted setup-source"><button type="button" className="text-button" disabled={creating} onClick={switchSetup}>{preferShared ? 'Use my own setup instead' : 'Use the shared setup instead'}</button></p>}
         {stories}
@@ -385,7 +390,7 @@ export function FeatureEditor({ mode, items, config, savedPat = '', me, canChoos
         </section>
         <section className="nf-section">
           {/* BKL-67: one ⓘ beside the heading replaces the former always-created sentence and the Paths and assignment chip. */}
-          <h3>User Stories <Info iconOnly label="About the User Stories">The Feature always gets the Time Writing User Story “{featureName} - Time Writing” in the current PI + Sprint (the project root when none is found), with the month Tasks of the Time Writing section under it, in the Feature’s Area Path. The User Stories ticked here go to {sprintPath ? sprintPath.split('\\').slice(-2).join(' → ') : 'the Sprint chosen'}{dp ? ' (or the Sprint of their milestone date)' : ''}, in the Area Path of the Parent Epic, as does the Feature. Every new item is assigned to {assignee || 'the person chosen'}.</Info></h3>
+          <h3>User Stories <Info iconOnly label="About the User Stories">Every Feature gets the Time Writing User Story “{featureName} - Time Writing” with its month Tasks, in the current PI + Sprint. The User Stories ticked here go to {sprintPath ? sprintPath.split('\\').slice(-2).join(' → ') : 'the Sprint chosen'}{dp ? ' (or the Sprint of their milestone date)' : ''}. Every new item is assigned to {assignee || 'the person chosen'}.</Info></h3>
           {epicSetup && bothSetups && <p className="muted setup-source">{setupSource === 'personal' ? 'Your own' : 'The shared'} setup of Epic #{epicSetup.epicId}. <button type="button" className="text-button" disabled={creating} onClick={switchSetup}>{preferShared ? 'Use my own setup instead' : 'Use the shared setup instead'}</button></p>}
           {stories}
           <label className="checkbox-label nf-story-hours"><input type="checkbox" checked={perStory} disabled={creating || Boolean(perStoryBlock)} onChange={(event) => setPerStory(event.target.checked)} />Track hours per User Story <small className="muted">(month Time Writing Tasks under each User Story; changed later in Admin → Feature setup → Hours per User Story)</small></label>

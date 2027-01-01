@@ -1,7 +1,7 @@
 import { isFinishedState } from './workStates.ts'
 import type { PulseFill } from './pptxTemplate.ts'
 import type { AzureWorkItem } from './domain'
-import { approvalMonthOf } from './releaseQuery.ts'
+import { closedMonthOf } from './closedOn.ts'
 import { isMonthTask, timeWritingMonth } from './azureInsights.ts'
 
 // Monthly pack (PCK): the two Pulse Check slides — the 2x2 (Actions/Deliverables, Observations, Focus Areas,
@@ -12,12 +12,16 @@ import { isMonthTask, timeWritingMonth } from './azureInsights.ts'
 // text as monthly-pack/<month>.json.
 import { defaultPackSetup, emptyNotes, monthlyPackNotesPath, monthlyPackSetupFile } from './monthlyPackBasics.ts'
 import { monthText } from './format.ts'
+import { currentStreamName, sameStream } from './streams.ts'
 export { defaultPackSetup, emptyNotes, monthlyPackNotesPath, monthlyPackSetupFile }
 export type KpiMetric = 'open' | 'closed-month' | 'closed-ytd' | 'percent-closed' | 'utilization-month' | 'utilization-ytd' | 'manual'
 export const kpiMetrics: Record<KpiMetric, string> = {
   open: 'Open items under the Epic', 'closed-month': 'Items closed in the month under the Epic', 'closed-ytd': 'Items closed this year under the Epic',
   'percent-closed': 'Closed share of the items under the Epic', 'utilization-month': 'Actual utilisation of the month', 'utilization-ytd': 'Actual utilisation this year', manual: 'Typed per month',
 }
+// The longest text of a slide box and of a KPI value: the page and the reader use the same limits.
+export const maxBoxText = 20_000
+export const maxKpiText = 200
 export interface PackLine { id: string; label: string; streams: string[]; epicIds: number[] }
 export interface KpiRow { id: string; label: string; epicId?: number; metric: KpiMetric }
 // department: the name before "| Performance Pulse update" in the title of the exported template (PCK-08).
@@ -70,6 +74,9 @@ const idOf = (value: unknown, fallback: string) => (typeof value === 'string' &&
 const ids = (value: unknown) => Array.isArray(value) ? [...new Set(value.filter((entry): entry is number => Number.isInteger(entry) && entry > 0))] : []
 const names = (value: unknown) => Array.isArray(value) ? [...new Set(value.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0).map((entry) => entry.trim()))] : []
 
+// Whether a line counts a stream, also when the line still holds an earlier name of it (STR-06).
+export const linesStream = (line: Pick<PackLine, 'streams'>, stream: string) => line.streams.some((name) => sameStream(currentStreamName(name), stream))
+
 export function parsePackSetup(input: string): MonthlyPackSetup {
   const value = JSON.parse(input) as Partial<MonthlyPackSetup>
   if (!value || typeof value !== 'object' || value.schema !== 1) throw new Error('monthly-pack-setup.json is not a schema 1 file.')
@@ -90,13 +97,13 @@ export function parsePackNotes(input: string, month: string): MonthlyPackNotes {
   const notes = emptyNotes(month)
   const anchors = (value as { anchors?: Record<string, unknown> }).anchors ?? {}
   for (const key of noteKeys) {
-    const entry = text((value.text as Record<string, unknown> | undefined)?.[key], 20000)
+    const entry = text((value.text as Record<string, unknown> | undefined)?.[key], maxBoxText)
     if (!entry.trim()) continue
     const list = Array.isArray(anchors[key]) ? anchors[key] as unknown[] : []
     const kept = entry.split('\n').map((line, index) => ({ text: line, after: anchorOf(list[index]) })).filter((bullet) => bullet.text.trim())
     Object.assign(notes, withBullets(notes, key, kept))
   }
-  for (const [key, entry] of Object.entries(value.kpiValues ?? {})) if (/^[a-z0-9-]{1,40}$/i.test(key) && typeof entry === 'string' && entry.trim()) notes.kpiValues[key] = entry.slice(0, 200)
+  for (const [key, entry] of Object.entries(value.kpiValues ?? {})) if (/^[a-z0-9-]{1,40}$/i.test(key) && typeof entry === 'string' && entry.trim()) notes.kpiValues[key] = entry.slice(0, maxKpiText)
   return notes
 }
 // Empty typed lines are dropped with their anchors; anchors are written only for boxes with a bullet not at the end.
@@ -118,17 +125,19 @@ export function epicDescendants(items: AzureWorkItem[], epicIds: number[]): Azur
   for (const id of epicIds) walk(id)
   return found
 }
-export const closedMonthOf = (item: AzureWorkItem, timeZone?: string) => item.closedDate ? approvalMonthOf(item.closedDate, timeZone) : isFinished(item) ? approvalMonthOf(item.changedDate, timeZone) : undefined
 export const yearMonths = (month: string) => Array.from({ length: Number(month.slice(5)) }, (_, index) => `${month.slice(0, 4)}-${String(index + 1).padStart(2, '0')}`)
 export const sameMonthLastYear = (month: string) => `${Number(month.slice(0, 4)) - 1}-${month.slice(5)}`
 const pct = (value: number | null) => value == null ? '—' : `${value.toFixed(1)}%`
 
-export interface Utilization { month: number | null; ytd: number | null; qeMonth: number | null }
+// problem: why no utilisation could be worked out.
+export interface Utilization { month: number | null; ytd: number | null; qeMonth: number | null; problem?: string }
 export function kpiValue(row: KpiRow, items: AzureWorkItem[], month: string, utilization: Utilization, typed: string | undefined, timeZone?: string): string {
   if (row.metric === 'manual') return typed ?? ''
   if (row.metric === 'utilization-month') return pct(utilization.month)
   if (row.metric === 'utilization-ytd') return pct(utilization.ytd)
   if (!row.epicId) return typed ?? ''
+  // An Epic that was not read (nothing fetched yet, or another connection) has no figure: "—", never 0.
+  if (!items.some((item) => item.id === row.epicId)) return '—'
   const below = epicDescendants(items, [row.epicId])
   if (row.metric === 'open') return String(below.filter((item) => !isFinished(item)).length)
   if (row.metric === 'closed-month') return String(below.filter((item) => closedMonthOf(item, timeZone) === month).length)
@@ -155,15 +164,17 @@ export function capabilityFeatures(items: AzureWorkItem[], epicIds: number[], mo
 
 // ---- The pack ----
 export interface StreamMonth { name: string; releases: string[]; supported: number }
-export interface PackInputs { month: string; setup: MonthlyPackSetup; notes: MonthlyPackNotes; items: AzureWorkItem[]; streamsOf: (month: string) => StreamMonth[]; utilization: Utilization; timeZone?: string }
+export interface PackInputs { month: string; setup: MonthlyPackSetup; notes: MonthlyPackNotes; items: AzureWorkItem[]; streamsOf: (month: string) => StreamMonth[]; utilization: Utilization; timeZone?: string; running?: boolean }
 export interface PackLineResult { id: string; label: string; releases: string[]; supported: number; ytd: number; lastYtd: number; change: number | null }
-export interface MonthlyPack { capabilities?: { label: string; features: string[] }; month: string; lines: PackLineResult[]; overall: { supported: number; ytd: number; lastYtd: number; change: number | null }; utilization: Utilization; kpis: { id: string; label: string; value: string; manual: boolean; computed: string; overridden: boolean }[]; notes: MonthlyPackNotes }
+// running: the month is not over, so its figures are those up to today. lastYear: the months of last year with a figure,
+// of those compared (PCK-04).
+export interface MonthlyPack { running?: boolean; lastYear?: { withData: number; of: number }; capabilities?: { label: string; features: string[] }; month: string; lines: PackLineResult[]; overall: { supported: number; ytd: number; lastYtd: number; change: number | null }; utilization: Utilization; kpis: { id: string; label: string; value: string; manual: boolean; computed: string; overridden: boolean }[]; notes: MonthlyPackNotes }
 
 const change = (now: number, before: number) => before > 0 ? Math.round((now - before) / before * 1000) / 10 : null
 // The part of the pack that comes from the data (releases per line per month, YoY, the calculated KPIs) is the same
 // while only the typed text changes, so it is kept for the last inputs: typing in a box does not recount 24 months of
 // releases and the Epic trees on every keystroke.
-interface PackBase { lines: PackLineResult[]; overall: MonthlyPack['overall']; computed: Map<string, string>; capabilities: string[] }
+interface PackBase { lines: PackLineResult[]; overall: MonthlyPack['overall']; lastYear: { withData: number; of: number }; computed: Map<string, string>; capabilities: string[] }
 const recentBase: { input: Omit<PackInputs, 'notes'>; base: PackBase }[] = []
 function packBase(input: Omit<PackInputs, 'notes'>): PackBase {
   const hit = recentBase.find(({ input: seen }) => seen.month === input.month && seen.setup === input.setup && seen.items === input.items && seen.streamsOf === input.streamsOf && seen.timeZone === input.timeZone
@@ -176,10 +187,10 @@ function packBase(input: Omit<PackInputs, 'notes'>): PackBase {
   // under a line's Epics are found once, then counted per month.
   const closedFeatures = new Map(setup.lines.map((line) => [line.id, line.epicIds.length ? epicDescendants(items, line.epicIds).filter((item) => item.workItemType === 'Feature').map((item) => ({ item, closed: closedMonthOf(item, timeZone) })) : []]))
   const epicLine = (line: PackLine, at: string) => (closedFeatures.get(line.id) ?? []).filter((entry) => entry.closed === at).map((entry) => entry.item)
-  const supportedOf = (line: PackLine, at: string) => monthStreams(at).filter((stream) => line.streams.includes(stream.name)).reduce((sum, stream) => sum + stream.supported, 0) + epicLine(line, at).length
+  const supportedOf = (line: PackLine, at: string) => monthStreams(at).filter((stream) => linesStream(line, stream.name)).reduce((sum, stream) => sum + stream.supported, 0) + epicLine(line, at).length
   const thisYear = yearMonths(month), lastYear = yearMonths(sameMonthLastYear(month))
   const lines = setup.lines.map((line) => {
-    const releases = [...monthStreams(month).filter((stream) => line.streams.includes(stream.name)).flatMap((stream) => stream.releases), ...epicLine(line, month).map((item) => item.title)]
+    const releases = [...monthStreams(month).filter((stream) => linesStream(line, stream.name)).flatMap((stream) => stream.releases), ...epicLine(line, month).map((item) => item.title)]
     const ytd = thisYear.reduce((sum, at) => sum + supportedOf(line, at), 0), lastYtd = lastYear.reduce((sum, at) => sum + supportedOf(line, at), 0)
     return { id: line.id, label: line.label, releases, supported: supportedOf(line, month), ytd, lastYtd, change: change(ytd, lastYtd) }
   })
@@ -187,14 +198,14 @@ function packBase(input: Omit<PackInputs, 'notes'>): PackBase {
   overall.change = change(overall.ytd, overall.lastYtd)
   const computed = new Map(setup.kpis.filter((row) => !isManualKpi(row)).map((row) => [row.id, kpiValue(row, items, month, input.utilization, undefined, timeZone)]))
   const capabilities = capabilityFeatures(items, setup.capabilities?.epicIds ?? [], month)
-  const base = { lines, overall, computed, capabilities }
+  const base = { lines, overall, lastYear: { withData: lastYear.filter((at) => setup.lines.some((line) => supportedOf(line, at) > 0)).length, of: lastYear.length }, computed, capabilities }
   recentBase.unshift({ input, base }); recentBase.splice(4)
   return base
 }
 const isManualKpi = (row: KpiRow) => row.metric === 'manual' || (row.metric !== 'utilization-month' && row.metric !== 'utilization-ytd' && !row.epicId)
 export function buildMonthlyPack(input: PackInputs): MonthlyPack {
   const { month, setup, notes } = input
-  const { lines, overall, computed, capabilities } = packBase(input)
+  const { lines, overall, lastYear, computed, capabilities } = packBase(input)
   // Every KPI can be overridden for the month: a value typed for a calculated KPI wins over the calculation. A typed
   // utilisation ("87%", "87.5") also replaces the calculated one in the generated lines (Summary, Capacity, Risks).
   const typedOf = (row: KpiRow) => notes.kpiValues[row.id]?.trim() || undefined
@@ -205,7 +216,7 @@ export function buildMonthlyPack(input: PackInputs): MonthlyPack {
     const manual = isManualKpi(row), computedValue = computed.get(row.id) ?? '', typed = typedOf(row)
     return { id: row.id, label: row.label, value: typed ?? computedValue, manual, computed: computedValue, overridden: !manual && typed != null }
   })
-  return { month, lines, overall, utilization, kpis, notes, ...(setup.capabilities?.epicIds.length ? { capabilities: { label: setup.capabilities.label || defaultCapabilitiesLabel, features: capabilities } } : {}) }
+  return { month, lines, overall, lastYear, utilization, kpis, notes, ...(input.running ? { running: true } : {}), ...(setup.capabilities?.epicIds.length ? { capabilities: { label: setup.capabilities.label || defaultCapabilitiesLabel, features: capabilities } } : {}) }
 }
 
 // ---- Slide text ----
@@ -224,7 +235,7 @@ export function yoyLine(pack: MonthlyPack) {
   const withData = pack.lines.filter((line) => line.lastYtd > 0 || line.ytd > 0)
   if (!withData.length || pack.overall.lastYtd === 0) return ''
   const parts = withData.filter((line) => line.change != null).map((line) => `${signed(line.change)} in ${line.label}`)
-  return `YoY support change of ${signed(pack.overall.change)} overall${parts.length ? ` – with ${parts.join(', ')}` : ''} (${short(pack.month)} YTD vs. last year)`
+  return `YoY support change of ${signed(pack.overall.change)} overall${parts.length ? ` – with ${parts.join(', ')}` : ''} (${short(pack.month)} YTD vs. last year${pack.lastYear && pack.lastYear.withData < pack.lastYear.of ? `; last year has figures for ${pack.lastYear.withData} of ${pack.lastYear.of} months` : ''})`
 }
 // PCK-12: the Capabilities count joins the Supported line of Key takeaways when a Feature had hours in the month.
 export const supportedLine = (pack: MonthlyPack) => [...pack.lines.filter((line) => line.supported > 0).map((line) => `${line.label} = ${line.supported}`), ...(pack.capabilities?.features.length ? [`${pack.capabilities.label} = ${pack.capabilities.features.length}`] : [])].join('; ')
@@ -234,17 +245,18 @@ export function packSlides(pack: MonthlyPack): Slide[] {
   // PCK-11: the Capabilities bullet after the release lines, when Epics are set and a Feature had hours in the month.
   const capabilities = pack.capabilities && pack.capabilities.features.length ? [`${pack.capabilities.label} [${pack.capabilities.features.length}]: ${pack.capabilities.features.join(', ')}`] : []
   const deliverables = [...pack.lines.filter((line) => line.releases.length).map((line) => `${line.label} - ${line.releases.join(', ')}`), ...capabilities]
+  const soFar = pack.running ? ' (month in progress)' : ''
   const capacity = capacityLine(pack), yoy = yoyLine(pack), supported = supportedLine(pack)
   const box = (key: string, title: string, generated: string[], note?: NoteKey): SlideBox => ({ key, title, generated, lines: note ? mergeBullets(generated, typedBullets(notes, note)) : generated, note })
   return [
-    { title: '2x2', subtitle: monthLabel(pack.month), boxes: [
+    { title: '2x2', subtitle: `${monthLabel(pack.month)}${soFar}`, boxes: [
       box('deliverables', 'Actions/Deliverables Realized', deliverables, 'deliverables'),
       box('observations', 'Observations, Challenges & Risks', capacity ? [capacity] : [], 'observations'),
       box('focus', 'Focus Areas for Next Months', [], 'focusAreas'),
       box('support', 'Support Requested / Topics to Highlight', capacity ? [`${capacity} – Stretched Resources.`] : [], 'supportRequested'),
     ] },
-    { title: 'Performance Pulse update', subtitle: `${monthLabel(pack.month)} Update`, boxes: [
-      box('summary', 'Summary', pack.utilization.month != null ? [`Actual utilization was ${pct(pack.utilization.month)} in ${monthLabel(pack.month)}.`] : [], 'summary'),
+    { title: 'Performance Pulse update', subtitle: `${monthLabel(pack.month)} Update${soFar}`, boxes: [
+      box('summary', 'Summary', pack.utilization.month != null ? [`Actual utilization ${pack.running ? 'is' : 'was'} ${pct(pack.utilization.month)} in ${monthLabel(pack.month)}${pack.running ? ' so far' : ''}.`] : [], 'summary'),
       box('status', 'Overall status', [], 'overallStatus'),
       box('takeaways', 'Key takeaways', [...(yoy ? [yoy] : []), ...(supported ? [`Supported: ${supported}`] : [])], 'keyTakeaways'),
       box('next', 'Key next steps', [], 'nextSteps'),

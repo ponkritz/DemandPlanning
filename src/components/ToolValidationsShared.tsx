@@ -43,6 +43,7 @@ export function StoreNotices({ env }: { env: ToolValidationsEnv }) {
   const { store } = env
   return <>
     {!store.connected && <Notice tone="info">Connect Git storage (My settings → Connections) to keep the master list for the team. Until then the tools of the Tool Validations query fetched here are shown, not kept.</Notice>}
+    {store.reading && <p className="muted" role="status">Reading the master list from Git…{store.file.tools.length ? ' The list last read here is shown meanwhile.' : ''}</p>}
     {store.error && <Notice tone="warning">{toolValidationsFile} could not be read from Git: {store.error} The master list last read here is shown and cannot be changed.</Notice>}
     {store.refused.length > 0 && <Notice tone="warning">Not used — {toolValidationsFile} in Git: {store.refused.map((entry) => `${entry.name}: ${entry.reason}`).join(' · ')}</Notice>}
     <SaveQueueStatus state={store.queue} onRetry={() => void store.retry()} />

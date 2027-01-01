@@ -26,7 +26,7 @@ export function monthKeyOfLabel(label: string): string | undefined {
 /** "2026-12" → "December 2026" (the title form of a month Task, BKL-28). */
 export function monthLabelOfKey(key: string): string {
   const [year, month] = key.split('-').map(Number)
-  return `${names[month - 1]} ${year}`
+  return names[month - 1] ? `${names[month - 1]} ${year}` : key
 }
 
 const nextKey = (key: string) => {

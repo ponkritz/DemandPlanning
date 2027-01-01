@@ -1,10 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { compileFormula, evaluateFormula, formulaCell, formulaContext, formulaCycle, formulaFromStored, formulaRefs, formulaSortValue, formulaText, formulaToStored, localToday, maxFormulaDepth, maxFormulaLength, parseFormula, tokenize } from '../src/onDemandFormula.ts'
-import { applyColumns, columnDrafts, columnEffects, columnsError, conqPage, mergeOnDemandText, onDemandTypes, parseOnDemandPage, serializeOnDemandPage, tableCsv, tableRows, typedColumns, typedTypes, withFormulaValues, formulaProblem } from '../src/onDemand.ts'
+import { chartPage, applyColumns, columnDrafts, columnEffects, columnsError, conqPage, mergeOnDemandText, onDemandTypes, parseOnDemandPage, serializeOnDemandPage, tableCsv, tableRows, typedColumns, typedTypes, withFormulaValues, formulaProblem } from '../src/onDemand.ts'
 import { matchHeader, templateWorkbook } from '../src/bulkUpload.ts'
-import { categoryColumns, measureColumns, secondColumns, valueColumns, filterColumns } from '../src/onDemandInsights.ts'
-import { cutTablePage } from '../src/publishData.ts'
+import { aggregate, blankInsight, insightProblems, categoryColumns, measureColumns, secondColumns, valueColumns, filterColumns } from '../src/onDemandInsights.ts'
+import { pivotData } from '../src/pivotTable.ts'
+import { listChoices } from '../src/simpleTable.ts'
+import { cutTablePage, cutDashboard } from '../src/publishData.ts'
 import { sampleRows } from '../src/sampleRows.ts'
 import { filterTableRows } from '../src/tableGroups.ts'
 import { compareCells } from '../src/tableDefaults.ts'
@@ -75,7 +77,7 @@ test('OND-148: a formula that is not valid is refused with a plain reason — sy
   assert.match(error('[Cost] @ 2'), /“@” cannot be used/)
   assert.match(error('[Cost] != 2'), /Write <>/)
   assert.match(error('[Cots] * 2'), /\[Cots\] is not a column of this table/)
-  assert.match(error('SUM([Cost])'), /SUM is not a function/)
+  assert.match(error('SUMX([Cost])'), /SUMX is not a function/)
   assert.match(error('IF([Cost] > 1, 2)'), /IF needs 3 parts/)
   assert.match(error('TODAY(1)'), /TODAY\(\) takes nothing/)
   assert.match(error('[Topic] * [Quantity]'), /works on numbers only: “\[Topic\]” is text/)
@@ -90,7 +92,7 @@ test('OND-148: a formula that is not valid is refused with a plain reason — sy
   assert.match(error('NOT(1)'), /NOT takes a condition/)
   assert.match(error('[Cost] > 1'), /gives a condition \(true \/ false\), not a value/)
   assert.match(error('2 3'), /Expected an operator before “3”/)
-  assert.match(error(`1${' + 1'.repeat(200)}`), new RegExp(`longer than ${maxFormulaLength} characters`))
+  assert.match(error(`1${' + 1'.repeat(300)}`), new RegExp(`longer than ${maxFormulaLength} characters`))
   assert.match(error(`${'('.repeat(maxFormulaDepth + 1)}1${')'.repeat(maxFormulaDepth + 1)}`), /nests more than 30 levels/)
   assert.equal(compileFormula(`${'('.repeat(10)}1${')'.repeat(10)}`, columns).ok, true)
   assert.throws(() => parseFormula('1 +'), /missing/)
@@ -167,7 +169,7 @@ test('OND-146, OND-151: strict reading of a page file — the Formula type and i
     { id: 'f1', name: 'Total', type: 'formula', formula: '{c2} * {c3}', required: true, options: ['x'] },
     { id: 'f2', name: 'Odd', type: 'formula', formula: 42 },
     { id: 'f3', name: 'Broken', type: 'formula', formula: '{c2} *\u0007' },
-    { id: 'f4', name: 'Long', type: 'formula', formula: '1+'.repeat(400) + '1' },
+    { id: 'f4', name: 'Long', type: 'formula', formula: '1+'.repeat(700) + '1' },
     { id: 'f5', name: 'Gone', type: 'formula', formula: '{c99} + 1' }],
   rows: [{ id: 'r1', cells: { ...row.cells, f1: '999', f2: 'typed' } }] })
   const read = parseOnDemandPage(raw, 'waste')
@@ -179,7 +181,7 @@ test('OND-146, OND-151: strict reading of a page file — the Formula type and i
   assert.equal(formulaProblem(read, byId('f1')), '')
   assert.match(formulaProblem(read, byId('f2')), /Type a formula/)
   assert.match(formulaProblem(read, byId('f3')), /missing at the end/)
-  assert.match(formulaProblem(read, byId('f4')), /longer than 500 characters/)
+  assert.match(formulaProblem(read, byId('f4')), /longer than 1000 characters/)
   assert.match(formulaProblem(read, byId('f5')), /no longer on the page/)
   assert.equal(formulaProblem(read, byId('c2')), '')
   // Two people saving: one adds the formula column, the other a row — both kept, the formula with its ids.
@@ -207,7 +209,7 @@ test('OND-147: setting up a Formula column — refused while not valid, values o
   assert.match(columnsError(withTotal.filter((draft) => draft.id !== 'c3')), /\[Quantity\] is not a column of this table/)
 })
 
-test('OND-150: the computed values sort, filter and export by their result type; never offered to Insights, uploads or as a typed type (TC-OND-154)', () => {
+test('OND-150: the computed values sort, filter and export by their result type; the formula itself never offered to charts, uploads or as a typed type (TC-OND-154)', () => {
   const total = { id: 'f1', name: 'Total', type: 'formula', options: [], required: false, formula: '{c2} * {c3}' }
   const due = { id: 'f2', name: 'Due', type: 'formula', options: [], required: false, formula: '{c4} + 30' }
   const page = { ...conqPage(), columns: [...columns, total, due], rows: [
@@ -235,7 +237,7 @@ test('OND-150: the computed values sort, filter and export by their result type;
   const published = cutTablePage(page, { kind: 'table', choice: { fields: {} }, publishedBy: 'Ana', now: new Date('2026-12-12T10:00:00Z'), at: '12 Dec 2026' })
   assert.equal(published.sources[0].columns.at(-2).type, 'number')
   assert.equal(published.sources[0].rows[0].cells.f1, '30')
-  // Not in Insights (charts, KPI cards), not in the template or upload, not a type of a new column from a file.
+  // The charts read the values (chartPage, OND-207), never the formula column itself; not in the template or upload, not a type of a new column from a file.
   for (const list of [categoryColumns(page, 'bar'), categoryColumns(page, 'table'), secondColumns(page, 'table'), valueColumns(page), measureColumns(page, 'distinct'), filterColumns(page)]) assert.ok(!list.some((column) => column.type === 'formula'))
   assert.ok(!typedTypes.some((entry) => entry.key === 'formula'))
   assert.ok(!typedColumns(page).columns.some((column) => column.type === 'formula'))
@@ -244,6 +246,59 @@ test('OND-150: the computed values sort, filter and export by their result type;
   // Sample rows never fill a Formula column (it is computed from the sample values).
   assert.ok(sampleRows(page).every((entry) => !('f1' in entry.cells)))
   assert.match(localToday(new Date(2026, 0, 5)), /^2026-01-05$/)
+})
+
+const chartable = () => ({ ...conqPage(), id: 'plan', columns: [...columns,
+  { id: 'f1', name: 'Total', type: 'formula', options: [], required: false, formula: '{c2} * {c3}' },
+  { id: 'f2', name: 'Size', type: 'formula', options: [], required: false, formula: '=IF({c3} > 2, "Large", "Small")' },
+  { id: 'f3', name: 'Due', type: 'formula', options: [], required: false, formula: '{c4} + 30' }], rows: [
+  { id: 'r1', cells: { c1: 'A', c2: '10 EUR', c3: '3', c4: '2026-11-02' } },
+  { id: 'r2', cells: { c1: 'B', c2: '2 EUR', c3: '4', c4: '2026-10-01' } },
+  { id: 'r3', cells: { c1: 'C', c2: '100 EUR', c3: '1' } },
+  { id: 'r4', cells: { c1: 'D' } },
+  { id: 'r5', hidden: true, cells: { c1: 'E', c2: '500 EUR', c3: '9' } },
+] })
+
+test('OND-207: charts, KPI cards, filters and dashboards use a Formula column by its result type (TC-OND-209)', () => {
+  const stored = chartable(), page = chartPage(stored, today)
+  assert.deepEqual(page.columns.slice(-3).map((column) => column.type), ['number', 'text', 'date'])
+  assert.equal(page.rows.length, 4, 'the hidden row is left out')
+  assert.ok(valueColumns(page).some((column) => column.id === 'f1'))
+  assert.ok(categoryColumns(page, 'bar').some((column) => column.id === 'f2'))
+  assert.ok(categoryColumns(page, 'line').some((column) => column.id === 'f3'))
+  assert.ok(filterColumns(page).some((column) => column.id === 'f3'))
+  assert.ok(listChoices(page).some((column) => column.id === 'f1'))
+  // A bar chart: the Sum of one formula by another; the row without a value is left out and said.
+  const bar = { ...blankInsight(page, 'i1'), title: 'Total by size', type: 'bar', category: 'f2', measure: 'sum', value: 'f1', sort: 'label' }
+  assert.deepEqual(insightProblems(page, bar), [])
+  const data = aggregate(page, bar)
+  assert.deepEqual(data.categories.map((entry) => entry.label), ['Large', 'Small'])
+  assert.deepEqual([data.categoryTotals, data.total, data.rows.noNumber], [[38, 100], 138, 1])
+  // The values are computed once for the same rows, columns and day, again on the next day and after a change.
+  assert.equal(chartPage(stored, today).rows, page.rows)
+  assert.notEqual(chartPage(stored, '2026-12-31').rows, page.rows)
+  assert.notEqual(chartPage({ ...stored, columns: [...stored.columns] }, today).rows, page.rows)
+  assert.ok(!('f1' in stored.rows[0].cells), 'the page to save keeps no value')
+  // A formula that now gives a text cannot be summed: the chart says why.
+  const changed = chartPage({ ...stored, columns: stored.columns.map((column) => column.id === 'f1' ? { ...column, formula: '{c1} & "x"' } : column) }, today)
+  assert.match(insightProblems(changed, bar)[0], /“Total” for the sum is now a Text column/)
+  // A published dashboard counts and holds the same values.
+  const block = { ...bar, id: 'b1', tab: '', source: 'page:plan', period: 'f3' }
+  const file = cutDashboard({ name: 'Board', description: '', dashboard: { schema: 1, kind: 'dashboard', id: 'board', tabs: [], filters: [], blocks: [block] }, pageOf: () => stored, period: { years: [2026], quarters: [], months: [] }, choices: {}, publishedBy: 'Ana', now: new Date('2026-12-12T10:00:00Z'), at: '12 Dec 2026' })
+  assert.deepEqual(file.sources[0].rows.map((entry) => entry.cells.f1), ['30', '8'], 'the period uses the computed date')
+  assert.ok(!JSON.stringify(file).includes('{c2} * {c3}'), 'the formula stays out')
+})
+
+test('OND-208: Median is the middle value, or the mean of the two middle ones — chart, total and Pivot table (TC-OND-210)', () => {
+  const page = { ...conqPage(), columns, rows: [['Scrap', 9, 'a'], ['Scrap', 1, 'a'], ['Scrap', 2, 'b'], ['Rework', 4, 'a'], ['Rework', 10, 'b'], ['Rework', '', 'b']].map(([c6, c3, c1], i) => ({ id: `r${i}`, cells: { c6, c3: String(c3), c1 } })) }
+  const insight = { ...blankInsight(page, 'i1'), title: 'M', type: 'bar', category: 'c6', measure: 'median', value: 'c3', sort: 'label' }
+  const data = aggregate(page, insight)
+  assert.deepEqual([data.categories.map((entry) => entry.label), data.categoryTotals, data.total], [['Scrap', 'Rework'], [2, 7], 4])
+  const pivot = pivotData(page, { ...insight, type: 'table', category: 'c6', rows2: 'c1' })
+  assert.deepEqual([pivot.rows.map((entry) => entry.values.at(-1)), pivot.total.at(-1)], [[2, 7], 4], 'a subtotal is the median of its rows')
+  assert.equal(aggregate({ ...page, rows: [] }, insight).total, null)
+  assert.match(insightProblems(page, { ...insight, type: 'pie' })[0], /choose Count of rows or Sum/)
+  assert.equal(parseOnDemandPage(serializeOnDemandPage({ ...page, insights: [insight] })).insights[0].measure, 'median')
 })
 
 // OND-152 Date functions. Synthetic dates only.
@@ -333,7 +388,7 @@ test('TC-OND-157: wrong kinds, wrong argument count, unknown unit and impossible
   assert.match(error('DATE(2026, 1)', dated), /DATE needs 3 parts: DATE\(year, month, day\)\./)
   assert.match(error('DATEDIF([Validation date], [Closed on])', dated), /DATEDIF needs 3 parts/)
   assert.match(error('EDATE', dated), /needs its parts in brackets/)
-  assert.match(error('MONTHS([Validation date])', dated), /MONTHS is not a function a formula knows: use IF, AND, OR, NOT, TODAY, EDATE, EOMONTH, YEAR, MONTH, DAY, DATE or DATEDIF/)
+  assert.match(error('MONTHS([Validation date])', dated), /MONTHS is not a function a formula knows: did you mean MONTH\?/)
   assert.match(error('YEAR([Validation date]) & EDATE(1, 1)', dated), /EDATE needs a date first/)
   // Impossible dates are refused with a reason, never rolled over.
   assert.deepEqual(dv('DATE(2026, 4, 31)'), { error: '31 April 2026 is not a date' })
@@ -363,7 +418,7 @@ test('TC-OND-157: wrong kinds, wrong argument count, unknown unit and impossible
   }
   assert.deepEqual(dv('DATE(1000000000000000, 1, 1)').error, 'the year 1000000000000000 is not between 1 and 9999')
   assert.ok(Date.now() - started < 1000, 'bounded in time')
-  // The 500 characters and 30 levels still apply.
-  assert.match(error(`EDATE(${'1 + '.repeat(170)}1, 1)`, dated), /longer than 500/)
+  // The 1,000 characters and 30 levels still apply.
+  assert.match(error(`EDATE(${'1 + '.repeat(340)}1, 1)`, dated), /longer than 1000/)
   assert.match(error(`${'YEAR('.repeat(31)}[Validation date]${')'.repeat(31)}`, dated), /nests more than 30 levels/)
 })

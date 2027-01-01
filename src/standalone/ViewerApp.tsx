@@ -1,3 +1,4 @@
+import { TabRow } from '../components/TabRow'
 import { useMemo, useState } from 'react'
 import { factoryOf, kindOf, parseGridBox, resolveChartSize, sizeFromOptions } from '../chartSize'
 import { BlockPanel, KpiTile } from '../components/DashboardBlocks'
@@ -12,7 +13,7 @@ import { formatDateTime, formatNumber, machineNumbers } from '../format'
 import { chartCurrency, emptyChoice, resolveFilterSetup, type ViewerChoice } from '../insightFilters'
 import { cellSortValue, cellText, displayText, rowId, type Insight, type OnDemandColumn } from '../onDemand'
 import { filterText, insightRules, insightSubject, insightTypeLabel } from '../onDemandInsights'
-import { cutLine, dashboardFilterLabel, dashboardRows, hoursNamesNote, hoursSampleNote, sourcePage, type PublishedDashboard, type PublishedFile, type PublishedRow, type PublishedSource } from '../publishData'
+import { compareSourcePage, cutLine, dashboardFilterLabel, dashboardRows, hoursNamesNote, hoursSampleNote, sourcePage, type PublishedDashboard, type PublishedFile, type PublishedRow, type PublishedSource } from '../publishData'
 import { namesWarning, type PublishedReport, type PublishedTable, type ReportCell } from '../publishReport'
 import { DashboardFilterRow, TableFilterRow } from './ViewerFilters'
 import { emptyPeriod, narrowViewerTable, viewerMonths, yearsIn } from './viewerFilterRules'
@@ -62,6 +63,8 @@ function TableView({ data, source }: { data: PublishedFile; source: PublishedSou
   const [choice, setChoice] = useState<ViewerChoice>(emptyChoice)
   const narrowed = useMemo(() => narrowViewerTable(page, setup, choice, years, fallback), [page, setup, choice, years, fallback])
   const shown = narrowed.page
+  // CHT-62: a Narrative compares with the rows that pass the filters without the period, those of the period before included.
+  const compare = useMemo(() => { const all = compareSourcePage(source); return all ? narrowViewerTable(all, setup, { ...choice, period: emptyPeriod() }, years, fallback).page : narrowed.base }, [source, setup, choice, years, fallback, narrowed])
   const withRow = Boolean(setup.period || setup.fields.length)
   const ids = useMemo(() => new Set(shown.rows.map((row) => row.id)), [shown])
   const rows = useMemo(() => source.rows.filter((row) => ids.has(row.id)), [source, ids])
@@ -84,7 +87,7 @@ function TableView({ data, source }: { data: PublishedFile; source: PublishedSou
       {panels.map((insight) => {
         const currency = narrowed.active ? chartCurrency(insight, narrowed) : ''
         return <ChartPanel key={insight.id} id={insight.id} kind={kindOf(insight.type)} className="od-insight" size={sizeOf(insight.type, insight.options)} source="owner" title={insight.title} titleHidden={insight.options?.elements?.title === false} info={info(insight, currency)}>
-          <InsightView quiet page={shown} insight={insight} colors={page.colors} narrowed={rowFiltered} currency={currency} />
+          <InsightView quiet page={shown} insight={insight} colors={page.colors} narrowed={rowFiltered} currency={currency} compare={compare} />
         </ChartPanel>
       })}
     </ChartGrid>}
@@ -104,7 +107,14 @@ function DashboardView({ data, dashboard }: { data: PublishedFile; dashboard: Pu
   const [tabId, setTabId] = useState('')
   const [rowsOf, setRowsOf] = useState(datasets[0]?.key ?? '')
   const months = viewerMonths(period, years, fallback)
-  const narrow = (dataset: Dataset, block: DashboardBlock) => dataset.problem ? null : narrowRows(dataset, block, months, dashboard.filters, choices)
+  const narrow = (dataset: Dataset, block: DashboardBlock) => {
+    if (dataset.problem) return null
+    const narrowed = narrowRows(dataset, block, months, dashboard.filters, choices)
+    // CHT-62: a Narrative compares with the rows of the period before as well.
+    const from = block.type === 'narrative' ? data.sources.find((entry) => `page:${entry.id}` === dataset.key) : undefined
+    const all = from ? compareSourcePage(from) : null
+    return all ? { ...narrowed, base: narrowRows({ ...dataset, page: all }, { ...block, period: '' }, null, dashboard.filters, choices).page } : narrowed
+  }
   const tabs = dashboard.tabs
   const activeTab = tabs.find((tab) => tab.id === tabId) ?? tabs[0]
   const onTab = (block: DashboardBlock) => !tabs.length || (block.tab && tabs.some((tab) => tab.id === block.tab) ? block.tab : tabs[0].id) === activeTab?.id
@@ -119,7 +129,7 @@ function DashboardView({ data, dashboard }: { data: PublishedFile; dashboard: Pu
   const counted = datasets.reduce((sum, dataset) => sum + dashboardRows(dashboard.blocks, dataset, months, dashboard.filters, choices).length, 0)
   const main = <>
     {tiles.length > 0 && <Metrics>{tiles.map((block) => { const dataset = datasetOf(block.source); const target = tabs.length ? tabs.find((tab) => tab.id === block.tab) ?? tabs[0] : undefined; return <KpiTile key={block.id} dataset={dataset} block={block} narrowed={narrow(dataset, block)} tabName={target?.name} onOpenTab={target ? () => setTabId(target.id) : undefined} /> })}</Metrics>}
-    {tabs.length > 0 && <div className="overview-tabs dsh-tabs" role="tablist" aria-label="Dashboard tabs">{tabs.map((tab) => <button key={tab.id} type="button" role="tab" aria-selected={tab.id === activeTab?.id} className={`backlog-tab ${tab.id === activeTab?.id ? 'backlog-tab-active' : ''}`} onClick={() => setTabId(tab.id)}>{tab.name}</button>)}</div>}
+    {tabs.length > 0 && <TabRow className="dsh-tabs" label="Dashboard tabs" tabs={tabs.map((tab) => ({ key: tab.id, label: tab.name }))} current={activeTab?.id ?? tabs[0].id} onChoose={setTabId} />}
     {panels.length > 0 && <ChartGrid className="od-insights dsh-panels" role={tabs.length ? 'tabpanel' : undefined} entries={panels.map((block) => ({ id: block.id, kind: kindOf(block.type), size: sizeOf(block.type, block.options), box: parseGridBox(block.options?.grid, kindOf(block.type)) }))} titleOf={(id) => dashboard.blocks.find((block) => block.id === id)?.title ?? id} onResize={() => undefined}>
       {panels.map((block) => { const dataset = datasetOf(block.source); return <BlockPanel key={block.id} id={block.id} dataset={dataset} block={block} narrowed={narrow(dataset, block)} colors={dashboard.colors} size={sizeOf(block.type, block.options)} source="owner" /> })}
     </ChartGrid>}
@@ -157,9 +167,10 @@ function RowsTable({ source, rows, total }: { source: PublishedSource; rows: Pub
     { id: 'pv-id', label: 'ID', value: (row) => row.seq ?? Number.MAX_SAFE_INTEGER, exportValue: (row) => rowId(source, row), render: (row) => row.seq ? <code className="od-key">{rowId(source, row)}</code> : '—' },
     { id: 'pv-key', label: 'Key', value: (row) => row.key ?? '', render: (row) => row.key ? <code className="od-key">{row.key}</code> : '—' },
     ...columnsOf.map(cell),
-    { id: 'pv-added-by', label: 'Added by', value: (row) => row.addedBy ?? '' },
+    // OND-213: only names are published; without one there is no column.
+    ...(source.rows.some((row) => row.addedBy) ? [{ id: 'pv-added-by', label: 'Added by', value: (row: PublishedRow) => row.addedBy ?? '' }] : []),
     { id: 'pv-added-on', label: 'Added on', firstSortDesc: true, value: (row) => row.addedAt ?? '', render: (row) => row.addedAt ? formatDateTime(row.addedAt) : '—' },
-    { id: 'pv-updated-by', label: 'Last updated by', defaultHidden: true, export: 'always', value: (row) => row.updatedBy ?? row.addedBy ?? '' },
+    ...(source.rows.some((row) => row.addedBy || row.updatedBy) ? [{ id: 'pv-updated-by', label: 'Last updated by', defaultHidden: true, export: 'always' as const, value: (row: PublishedRow) => row.updatedAt ? row.updatedBy ?? '' : row.addedBy ?? '' }] : []),
     { id: 'pv-updated-on', label: 'Last updated on', defaultHidden: true, export: 'always', firstSortDesc: true, value: (row) => row.updatedAt ?? row.addedAt ?? '', render: (row) => { const at = row.updatedAt ?? row.addedAt; return at ? formatDateTime(at) : '—' } },
   ]
   return <Panel className="pv-rows" eyebrow={source.name.toUpperCase()} title="Rows">
@@ -191,6 +202,6 @@ function ReportTable({ table, index }: { table: PublishedTable; index: number })
   return <Panel className="pv-rows" title={table.name}>
     <DataTable id={`published-report:${index}:${table.name}`} groupFilter={false} columns={columns} rows={found} rowKey={(row) => row.key} exportName={table.name} totals={total}
       toolbar={rows.length > 0 ? <input type="search" className="pv-search" aria-label={`Search ${table.name}`} placeholder="Search all columns" value={search} onChange={(event) => setSearch(event.target.value)} /> : undefined}
-      status={`${found.length} of ${table.all} row${table.all === 1 ? '' : 's'}`} empty={rows.length ? <EmptyState title="No rows match." detail="Change the search." /> : table.total ? undefined : <EmptyState title="No rows in this table." />} />
+      status={`${found.length} of ${rows.length} row${rows.length === 1 ? '' : 's'}${table.all > rows.length ? ` (${table.all - rows.length} not in this file)` : ''}`} empty={rows.length ? <EmptyState title="No rows match." detail="Change the search." /> : table.total ? undefined : <EmptyState title="No rows in this table." />} />
   </Panel>
 }

@@ -4,9 +4,9 @@ import { defaultInsightThresholds, thresholdFields, thresholdsOf, type InsightTh
 import { mergeThresholdGroups, thresholdFieldsOf, thresholdProblems, thresholdSave } from '../settingSaves'
 import type { CapacitySettings } from '../capacity'
 
-// CAP-47: Admin → Capacity & time → Thresholds. The limits behind the Team overview insights, changed by
+// CAP-47: Admin → Capacity & time → Thresholds. The limits behind the Team Capacity insights, changed by
 // roles that manage shared settings, shared in Git and audited.
-// SET-47: `groups` — the thresholds of these insights only (the item ⚙ of a Team overview insight): only they are
+// SET-47: `groups` — the thresholds of these insights only (the item ⚙ of a Team Capacity insight): only they are
 // shown and edited, and a save keeps every other threshold as saved; "Use built-in values" fills only them.
 export function InsightThresholdsPanel({ settings, canEdit, onSave, groups }: { settings: CapacitySettings; canEdit: boolean; onSave: (thresholds: InsightThresholds | undefined, detail: string) => void; groups?: string[] }) {
   const saved = thresholdsOf(settings)
@@ -18,7 +18,7 @@ export function InsightThresholdsPanel({ settings, canEdit, onSave, groups }: { 
   const problems = merged ? thresholdProblems(merged, groups) : { wrong: [], amberAboveGreen: false }
   const wrong = fields.filter(({ key }) => problems.wrong.includes(key))
   const start = (from: InsightThresholds) => setDraft(Object.fromEntries(fields.map(({ key }) => [key, String(from[key])])))
-  return <Panel eyebrow="CAPACITY" title={name} info={groups ? 'The limits this Team overview insight uses. The other insights keep their thresholds (Admin → Capacity & time → Thresholds). Saved with the planning data in Git; every change is in the audit log.' : 'The limits the Team overview insights use: month-end forecast, plan accuracy, stream momentum, resilience, unusual months, plan health, persistent overload and concentration. The Overloaded and Has capacity bands are under Capacity and absence. Saved with the planning data in Git; every change is in the audit log.'}>
+  return <Panel eyebrow="CAPACITY" title={name} info={groups ? 'The limits this Team Capacity insight uses. The other insights keep their thresholds (Admin → Capacity & time → Thresholds). Saved with the planning data in Git; every change is in the audit log.' : 'The limits the Team Capacity insights use: month-end forecast, plan accuracy, stream momentum, resilience, unusual months, plan health, persistent overload and concentration. The Overloaded and Has capacity bands are under Capacity and absence. Saved with the planning data in Git; every change is in the audit log.'}>
     <div className="azure-table"><table aria-label={name}><thead><tr><th>Insight</th><th>Threshold</th><th className="num">Value</th></tr></thead><tbody>
       {fields.map((field, index) => {
         // Each insight is named once, on its first threshold; the built-in value shows only where it differs (or while editing).

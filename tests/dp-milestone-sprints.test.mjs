@@ -72,7 +72,7 @@ test('DMS-03: the stories are looked for under the release’s matched Feature; 
   assert.equal(planText(none[0]), 'Milestone User Stories: no Feature matched')
   const tie = plan({ board: [feature, item(200, 'Feature', 'Art-X | Sample Service | 3.1', 'Active'), ...stories()] })
   assert.match(tie[0].skipped, /^2 Features match: #\d+ and #\d+$/); assert.deepEqual(tie[0].entries, [])
-  assert.deepEqual(planTotals([...none, ...tie]), { close: 0, moveOnly: 0, iqoq: 0, skipped: 2 })
+  assert.deepEqual(planTotals([...none, ...tie]), { close: 0, closeOnly: 0, moveOnly: 0, iqoq: 0, skipped: 2 })
 })
 
 test('DMS-04: the story of a milestone is the direct child User Story whose title starts with its name as a whole word; none or two are skipped; every IQOQ story counts', () => {
@@ -116,7 +116,7 @@ test('DMS-06: the open story of a done PRD, SFV or DT is moved to the Sprint of 
   const plans = plan()
   assert.deepEqual(texts(plans), ['PRD #101 to move to S24 and close', 'SFV #102 Active · p — SFV: Planned', 'DT #103 to move to S23 and close', 'IQOQ #104 to move to S24 — then verify and close'])
   assert.deepEqual(plans[0].entries.map((entry) => [entry.milestone, entry.moveTo ?? null, entry.close, isDue(entry)]), [['PRD', 'p\\2026\\S24', true, true], ['SFV', null, false, false], ['DT', 'p\\2026\\S23', true, true], ['IQOQ', 'p\\2026\\S24', false, true]])
-  assert.deepEqual(planTotals(plans), { close: 2, moveOnly: 0, iqoq: 1, skipped: 1 })
+  assert.deepEqual(planTotals(plans), { close: 2, closeOnly: 0, moveOnly: 0, iqoq: 1, skipped: 1 })
   assert.equal(totalsText(planTotals(plans)), '2 User Stories to move and close, 1 IQOQ to move, 1 skipped')
   const there = plan({ board: [feature, story(101, 'PRD : Review', 'Active', { iterationPath: 'P\\2026\\s24' }), ...stories().slice(1)] })
   assert.deepEqual([entryOf(there, 'PRD')[0].moveTo, entryOf(there, 'PRD')[0].close, entryOf(there, 'PRD')[0].text], [undefined, true, 'PRD #101 to close (S24)'])
@@ -157,8 +157,8 @@ test('DMS-09: an unfinished child Task keeps the story open — moved, not close
   // Already in its Sprint with an open Task: nothing is due.
   const there = entryOf(plan({ board: [feature, story(103, 'DT : Review', 'Active', { iterationPath: 'p\\2026\\S23' }), task(106, 'Active')] }), 'DT')[0]
   assert.deepEqual([there.moveTo, there.close, isDue(there)], [undefined, false, false])
-  assert.deepEqual(planTotals(plan({ board: [feature, ...stories(), task(106, 'Active')] })), { close: 1, moveOnly: 1, iqoq: 1, skipped: 1 })
-  assert.equal(totalsText({ close: 1, moveOnly: 1, iqoq: 0, skipped: 0 }), '1 User Story to move and close, 1 to move, not close, 0 IQOQ to move, 0 skipped')
+  assert.deepEqual(planTotals(plan({ board: [feature, ...stories(), task(106, 'Active')] })), { close: 1, closeOnly: 0, moveOnly: 1, iqoq: 1, skipped: 1 })
+  assert.equal(totalsText({ close: 1, closeOnly: 0, moveOnly: 1, iqoq: 0, skipped: 0 }), '1 User Story to move and close, 1 to move, not close, 0 IQOQ to move, 0 skipped')
 })
 
 test('DMS-16: with “Only milestones done on or after”, a milestone done before that day is left alone with the reason', () => {

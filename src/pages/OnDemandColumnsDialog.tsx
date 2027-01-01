@@ -25,7 +25,7 @@ export function ColumnsDialog({ page, onCancel, onSave }: { page: PageFile; onCa
   const lists = useMemo(() => catalog.map((entry) => ({ ref: entry.ref, name: entry.name, detail: entry.detail, values: [...new Set(entry.items.map((item) => item.name))] })), [catalog])
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
-    const problem = columnsError(drafts, 'column', page[pageLookups])
+    const problem = columnsError(drafts, 'column', page[pageLookups], page.columns)
     if (problem) { setError(problem); return }
     try { setKeyPrefix(page, prefix) } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); return }
     const lines = columnEffects(page, drafts)
@@ -50,7 +50,7 @@ export function ColumnsDialog({ page, onCancel, onSave }: { page: PageFile; onCa
           lock={(draft) => draft.type === 'formula' ? { required: true, why: 'A Formula column is computed: it is never typed, so it is never required.' } : undefined}
           extra={(draft, index, edit) => draft.type === 'currency' ? <CurrencyDefault index={index} value={draft.currency ?? defaultCurrency} onChange={(currency) => edit({ currency })} />
             : draft.type === 'formula' ? <FormulaEditor lookups={page[pageLookups]} index={index} draft={draft} drafts={drafts} rows={page.rows.filter((row) => !row.hidden).slice(0, 3)} label={(row) => rowId(page, row) || row.key || rowLabel(page, row)} onChange={(formula) => edit({ formula })} /> : null}
-          addNote={<Info label="Types">Text: any text on one line (up to 2,000 characters). Long text: a paragraph (up to 10,000 characters), shown in 3 lines in the table, in full in the row drawer and in the export. Number: a number (right-aligned, sorted as a number). Currency: an amount and its currency, the column’s default currency to start with (shown “1,200.00 EUR”; Insights never add up different currencies). Date: a date. Dropdown (one value): one option of its list. Multi-select: any number of options of its list. Dropdown (built-in list) and Multi-select (built-in list): one or more values of a shared list — the members of an Azure DevOps team or a Value list (Admin → Feature setup → Lists) — as the list is now; a person keeps their rows when renamed, and a value the list no longer has is kept and marked. Formula: a value computed for each row from other columns of the row, typed like in Excel — e.g. [Cost] * [Quantity], [Closed on] - [Opened on] (days), IF([Cost] &gt; 1000, "High", "Low"); it cannot be typed into, and only the formula is saved (the values are computed when the page is shown). Changing a type keeps the values: one that does not fit is marked until changed.</Info>} />
+          addNote={<Info label="Types"><ul><li>Text: one line, up to 2,000 characters. Long text: a paragraph, up to 10,000.</li><li>Currency: an amount and its currency. Insights never add up different currencies.</li><li>Dropdown (one value) or Multi-select: options of its own list. The built-in ones use a shared list, such as a team or a Value list.</li><li>Formula: computed per row, like in Excel, e.g. [Cost] * [Quantity], [Closed on] - [Opened on] (days), IF([Cost] &gt; 1000, "High", "Low").</li><li>Changing a type keeps the values: one that does not fit is marked.</li></ul></Info>} />
       </>}
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions">

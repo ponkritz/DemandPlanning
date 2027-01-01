@@ -51,6 +51,8 @@ export function useRecords(git: GitStorage, who: RecordsWho, kind: AnyRecords) {
   const current = state.scope === scope && Boolean(scope)
   const env = { viewingAs: who.viewingAs, isSample: who.isSample, connected, readOnly: git.readOnly, loaded: current && state.loaded, fileError: current ? state.error : '', name: who.name }
   const blocked = kind.blocked(env)
+  // REC-36: the name is the only thing missing: with any name an entry could be saved.
+  const nameMissing = Boolean(blocked) && !kind.blocked({ ...env, name: 'Known' })
   // One save: the change applied to the file as read here, written through the save queue — which reads the file again
   // and merges by id — and the merged file taken over. Throws with the reason when nothing was written.
   // message (RCF-07): the commit message of a save of the fields, made after the change.
@@ -84,6 +86,6 @@ export function useRecords(git: GitStorage, who: RecordsWho, kind: AnyRecords) {
       .catch((failure: unknown) => recordJob(`${key}:history`, `History · ${kind.spec.Many}`, { text: `Not saved to the History: ${failure instanceof Error ? failure.message : String(failure)}. The ${kind.spec.many} themselves are saved.`, failed: true }))
   }
   const historyFile = history.scope === scope && Boolean(scope) ? history : null
-  return { history: historyFile?.file ?? emptyHistory(key), historyError: historyFile?.error ?? '', historyLoaded: Boolean(historyFile?.loaded), file: current ? state.file : kind.empty(), reading: Boolean(scope) && !env.loaded, ready: current && state.loaded && !state.error, blocked, listNote: kind.listNote(env), reload, save }
+  return { nameMissing, history: historyFile?.file ?? emptyHistory(key), historyError: historyFile?.error ?? '', historyLoaded: Boolean(historyFile?.loaded), file: current ? state.file : kind.empty(), reading: Boolean(scope) && !env.loaded, ready: current && state.loaded && !state.error, blocked, listNote: kind.listNote(env), reload, save }
 }
 export type RecordsStore = ReturnType<typeof useRecords>

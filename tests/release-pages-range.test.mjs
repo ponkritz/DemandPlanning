@@ -87,9 +87,9 @@ test('QV-84: the tiles of a counting stream over a period are Pulse Check’s pe
   assert.deepEqual(periodStream(range, 'DP').releases.map((entry) => entry.name).sort(), ['Cora', 'DoseNav'])
   // CP 26.7: a Test Plan in October (Supported) and its Release Notes in November (Completed) — one row, Completed.
   assert.deepEqual(periodStream(range, 'CP').counted.map((entry) => [entry.key, entry.completed]).sort(), [['200', true], ['400', true]])
-  // An Admin's entered counts are not used for a period: a stream without data has no counts.
-  const empty = periodStream([[{ id: 'x', name: 'CP', fetchedAt: '', releases: [], documents: 0, titles: [], noData: 'not fetched yet', entered: { completed: 3 } }]], 'CP')
-  assert.equal(empty.noData, 'not fetched yet'); assert.equal(empty.entered, undefined)
+  // A stream without data has no counts.
+  const empty = periodStream([[{ id: 'x', name: 'CP', fetchedAt: '', releases: [], documents: 0, titles: [], noData: 'not fetched yet' }]], 'CP')
+  assert.equal(empty.noData, 'not fetched yet')
 })
 
 test('QV-85: the Releases table of CP for a period lists the releases counted slice by slice, Completed alike — also at a month edge (TC-QV-88)', () => {
@@ -123,15 +123,28 @@ test('QV-84: DP lists a release by its DDT Date on a day of the period, its mile
 test('QV-84…QV-86: every Release page has the period in its source bar, remembered per page, with ⓘ naming it; Pulse Check and the Release pages share the PI and Date range controls; Tool Validations keeps its header month (LIM-693) (TC-QV-89)', () => {
   const read = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8')
   const board = read('pages/BoardPage.tsx'), windchill = read('components/WindchillViews.tsx'), pulse = read('pages/PulseCheckPage.tsx'), pickers = read('components/PeriodPickers.tsx')
-  assert.match(board, /useReleasePeriod\(`azure:\$\{id\}`, month, azure\)/)
-  assert.match(windchill, /useReleasePeriod\(`wc:\$\{view\.id\}`, month \?\? '', board\?\.azure\)/)
-  assert.match(board, /!toolPage && !isToolDocuments \? <>\{period\.bar\}/, 'the Tool Validations page has no period control')
+  assert.match(board, /useReleasePeriod\(`azure:\$\{id\}`, month, azure, \{ monthField \}\)/)
+  assert.match(windchill, /useReleasePeriod\(`wc:\$\{view\.id\}`, month \?\? '', board\?\.azure, \{ monthField \}\)/)
+  assert.match(board, /!toolPage && !isToolDocuments \? period\.bar : monthField/, 'the Tool Validations page has the Month only')
   assert.match(pickers, /usePiIterations\(\{ config, pat, isSample \}, enabled\)/, 'SM-740: the iterations are read only while PI is chosen')
   assert.match(pickers, /usePiSpans\(azure, choice\.kind === 'pi', choice\.key\)/)
-  assert.match(pickers, /\['month', 'Selected month'\]|key: 'month', label: 'Selected month'/)
+  assert.match(pickers, /key: 'month', label: 'Month'/)
   assert.match(pickers, /pageMemory\.setItem\(key, JSON\.stringify\(next\)\)/)
-  assert.match(pickers, /counted by the UTC day of each date/)
+  assert.match(pickers, /by the UTC day of each date, each release once/)
   assert.match(pickers, /each month whose 15th day is inside its dates/)
   for (const name of ['PiPicker', 'RangeFields', 'usePiSpans', 'useRangeDraft']) assert.match(pulse, new RegExp(`\\b${name}\\b`), `Pulse Check uses ${name}`)
   assert.doesNotMatch(pulse, /<input type="date"/, 'the date fields are the shared RangeFields')
+})
+
+test('QV-134: Pulse Check and the Release pages have one period control and one month field, not in the top bar (TC-QV-120)', () => {
+  const read = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8')
+  assert.match(read('App.tsx'), /ownMonth[^\n]*\['teamcapacity', 'pulse', 'windchill'\]/)
+  assert.match(read('App.tsx'), /meta\.usesMonth && !ownMonth\.has\(page\) && <label className="month-picker">/)
+  assert.match(read('pages/registry.ts'), /id: 'board'[^\n]*usesMonth: false/, 'the Release pages of Azure DevOps are the page board')
+  const pickers = read('components/PeriodPickers.tsx')
+  assert.equal(pickers.match(/type="month"/g).length, 1, 'one Month field')
+  assert.doesNotMatch(pickers, /Segmented/)
+  for (const page of ['pages/BoardPage.tsx', 'components/WindchillViews.tsx', 'pages/PulseCheckPage.tsx', 'useTeamFilters.tsx']) assert.match(read(page), /<MonthField month=/, page)
+  assert.match(read('pages/PulseCheckPage.tsx'), /<FilterBar id="page:pulse"/)
+  for (const page of ['pages/BoardPage.tsx', 'components/ReleaseView.tsx', 'components/CpReportView.tsx']) assert.doesNotMatch(read(page), /OwnerFilter|keepRelease/, 'no Product Owner filter on the Release pages')
 })

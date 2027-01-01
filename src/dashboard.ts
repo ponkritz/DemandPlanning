@@ -1,7 +1,8 @@
 import type { AzureWorkItem } from './domain'
+import { itemIndex, parentsOf } from './itemChain.ts'
 import { rulesOf } from './bucketRules.ts'
 import { defaultInsightThresholds, type InsightThresholds } from './insightThresholds.ts'
-import { capacityModel, defaultCapacitySettings, isNpraTask, profileOf, sharedTimeOf, type CapacitySettings, type Region, type ResourceRole } from './capacity.ts'
+import { capacityModel, defaultCapacitySettings, isNpraTask, onePerPerson, profileOf, sharedTimeOf, type CapacitySettings, type Region, type ResourceRole } from './capacity.ts'
 import { isMonthTask, timeWritingMonth } from './azureInsights.ts'
 import { pad2 } from './format.ts'
 
@@ -89,10 +90,10 @@ export function periodOf(value: unknown, fallback: Period): Period {
 }
 export const quarterOf = (month: string) => Math.ceil(Number(month.slice(5)) / 3)
 
-export function personMonths(source: AzureWorkItem[], months: string[], today: string, settings: CapacitySettings = defaultCapacitySettings): PersonMonth[] {
-  const byId = new Map(source.map((item) => [item.id, item]))
-  const epicOf = (item: AzureWorkItem) => { const seen = new Set([item.id]); let current = item.parentId == null ? undefined : byId.get(item.parentId); while (current && !seen.has(current.id)) { if (current.workItemType === 'Epic') return current; seen.add(current.id); current = current.parentId == null ? undefined : byId.get(current.parentId) } return undefined }
-  const chainOf = (item: AzureWorkItem) => { const chain: AzureWorkItem[] = []; const seen = new Set([item.id]); let current = item.parentId == null ? undefined : byId.get(item.parentId); while (current && !seen.has(current.id)) { chain.push(current); seen.add(current.id); current = current.parentId == null ? undefined : byId.get(current.parentId) } return chain }
+export function personMonths(all: AzureWorkItem[], months: string[], today: string, settings: CapacitySettings = defaultCapacitySettings): PersonMonth[] {
+  const source = onePerPerson(all, settings), index = itemIndex(source)
+  const chainOf = (item: AzureWorkItem) => parentsOf(item, index)
+  const epicOf = (item: AzureWorkItem) => chainOf(item).find((entry) => entry.workItemType === 'Epic')
   // The month Tasks bucketed once (the Time Writing title regex is costly over a large board); every other item is
   // kept for each month, so the model and the lines see exactly what they saw before, with no Task of another month.
   const others: AzureWorkItem[] = [], byMonth = new Map<string, AzureWorkItem[]>()
@@ -195,12 +196,11 @@ export function plannedOverload(rows: PersonMonth[], bands: Bands = defaultBands
 // Persistent overload: strictly above the overloaded threshold in at least `streak` consecutive elapsed months (missing
 // months break it).
 export function persistentOverload(rows: PersonMonth[], months: string[], measure: 'actual' | 'plan', streak = 3, bands: Bands = defaultBands) {
-  const elapsed = months.filter((month) => rows.some((row) => row.month === month && row.status === 'elapsed'))
   const names = [...new Set(rows.map((row) => row.person))].sort()
   return names.filter((name) => {
     let run = 0, best = 0
-    for (const month of elapsed) {
-      const row = rows.find((entry) => entry.person === name && entry.month === month)
+    for (const month of months) {
+      const row = rows.find((entry) => entry.person === name && entry.month === month && entry.status === 'elapsed')
       run = row && bandOf(utilOf(row[measure], row.capacity), bands) === 'over' ? run + 1 : 0
       best = Math.max(best, run)
     }

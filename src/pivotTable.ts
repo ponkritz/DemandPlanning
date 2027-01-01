@@ -1,10 +1,10 @@
 import { additive, hasOptions, hiddenFigure, isHiddenFigure, type Insight, type OnDemandColumn, type OnDemandPage, type OnDemandRow } from './onDemand.ts'
-import { bucketsOf, dateGroupLabels, grainOf, noneKey, otherKey, pivotColumnFields, pivotRowFields, prepare, valueText, type Bucket, type InsightData } from './onDemandInsights.ts'
+import { bucketsOf, dateGroupLabels, grainOf, noneKey, otherKey, pivotColumnFields, pivotRowFields, prepare, valueText, add, result, type Acc, type Bucket, type InsightData } from './onDemandInsights.ts'
 
 // CHT-74…CHT-82 The nested Pivot table (chart type 'table' with more than one row or column field): rows by up to 3
 // fields, outermost first, columns by up to 2, a subtotal for every row group (on the group's own row) and for every
 // outer column (a Subtotal column), and the grand totals. Every number — a cell, a subtotal or a total — is the measure
-// over the rows of that group, each row once (CHT-76): an average, minimum, maximum or distinct count is computed from
+// over the rows of that group, each row once (CHT-76): an average, median, minimum, maximum or distinct count is computed from
 // the rows, never by adding up the cells below it. Kept free of React so that every rule is tested on its own
 // (tests/pivot-table.test.mjs); drawn by src/components/NestedPivot.tsx.
 
@@ -34,13 +34,6 @@ const sep = '\u0001', axis = '\u0002'
 // The lengths keep "(none)" (key '') apart from the level above it.
 const keyOf = (rows: string[], cols: string[]) => `${rows.length}${rows.join(sep)}${axis}${cols.length}${cols.join(sep)}`
 
-interface Acc { sum: number; n: number; min: number; max: number; seen?: Set<string> }
-const measured = (measure: Insight['measure'], acc: Acc | undefined): number | null => {
-  if (measure === 'count') return acc?.n ?? 0
-  if (measure === 'distinct') return acc?.seen?.size ?? 0
-  if (!acc || !acc.n) return measure === 'sum' ? 0 : null
-  return measure === 'average' ? acc.sum / acc.n : measure === 'min' ? acc.min : measure === 'max' ? acc.max : acc.sum
-}
 // Every combination of one bucket per field (a Multi-select row is in each of its values).
 const combos = (lists: Bucket[][]): Bucket[][] => lists.reduce<Bucket[][]>((all, list) => all.flatMap((combo) => list.map((bucket) => [...combo, bucket])), [[]])
 const rank = (bucket: Bucket) => bucket.key === otherKey ? 2 : bucket.key === noneKey ? 1 : 0
@@ -63,15 +56,15 @@ export function pivotData(page: OnDemandPage, insight: Insight, currency = ''): 
   const rowFields = pivotRowFields(insight).map(columnOf).filter((column): column is OnDemandColumn => Boolean(column))
   const columnFields = pivotColumnFields(insight).map(columnOf).filter((column): column is OnDemandColumn => Boolean(column))
   const prep = prepare(page, insight, currency)
-  const entries = prep.prepared
+  const entries = prep.prepared, keepAll = insight.measure === 'median' // OND-208
   // CHT-04 Show (Top N): the outer row field's N largest values (by the measure over each row once), the rest as "Other".
   const top = insight.options?.top
   let kept: Set<string> | null = null
   if (typeof top === 'number' && rowFields[0]) {
     const totals = new Map<string, Acc>()
-    for (const entry of entries) for (const bucket of bucketsFor(rowFields.slice(0, 1), entry.row, insight, null, true)[0]) add(totals, bucket.key, entry.x, entry.d)
+    for (const entry of entries) for (const bucket of bucketsFor(rowFields.slice(0, 1), entry.row, insight, null, true)[0]) add(totals, bucket.key, entry.x, entry.d, keepAll)
     const real = [...totals.keys()].filter((key) => key !== noneKey)
-    if (real.length > top) kept = new Set(real.sort((a, b) => (measured(insight.measure, totals.get(b)) ?? 0) - (measured(insight.measure, totals.get(a)) ?? 0) || a.localeCompare(b)).slice(0, top))
+    if (real.length > top) kept = new Set(real.sort((a, b) => (result(insight.measure, totals.get(b)) ?? 0) - (result(insight.measure, totals.get(a)) ?? 0) || a.localeCompare(b)).slice(0, top))
   }
   // Each row adds once to every group it is in: the cells, the row groups' subtotals, the outer columns' subtotals and
   // the totals (CHT-76) — a key reached twice by a Multi-select row is counted once.
@@ -89,9 +82,9 @@ export function pivotData(page: OnDemandPage, insight: Insight, currency = ''): 
         for (let r = 0; r <= rowCombo.length; r++) for (let c = 0; c <= colCombo.length; c++) keys.add(keyOf(rowCombo.slice(0, r).map((bucket) => bucket.key), colCombo.slice(0, c).map((bucket) => bucket.key)))
       }
     }
-    for (const key of keys) add(accs, key, entry.x, entry.d)
+    for (const key of keys) add(accs, key, entry.x, entry.d, keepAll)
   }
-  const value = (rows: string[], cols: string[]) => measured(insight.measure, accs.get(keyOf(rows, cols)))
+  const value = (rows: string[], cols: string[]) => result(insight.measure, accs.get(keyOf(rows, cols)))
   // The columns: with one field its values and the Total; with two each outer value's inner values and its Subtotal,
   // then the Total; with none the measure alone (the Total).
   const outerCols = [...seenCols[0]?.values() ?? []].sort(columnFields[0] ? natural(columnFields[0]) : () => 0)
@@ -131,12 +124,6 @@ export function pivotData(page: OnDemandPage, insight: Insight, currency = ''): 
     counted: { all: page.rows.length, matched: prep.matched.length, used: entries.length, noNumber: insight.measure === 'count' || insight.measure === 'distinct' ? 0 : prep.noNumber, noDate: prep.noDate, multi, otherCurrency: prep.otherCurrency },
     currencies: prep.currencies, currency: prep.currency,
   }
-}
-function add(map: Map<string, Acc>, key: string, value: number, distinct?: string[]) {
-  const acc = map.get(key) ?? { sum: 0, n: 0, min: Infinity, max: -Infinity }
-  acc.sum += value; acc.n += 1; acc.min = Math.min(acc.min, value); acc.max = Math.max(acc.max, value)
-  if (distinct) { acc.seen ??= new Set(); for (const entry of distinct) acc.seen.add(entry) }
-  map.set(key, acc)
 }
 const labelsOf = (path: string[], seen: Map<string, Bucket>[]) => path.map((_, level) => seen[level].get(path.slice(0, level + 1).join(sep))?.label ?? '')
 

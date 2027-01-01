@@ -5,7 +5,7 @@ import { defaultIcon, deleteReason, gitReasonOf, isHidden, kindLabel as pageKind
 import { renamePage } from '../onDemand'
 import { createPage } from '../useMenuLayout'
 import { usePageNameClash } from '../usePageNames'
-import { toolValidationsFile, addTab, addTabReason, hiddenPageChoices, listReason, tabOwnerCounts, tabOwnersBehind, maxCustomTabs, maxTabName, moveTab, removeTab, renameTab, tabNameProblem, type CustomTab } from '../toolValidations'
+import { addTab, addTabReason, hiddenPageChoices, listReason, tabOwnerCounts, tabOwnersBehind, maxCustomTabs, maxTabName, moveTab, removeTab, renameTab, tabNameProblem, type CustomTab } from '../toolValidations'
 import { ownedMenu } from '../ownedMenu'
 import type { CustomTabsEnv, ToolValidationsEnv } from '../useToolValidations'
 import { PageNameField } from './PageDialogs'
@@ -57,7 +57,7 @@ export function TabsPanel({ env, why: listWhy, open }: { env: ToolValidationsEnv
     setSyncing(true); setSyncError('')
     void writeTabOwners(env.pages, env.store.file).catch((failure) => setSyncError(failure instanceof Error ? failure.message : String(failure))).finally(() => setSyncing(false))
   }
-  return <Panel title="Tabs" info={<ul><li>The tabs the Tool Owner and the list's co-owners add to this page, between the source tabs and Setup: a <strong>Table</strong>, a <strong>Table + Insights</strong> or an <strong>On-Demand Dashboard</strong> — each an On-Demand page kept in Git like every other, set up and edited as that page type is, but shown only here (not in the menu, on Home or in search).</li><li>A dashboard tab can read the <strong>Tool Validations master list</strong> and <strong>expiry list</strong> as data sources, besides the table pages.</li><li><strong>＋ Add existing page as tab…</strong> makes a hidden On-Demand page a tab again — a page kept hidden when its tab was removed, or left behind when an older app version dropped the tabs.</li><li>The list's <strong>co-owners</strong> (Team settings) are written as <strong>co-owners of each tab's page</strong> in menu-layout.json, so they hold the page's rights also when it is opened from Admin → Pages & reports → Menu groups & pages; co-owners added to a page by hand stay, and only the co-owners the list wrote are taken off again when they leave the list or the tab is removed.</li><li><strong>←</strong> <strong>→</strong> move a tab; <strong>Rename…</strong> renames the tab and its page; <strong>Remove…</strong> asks first: the page is kept in Git, hidden — or, by a Tool Owner, deleted with its data.</li></ul>}
+  return <Panel title="Tabs" info={<ul><li>Tabs the Tool Owner and co-owners add: a <strong>Table</strong>, a <strong>Table + Insights</strong> or an <strong>On-Demand Dashboard</strong>. They are On-Demand pages shown only here, not in the menu.</li><li>A dashboard tab can read the <strong>Tool Validations master list</strong> and <strong>expiry list</strong> as data sources, besides the table pages.</li><li><strong>＋ Add existing page as tab…</strong> makes a hidden On-Demand page a tab again — a page kept hidden when its tab was removed, or left behind when an older app version dropped the tabs.</li><li>The list’s <strong>co-owners</strong> are also <strong>co-owners of each tab’s page</strong>. Co-owners added to a page by hand stay.</li><li><strong>←</strong> <strong>→</strong> move a tab; <strong>Rename…</strong> renames the tab and its page; <strong>Remove…</strong> asks first: the page is kept in Git, hidden — or, by a Tool Owner, deleted with its data.</li></ul>}
     action={<div className="button-row nowrap">
       <button type="button" className="ghost" disabled={Boolean(why || full)} title={why || full || 'Add a tab of your own: a Table, Table + Insights or On-Demand Dashboard page'} onClick={() => open({ kind: 'add-tab' })}>＋ Add tab…</button>
       <button type="button" className="ghost" disabled={Boolean(why || full || noChoice)} title={why || full || noChoice || 'Make a hidden On-Demand page a tab of this page again'} onClick={() => open({ kind: 'add-existing-tab' })}>＋ Add existing page as tab…</button>
@@ -117,7 +117,7 @@ export function AddTabDialog({ env, pages, onClose }: { env: ToolValidationsEnv;
       <PageNameField value={name} clash={clash} onChange={(value) => { setName(value); setError('') }} />
       <small className="muted">The name of the tab and of its page, up to {maxTabName} characters.</small>
       <label>Description<input maxLength={300} value={description} onChange={(event) => setDescription(event.target.value)} /><small>Shown at the top of the tab.</small></label>
-      <small className="muted">The page is created in Git at once (on-demand/page-id.json{kind === 'dashboard' ? '; its blocks in dashboards/page-id.json when the first one is added' : ''}), placed hidden in menu-layout.json — not in the menu, on Home or in search — and added to {toolValidationsFile} as the last of the added tabs, before Setup. The Tool Owner and the list's co-owners set it up and edit it — the co-owners are written as the page's co-owners; everyone else reads it.</small>
+      <small className="muted">The page is created at once, hidden from the menu, as the last added tab. The Tool Owner and co-owners edit it; everyone else reads it.</small>
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions">{why && <WriteBlocked reason={why} />}{!why && typeReason && !error && <span className="muted">{typeReason}</span>}<button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button><button className="primary" disabled={busy || Boolean(clash) || Boolean(why) || Boolean(typeReason)}>{busy ? 'Saving to Git…' : 'Add tab'}</button></div>
     </form>
@@ -159,10 +159,10 @@ export function AddExistingTabDialog({ env, pages, onClose }: { env: ToolValidat
       <label>Page<select aria-label="Page" value={pageId} onChange={(event) => pick(event.target.value)} disabled={!choices.length}>
         {!choices.length && <option value="">— No hidden page —</option>}
         {choices.map((choice) => <option key={choice.id} value={choice.id}>{choice.name} ({pageKindLabel(choice.kind)}{choice.kind === 'dashboard' ? '' : `, ${choice.rows} row${choice.rows === 1 ? '' : 's'}`})</option>)}
-      </select><small>The On-Demand pages that are hidden from the menu and not a tab of this page — for example one kept hidden when its tab was removed, or left behind when an older app version dropped the tabs.</small></label>
+      </select><small>Hidden On-Demand pages that are not a tab here.</small></label>
       <PageNameField value={name} clash={clash} onChange={(value) => { setName(value); setError('') }} />
       <small className="muted">The name of the tab and of its page, up to {maxTabName} characters; a changed name renames the page too.</small>
-      <small className="muted">The page keeps its data and stays hidden from the menu; it is added to {toolValidationsFile} as the last of the added tabs, before Setup, and the list's co-owners are written as its co-owners (those added by hand stay).</small>
+      <small className="muted">The page keeps its data, stays hidden from the menu and becomes the last added tab. The list’s co-owners become its co-owners.</small>
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions">{why && <WriteBlocked reason={why} />}<button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button><button className="primary" disabled={busy || Boolean(clash) || Boolean(why)}>{busy ? 'Saving to Git…' : 'Add tab'}</button></div>
     </form>
@@ -215,14 +215,16 @@ export function RemoveTabDialog({ env, pages, tab, onClose }: { env: ToolValidat
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setBusy(true); setError('')
+    let removed = false
     try {
-      await env.store.save(removeTab(env.store.file, tab.pageId), `Tool Validations: remove the tab ${tab.name}${remove === 'delete' ? ' and delete its page' : ' (its page kept, hidden)'}`, `Tool Validations · remove the tab ${tab.name}`)
+      if (env.store.file.tabs.some((entry) => entry.pageId === tab.pageId)) await env.store.save(removeTab(env.store.file, tab.pageId), `Tool Validations: remove the tab ${tab.name}${remove === 'delete' ? ' and delete its page' : ' (its page kept, hidden)'}`, `Tool Validations · remove the tab ${tab.name}`)
+      removed = true
       const ids = pages.onDemand.pages.map((entry) => entry.id)
       if (remove === 'delete' && !deleting) {
         if (page) await pages.onDemand.remove(tab.pageId, `Pages & menu: delete the page ${tab.name} (a tab of Tool Validations)`)
-        const removed = dashboard ? await pages.git.removeDashboard(tab.pageId, `Pages & menu: remove the dashboard ${tab.name} (a tab of Tool Validations)`) : false
+        const blocksGone = dashboard ? await pages.git.removeDashboard(tab.pageId, `Pages & menu: remove the dashboard ${tab.name} (a tab of Tool Validations)`) : false
         if (pages.menu.layout.pages[tab.pageId]) await pages.menu.save(removePlacement(pages.menu.layout, tab.pageId), `Pages & menu: remove the page ${tab.name}`)
-        recordJob(`pages:${tab.pageId}`, `Delete page · ${tab.name}`, { text: `Deleted ${path}${removed ? ` and ${blocks}` : ''}; its history stays in GitHub.` })
+        recordJob(`pages:${tab.pageId}`, `Delete page · ${tab.name}`, { text: `Deleted ${path}${blocksGone ? ` and ${blocks}` : ''}; its history stays in GitHub.` })
       } else if (page) {
         // Kept, hidden; TVL-25: the co-owners the list wrote to the page are taken off (those added by hand stay).
         const hidden = isHidden(pages.menu.layout, tab.pageId) ? pages.menu.layout : setHidden(pages.menu.layout, tab.pageId, true, ids)
@@ -230,13 +232,16 @@ export function RemoveTabDialog({ env, pages, tab, onClose }: { env: ToolValidat
         if (serializeMenuLayout(next) !== serializeMenuLayout(pages.menu.layout)) await pages.menu.save(next, `Pages & menu: hide the page ${tab.name} (its tab removed from Tool Validations; the list's co-owners taken off it)`)
       }
       onClose()
-    } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); setBusy(false) }
+    } catch (failure) {
+      const reason = failure instanceof Error ? failure.message : String(failure)
+      setError(removed ? `The tab is removed, but its page could not be ${remove === 'delete' ? 'deleted' : 'hidden'}: ${reason} Try again here, or change the page in Admin → Pages & menu.` : reason); setBusy(false)
+    }
   }
   return <Modal title={`Remove the tab ${tab.name}`} eyebrow="TOOL VALIDATIONS · TABS" onClose={() => { if (!busy) onClose() }}>
     <form onSubmit={(event) => void submit(event)}>
       <p>Remove the tab <strong>{tab.name}</strong> from Tool Validations for everyone? Its page — {dashboard ? 'an On-Demand Dashboard' : `${rows} row${rows === 1 ? '' : 's'}`} — is:</p>
       <fieldset className="pgb-kinds"><legend>The page</legend>
-        <div className="pgb-kind"><label className="check"><input type="radio" name="remove-tab" checked={remove === 'keep'} onChange={() => setRemove('keep')} />Kept in Git, hidden</label><small>Its data stays; it is not in the menu, on Home or in search, and the list's co-owners are taken off its co-owners (those added by hand stay). A Tool Owner can open, show or delete it in Admin → Pages & reports → Menu groups & pages, and it can be made a tab again with ＋ Add existing page as tab….</small></div>
+        <div className="pgb-kind"><label className="check"><input type="radio" name="remove-tab" checked={remove === 'keep'} onChange={() => setRemove('keep')} />Kept in Git, hidden</label><small>Its data stays, hidden from the menu. The list’s co-owners lose their right to it. A Tool Owner finds it in Admin → Pages & reports → Menu groups & pages; ＋ Add existing page as tab… brings it back.</small></div>
         <div className="pgb-kind"><label className="check" title={deleting || undefined}><input type="radio" name="remove-tab" disabled={Boolean(deleting)} checked={remove === 'delete'} onChange={() => setRemove('delete')} />Deleted with its data</label><small>{deleting || `${path}${dashboard ? ` and dashboards/${tab.pageId}.json are` : ' is'} deleted from Git; the history stays in GitHub. A dashboard that reads the page says it is no longer there.`}</small></div>
       </fieldset>
       {error && <Notice tone="error">{error}</Notice>}

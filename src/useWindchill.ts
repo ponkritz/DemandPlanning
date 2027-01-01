@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { loadWindchillSettings, windchillServiceUrl } from './windchill'
-import { buildWindchillQuery, cleanSetup, loadWindchillViews, parseWindchillPage, setWindchillRemoved, windchillSearchUrl, saveWindchillViews, validateWindchillView, type WindchillLogic, type WindchillView } from './windchillViews'
+import { buildWindchillQuery, cleanSetup, loadWindchillViews, parseWindchillPage, setWindchillRemoved, windchillSearchUrl, saveWindchillViews, type WindchillLogic, type WindchillView } from './windchillViews'
 import type { WindchillSource } from './windchillSnapshots'
 import { queryWindchillInBrowser } from './windchillBrowser'
 import { bridgeKey, parseBridgeResults } from './windchillBridge'
 import { parseWindchillExport } from './windchillExport'
 import type { GitStorage } from './useGitStorage'
 import type { PageProps } from './pages/types'
+import { assertCanImportWindchill, mayImportWindchill, windchillBlockedText } from './accessSave'
 import { recordJob, runInBackground, type JobResult } from './backgroundJobs'
 import { labelForView } from './streams'
 // STR-15: a job names the export as shown (S&S IT → Service Platform); the stored name is kept.
@@ -24,12 +25,6 @@ export function useWindchill(store: PageProps['store'], git: GitStorage) {
   const desktop = Boolean(window.windchill?.query)
   const sources = store.state.windchillSources ?? []
 
-  function saveView(input: WindchillView) {
-    const view = validateWindchillView(input)
-    const next = [...views.filter((entry) => entry.id !== view.id), view]
-    saveWindchillViews(next); setViews(next)
-    return view
-  }
   function removeView(id: string) {
     setWindchillRemoved(id, true)
     const next = views.filter((entry) => entry.id !== id)
@@ -48,7 +43,7 @@ export function useWindchill(store: PageProps['store'], git: GitStorage) {
     const settings = loadWindchillSettings()
     const key = `windchill:${id}`, label = `Fetch from Windchill · ${shownName(view)}`
     const fail = (message: string): JobResult => { setStatus((current) => ({ ...current, [id]: { state: 'error', message } })); return { text: message, failed: true } }
-    if (!settings.host) { recordJob(key, label, fail('Set the Windchill host in Settings → Windchill first.')); return }
+    if (!settings.host) { recordJob(key, label, fail('No Windchill host is set in this browser. Import an export file instead.')); return }
     let path: string
     try { path = buildWindchillQuery(view) } catch (error) { recordJob(key, label, fail(error instanceof Error ? error.message : String(error))); return }
     await new Promise<void>((done) => {
@@ -78,7 +73,8 @@ export function useWindchill(store: PageProps['store'], git: GitStorage) {
     const settings = loadWindchillSettings()
     const label = `${nextPage ? 'Import next page' : 'Import Windchill results'} · ${shownName(view)}`
     const fail = (message: string) => { setStatus((current) => ({ ...current, [id]: { state: 'error', message } })); recordJob(`windchill:${id}`, label, { text: message, failed: true }) }
-    if (!settings.host) { fail('Set the Windchill host in Settings → Windchill first.'); return }
+    if (!mayImportWindchill()) { fail(windchillBlockedText); return }
+    if (!settings.host) { fail('No Windchill host is set in this browser. Import an export file instead.'); return }
     let page: ReturnType<typeof parseWindchillPage>, query: string
     try { page = parseWindchillPage(text, windchillServiceUrl(settings)); query = buildWindchillQuery(view) } catch (error) { fail(error instanceof Error ? error.message : String(error)); return }
     const previous = sources.find((entry) => entry.viewId === id)
@@ -93,9 +89,11 @@ export function useWindchill(store: PageProps['store'], git: GitStorage) {
     if (git.connected) void git.pushWindchill(view, source)
   }
   // A Windchill export (CSV) under Release Details: a new export, or a newer file for an existing one. Throws when the
-  // file is not an export; returns the export's id.
-  function importExport(text: string, fileName: string, name: string, id?: string, setup?: { logic: WindchillLogic; projectLevel?: number }) {
-    const { columns, rows } = parseWindchillExport(text)
+  // file is not an export; returns the export's id. nameNote: what to say about the name column — given by the caller,
+  // so that reading releases stays out of the start file. merged: the file added to the results so far (CON-279).
+  function importExport(text: string, fileName: string, nameNote: (columns: string[]) => string, name: string, id?: string, setup?: { logic: WindchillLogic; projectLevel?: number }, merged?: { columns: string[]; rows: Record<string, unknown>[]; text: string }) {
+    assertCanImportWindchill()
+    const parsed = parseWindchillExport(text), { wide } = parsed, { columns, rows } = merged ?? parsed
     const existing = id ? views.find((entry) => entry.id === id) : undefined
     const title = name.trim() || existing?.name || fileName.replace(/\.[^.]+$/, '') || 'Windchill export'
     // A new export takes the chosen setup (Standard / ECP and its project folder, CON-87); a newer file keeps its export's.
@@ -103,7 +101,7 @@ export function useWindchill(store: PageProps['store'], git: GitStorage) {
     const next = [...views.filter((entry) => entry.id !== view.id), view]
     setWindchillRemoved(view.id, false)
     saveWindchillViews(next); setViews(next)
-    const message = `${rows.length} result${rows.length === 1 ? '' : 's'} imported from ${fileName}.`
+    const message = `${merged?.text ?? `${rows.length} result${rows.length === 1 ? '' : 's'} imported from ${fileName}.`}${wide ? ` ${wide} row${wide === 1 ? ' has' : 's have'} more values than the header has columns: the extra values are left out. Check these rows in the file.` : ''}${nameNote(columns)}`
     saveResults(view, `file:${fileName}`, rows, message)
     // A file that is not an export throws above; the caller records that (the import form also keeps it, §8).
     recordJob(`windchill:${view.id}`, `Import Windchill export · ${shownName(view)}`, { text: message })
@@ -113,6 +111,7 @@ export function useWindchill(store: PageProps['store'], git: GitStorage) {
   function setSetup(id: string, setup: { logic: WindchillLogic; projectLevel?: number }) {
     const existing = views.find((entry) => entry.id === id)
     if (!existing) return
+    if (!mayImportWindchill()) { recordJob(`windchill:${id}`, `Setup of ${shownName(existing)}`, { text: windchillBlockedText, failed: true }); return }
     const rest: WindchillView = { ...existing }; delete rest.logic; delete rest.projectLevel
     const view: WindchillView = cleanSetup({ ...rest, logic: setup.logic, ...(setup.logic === 'ecp' ? { projectLevel: setup.projectLevel ?? 2 } : {}) })
     const next = views.map((entry) => entry.id === id ? view : entry)
@@ -129,7 +128,7 @@ export function useWindchill(store: PageProps['store'], git: GitStorage) {
     const key = `windchill-tab:${targets.map((view) => view.id).join(',')}`, label = `Fetch via Windchill tab · ${targets.map(shownName).join(', ')}`
     const mark = (state: 'busy' | 'error', message: string) => setStatus((current) => Object.fromEntries([...Object.entries(current), ...targets.map((view) => [view.id, { state, message }])]))
     const failNow = (message: string) => { mark('error', message); recordJob(key, label, { text: message, failed: true }) }
-    if (!settings.host) { failNow('Set the Windchill host in Settings → Windchill first.'); return }
+    if (!settings.host) { failNow('No Windchill host is set in this browser. Import an export file instead.'); return }
     const requested: { id: string; path: string }[] = []
     for (const view of targets) {
       try { requested.push({ id: view.id, path: buildWindchillQuery(view) }) } catch (error) { const message = error instanceof Error ? error.message : String(error); setStatus((current) => ({ ...current, [view.id]: { state: 'error', message } })); recordJob(`windchill:${view.id}`, `Fetch via Windchill tab · ${view.name}`, { text: message, failed: true }) }
@@ -177,6 +176,6 @@ export function useWindchill(store: PageProps['store'], git: GitStorage) {
     window.addEventListener('message', receive)
     return () => window.removeEventListener('message', receive)
   })
-  return { views, sources, status, desktop, fetchViaTab, importExport, setSetup, reload: () => setViews(loadWindchillViews()), saveView, removeView, fetchView, searchUrl, importView }
+  return { views, sources, status, desktop, fetchViaTab, importExport, setSetup, reload: () => setViews(loadWindchillViews()), removeView, fetchView, searchUrl, importView }
 }
 export type WindchillWorkspace = ReturnType<typeof useWindchill>

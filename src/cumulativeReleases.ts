@@ -8,8 +8,7 @@ import { isCounted } from './pulseStreams.ts'
 
 // QV-111, MYD-25 Completed releases per stream and month, and their running total over a year — counted exactly as Pulse
 // Check's Month tabs count them: an Azure stream's Releases count (completedCount: DP's Completed Releases, IOCC's
-// Completed, CP's, Content's releases, Tool Validations' tools as QV-64, custom streams by their rule, and the counts an
-// Admin entered for a month without data, QV-58), and a Windchill export's releases with a document dated in the month
+// Completed, CP's, Content's releases, Tool Validations' tools as QV-64, custom streams by their rule), and a Windchill export's releases with a document dated in the month
 // (its Supported line, QV-33). A month adds up the counts of its own Month tab, so a release counted in two months (a
 // Windchill release with documents dated in both) counts in both — the Year row of the period table counts it once.
 // Pure functions (tests/cumulative-releases.test.mjs).

@@ -49,7 +49,7 @@ test('TC-MOV-03: the Tool Owner sets the new web address and repository; every c
   assert.match(await download.locator('a.download-card').first().getAttribute('href'), /^https:\/\/github\.com\/new-owner\/DemandPlanning\/releases\/download\/desktop-latest\//)
   await member.page.keyboard.press('Escape')
   await download.waitFor({ state: 'detached' })
-  await openSection(member.page, 'Pages & reports', 'Broadcasts').catch(() => undefined)
+  await openSection(member.page, 'Pages & reports', 'Reminders').catch(() => undefined)
   assert.equal(await member.page.getByRole('tab', { name: 'App address' }).count(), 0, 'a Team Member has no App address section')
   assert.deepEqual(member.errors, [])
   await member.context.close()

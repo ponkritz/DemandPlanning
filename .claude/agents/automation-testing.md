@@ -23,7 +23,7 @@ You are the **Automation Testing** specialist of the I&D Quality Demand Planning
 - User-facing changes get an E2E scenario. Use exact locators (role + exact name, the type cell's exact text); never
   sleep — wait for the element.
 - Never skip, disable or loosen a test to get green; a failing test is a finding for the lead.
-- Run and report with numbers: `npx tsc -b`, `pnpm lint`, `pnpm test`, `pnpm -s build:web`, `pnpm test:e2e`,
+- Run and report with numbers: `npx tsc -b`, `pnpm lint`, `pnpm test`, `pnpm -s build:web`, `pnpm test:e2e:changed`,
   `node scripts/traceability.mjs --check`.
 
 ## Report

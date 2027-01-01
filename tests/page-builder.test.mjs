@@ -44,7 +44,7 @@ test('PGB-03: the menu layout file is validated when read — bad groups, ids, e
   assert.deepEqual(Object.keys(file.pages).sort(), ['odd', 'supplier-issues'])
   assert.deepEqual(file.pages.odd, { type: 'release-stream', group: 'g-gone', order: 0, icon: '▦', owners: [] }, 'a later kind kept as written, an unknown icon the default')
   assert.equal(kindOf(file, 'odd'), 'table-insights', 'shown as Table + Insights by this build')
-  assert.equal(placementOf(file, 'odd').group, 'on-demand', 'a group that no longer exists falls back to On-Demand')
+  assert.equal(placementOf(file, 'odd').group, 'data-insights', 'PGB-98: a group that no longer exists: Data Insights')
   for (const bad of ['not json', '[]', JSON.stringify({ schema: 2, kind: 'menu-layout' }), JSON.stringify({ schema: 1, kind: 'on-demand-page' })]) assert.throws(() => parseMenuLayout(bad), /menu-layout\.json is not/)
   const text = serializeMenuLayout(file)
   assert.equal(serializeMenuLayout(parseMenuLayout(text)), text, 'written and read back unchanged')
@@ -55,12 +55,12 @@ test('PGB-03: the menu layout file is validated when read — bad groups, ids, e
 
 test('PGB-02, PGB-04: the menu groups — built-in ones in menu order (Settings not configurable, On-Demand accepting pages by default), then custom ones by their order; pages of a group by order then name (TC-PGB-03)', () => {
   const groups = menuGroups(emptyLayout())
-  assert.deepEqual(groups.map((group) => group.name), ['Data Insights', 'My Work', 'I&D Board', 'Release Details', 'Other views', 'On-Demand', 'Data & governance', 'My Playground'])
+  assert.deepEqual(groups.map((group) => group.name), ['Data Insights', 'My Work', 'I&D Board', 'Release Details', 'Other views', 'On-Demand', 'Documentation', 'My Playground'])
   assert.deepEqual(groups.filter((group) => group.acceptsPages).map((group) => group.id), ['on-demand', 'my-playground'], 'My Playground: everyone’s own pages (PGB-90)')
   assert.equal(builtInGroups.some((group) => group.name === 'Settings'), false)
   let { layout: next, quality } = layout()
   const second = addGroup(next, 'Audits'); next = second.layout
-  assert.deepEqual(menuGroups(next).map((group) => group.name), ['Data Insights', 'My Work', 'I&D Board', 'Release Details', 'Other views', 'On-Demand', 'Quality', 'Audits', 'Data & governance', 'My Playground'], 'groups of your own follow On-Demand, as in the menu')
+  assert.deepEqual(menuGroups(next).map((group) => group.name), ['Data Insights', 'My Work', 'I&D Board', 'Release Details', 'Other views', 'On-Demand', 'Quality', 'Audits', 'Documentation', 'My Playground'], 'groups of your own follow On-Demand, as in the menu')
   next = moveGroup(next, second.id, -1)
   assert.deepEqual(menuGroups(next).map((group) => group.name).slice(6, 8), ['Audits', 'Quality'], 'reordered')
   assert.deepEqual(pagesOfGroup(next, pages, quality).map((page) => page.id), ['supplier-issues'])
@@ -144,7 +144,7 @@ test('CON-106: “Manage pages and menu groups” — Tool Owner only in the sta
   const policy = defaultPolicy('lead@example.com')
   assert.ok(policy.roles['Tool Owner'].actions.includes('pages.manage'))
   for (const role of ['Admin', 'Product Owner', 'People Manager', 'Scrum Master', 'Team Member']) assert.ok(!policy.roles[role].actions.includes('pages.manage'), `${role} has no pages.manage`)
-  assert.match(serializeAccess(policy), /"permissions": 17/)
+  assert.match(serializeAccess(policy), /"permissions": 21/)
   // A file written with permissions 4: a listed Tool Owner gets it, nobody else.
   const v4 = JSON.parse(serializeAccess(policy)); v4.permissions = 4
   for (const rights of Object.values(v4.roles)) rights.actions = rights.actions.filter((key) => key !== 'pages.manage')
@@ -166,7 +166,7 @@ test('CON-106: “Manage pages and menu groups” — Tool Owner only in the sta
   assert.equal(canManagePages(null, rightsFor(null, 'lead@example.com', true)), false)
 })
 
-test('PGB-13: CoNQ migrates in place — without a placement it is a Table + Insights page in On-Demand, its file untouched; a group removed elsewhere sends its pages back to On-Demand (TC-PGB-07)', () => {
+test('PGB-13: CoNQ migrates in place — without a placement it is a Table + Insights page in On-Demand, its file untouched; a group removed elsewhere sends its pages to Data Insights (TC-PGB-07)', () => {
   const conq = { ...conqPage(), columns: [{ id: 'c1', name: 'Category', type: 'dropdown', options: ['Scrap'], required: false }], rows: [{ id: 'r1', key: 'CONQ-261102-AAA2', seq: 1, cells: { c1: 'Scrap' } }], insights: [{ id: 'i1', title: 'By category', type: 'bar', category: 'c1', second: '', measure: 'count', value: '', filters: [], sort: 'value' }] }
   const text = serializeOnDemandPage(conq)
   for (const menu of [emptyLayout(), parseMenuLayout(JSON.stringify({ schema: 1, kind: 'menu-layout', groups: {}, pages: {} }))]) {
@@ -177,7 +177,7 @@ test('PGB-13: CoNQ migrates in place — without a placement it is a Table + Ins
   // Placed in a group that is later removed (by another save): back in On-Demand, type and owners kept.
   const { layout: next, quality } = layout()
   const gone = { ...next, groups: Object.fromEntries(Object.entries(next.groups).filter(([id]) => id !== quality)) }
-  assert.deepEqual([placementOf(gone, 'supplier-issues').group, placementOf(gone, 'supplier-issues').type, placementOf(gone, 'supplier-issues').owners], ['on-demand', 'table', [pageOwner]])
+  assert.deepEqual([placementOf(gone, 'supplier-issues').group, placementOf(gone, 'supplier-issues').type, placementOf(gone, 'supplier-issues').owners], ['data-insights', 'table', [pageOwner]])
 })
 
 test('PGB-03, GIT-17: two saves of the menu layout are merged by group and page — fields three ways, the later save where both changed, co-owners as sets with removals kept (TC-PGB-08)', () => {
@@ -211,7 +211,7 @@ test('PGB-03, GIT-17: two saves of the menu layout are merged by group and page 
   assert.deepEqual(noBase.groups[quality].owners.sort(), [groupOwner, 'mine@example.com', 'theirs@example.com'].sort())
   assert.deepEqual(mergeOwners(['a@x.com', 'b@x.com'], ['a@x.com', 'c@x.com'], ['a@x.com', 'b@x.com', 'd@x.com']), ['a@x.com', 'd@x.com', 'c@x.com'])
   // A side that is not a layout: my text is written as it is.
-  assert.equal(mergeMenuLayoutText(baseText, serializeMenuLayout(mine), 'broken', true), serializeMenuLayout(mine))
+  assert.throws(() => mergeMenuLayoutText(baseText, serializeMenuLayout(mine), 'broken', true), /cannot be read by this version of the app, so it was not written over/)
 })
 
 test('PGB-15, PGB-16: page names are compared ignoring case, spaces and width forms; a clash names the page and its group', () => {
@@ -220,14 +220,14 @@ test('PGB-15, PGB-16: page names are compared ignoring case, spaces and width fo
   assert.equal(normalPageName('Co​NQ'), 'conq', 'zero-width characters')
   assert.equal(normalPageName('Ｑｕａｌｉｔｙ　Ｄａｓｈ'), 'quality dash', 'an ideographic space')
   const taken = [
-    { key: 'page:health', name: 'Backlog Health', group: 'Data & governance' },
+    { key: 'page:health', name: 'Backlog Health', group: 'Data Insights' },
     { key: 'admin:pages', name: 'Pages & menu', group: 'Admin' },
     { key: 'stream:DP', name: 'DP', group: 'Release Details' },
     { key: 'ondemand:conq', name: 'CoNQ', group: 'On-Demand' },
     { key: 'ondemand:audits', name: 'Audits', group: 'Quality' },
   ]
   assert.equal(pageNameError('conq', taken), 'There is already a page named “CoNQ” (in On-Demand). Choose another name.')
-  assert.equal(pageNameError(' BACKLOG HEALTH ', taken), 'There is already a page named “Backlog Health” (in Data & governance). Choose another name.', 'a built-in page')
+  assert.equal(pageNameError(' BACKLOG HEALTH ', taken), 'There is already a page named “Backlog Health” (in Data Insights). Choose another name.', 'a built-in page')
   assert.equal(pageNameClash('dp', taken)?.key, 'stream:DP', 'a release stream')
   assert.equal(pageNameClash('AUDITS', taken)?.group, 'Quality', 'in any group')
   assert.equal(pageNameError('CoNQ', taken, 'ondemand:conq'), '', 'a rename keeping its own name')
@@ -238,7 +238,7 @@ test('PGB-15, PGB-16: page names are compared ignoring case, spaces and width fo
 
 test('PGB-17: duplicate page names already in Git are kept and listed with their groups; the menu tells them apart', () => {
   const named = [
-    { key: 'page:overview', name: 'Team overview', group: 'Data Insights' },
+    { key: 'page:overview', name: 'Team Capacity', group: 'Data Insights' },
     { key: 'ondemand:conq', name: 'CoNQ', group: 'On-Demand' },
     { key: 'ondemand:conq-2', name: 'conq', group: 'Quality' },
     { key: 'ondemand:audits', name: 'Audits', group: 'Quality' },
@@ -338,4 +338,16 @@ test('PGR-10: Add page, Edit the page and Page rights name the Owner and the Co-
   assert.match(dialogs, /<OwnersField label="Co-owners"/)
   assert.doesNotMatch(dialogs, /label="Page co-owners"/)
   assert.match(read('../src/components/PageRightsDialog.tsx'), /<PageOwnersFields value=\{owners\} onChange=\{setOwners\} fixedOwner=\{fixedOwner\}/, 'Page rights too')
+})
+
+test('PGB-98: an added page whose group is not in the menu — removed, unknown or none named — shows in Data Insights, kept there by the next save (TC-PGB-49)', () => {
+  const placed = (group) => ({ type: 'table', order: 3, icon: '▦', owners: ['ana.costa@example.com'], ...(group ? { group } : {}) })
+  const layout = parseMenuLayout(JSON.stringify({ schema: 1, kind: 'menu-layout', groups: { 'data-insights': { acceptsPages: false, owners: [] }, 'on-demand': { acceptsPages: true, owners: [], removed: true }, 'g-quality': { name: 'Quality', order: 1, acceptsPages: true, owners: [] } },
+    pages: { gone: placed('g-gone'), unknown: placed('testing'), none: placed(), former: placed('data-governance'), removed: placed('on-demand'), kept: placed('g-quality') } }))
+  const pages = ['gone', 'unknown', 'none', 'former', 'removed', 'kept', 'never-placed'].map((id) => ({ id, name: id }))
+  assert.deepEqual(pagesOfGroup(layout, pages, 'data-insights').map((page) => page.id).sort(), ['former', 'gone', 'never-placed', 'none', 'removed', 'unknown'], 'also when Data Insights does not accept added pages')
+  assert.deepEqual(pagesOfGroup(layout, pages, 'g-quality').map((page) => page.id), ['kept'])
+  assert.deepEqual([placementOf(layout, 'gone').order, placementOf(layout, 'gone').owners], [3, ['ana.costa@example.com']], 'its order and co-owners stay')
+  assert.equal(JSON.parse(serializeMenuLayout(layout)).pages.former.group, 'data-insights')
+  assert.equal(placementOf(emptyLayout(), 'conq').group, 'on-demand', 'a page that was never placed stays in On-Demand while that group is in the menu')
 })

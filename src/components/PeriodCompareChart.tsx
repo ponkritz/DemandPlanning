@@ -36,7 +36,7 @@ function Chart({ groups, shown, compared, title }: { groups: CompareGroup[]; sho
   ]
   const value = (group: CompareGroup, entry: Series) => entry.key === 'completed' ? group.completed[entry.at] : group.supported?.[entry.at]
   const values = groups.flatMap((group) => series.map((entry) => value(group, entry) ?? 0))
-  const ticks = niceTicks(Math.max(1, ...values), 4)
+  const ticks = niceTicks(Math.max(1, ...values), 4, true)
   const top = ticks[ticks.length - 1]
   const height = Math.round(300 * useHeightFactor()), pad = { top: 22, right: 14, bottom: 70, left: 56 }
   const plotWidth = Math.max(10, width - pad.left - pad.right), plotHeight = height - pad.top - pad.bottom
@@ -92,8 +92,8 @@ export default function PeriodComparePanel({ target, count, tableRows, mode, onM
   return <Panel className="pulse-compare" title={title} info={<ul>
     <li>{shown.label}: {dates(shown)}. Compared with {compared.label}{compared.why ? '' : `: ${dates(compared)}`}.{compared.why ? ` ${compared.why}` : ''}</li>
     <li>{mode === 'previous' ? 'Previous period: the period the table above compares with — the month, quarter, half-year or year just before, the range of the same number of days just before, or the PI with known dates that starts last before this one.' : `Same period last year: the same months a year earlier${year ? ' (for a Year the year before, the same as Previous period)' : ''}; a Date range the same days a year earlier (29 February counts as 28 February, so the range can be a day shorter); a PI the PI with known dates that holds the day one year before its middle day.`}</li>
-    <li>Per stream, counted as the period table counts: Completed is the stream’s releases in the period, each release once however many months it appears in ({byDay ? 'by the UTC day of each date' : 'by month'}; the Windchill streams their releases with a dated document); Supported is shown for the streams that count Supported releases (the table’s supported figures), each once. Counts an Admin entered for a month are not part of it, as in the table.</li>
-    {month && <li>The month counts as the Quarter, Half-year and Year views count it, so it can differ from this tab: the Windchill streams’ releases are Completed here while the Supported summary above lists them as Supported, and a count an Admin entered for a stream without data, shown in its quadrant above, is not in the chart.</li>}
+    <li>Counted as in the period table: each release once per period ({byDay ? 'by the UTC day of each date' : 'by month'}). Supported is shown for the streams that count it.</li>
+    {month && <li>The month can differ from this tab: Windchill releases are Completed here.</li>}
     <li>Change: the difference (Δ) and its percentage of the period compared with; “—” when that count is 0.</li>
     {note && <li>{note} They stay in the chart greyed and are not in All streams.</li>}
   </ul>} action={<div className="button-row pulse-compare-with" role="group" aria-label="Compare with"><span className="muted">Compare with</span><Segmented label="Compare with" value={mode} onChange={onMode} options={compareOptions} /></div>}>

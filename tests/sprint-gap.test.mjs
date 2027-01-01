@@ -1,7 +1,8 @@
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { addTask, addUserStory, betweenSuffix, currentIterationPairs, guardAzureWrites, lastEndedSprintDays, popupIterationPairs, sprintOfDay, sprintRecheck, timeWritingPlace, timeWritingPlaceOf, todaysIterationPairs, writableSprint } from '../src/azureDevOps.ts'
+import { addTask, addUserStory, betweenSuffix, currentIterationPairs, futureIterationPairs, guardAzureWrites, lastEndedSprintDays, popupIterationPairs, sprintOfDay, sprintRecheck, timeWritingPlace, timeWritingPlaceOf, todaysIterationPairs, writableSprint } from '../src/azureDevOps.ts'
+import { defaultPi } from '../src/piReview.ts'
 // CON-101: the write guard starts closed; these tests check the requests, so allow them.
 guardAzureWrites(() => true)
 
@@ -20,6 +21,19 @@ test('TC-NAV-59: a Sprint that holds today wins over an ended one; between Sprin
   assert.deepEqual(currentIterationPairs([pi4, s5, s6, pi1, n1], gapDay), [], 'currentIterationPairs keeps meaning "holds today" (EPS-10, PIR-02)')
   const undatedPi = pi('PI 26.4')
   assert.deepEqual(names(todaysIterationPairs([undatedPi, s5, s6], gapDay)), ['PI 26.4 › Sprint 6 (between)'], 'a PI without dates: the PI-named parent')
+})
+
+test('TC-NAV-59: a project with its Sprints right under it, and no level between, takes the project as the PI; a project with deeper levels does not', () => {
+  const flat = (name, startDate, finishDate) => ({ ...sprint('x', name, startDate, finishDate), path: `Flat\\${name}` })
+  const root = { name: 'Flat', path: 'Flat' }, one = flat('Sprint 1', '2026-12-07', '2026-12-18'), two = flat('Sprint 2', '2026-12-21', '2027-01-01')
+  const [pair, ...rest] = todaysIterationPairs([root, one, two], gapDay)
+  assert.deepEqual([pair.pi.path, pair.sprint.path, rest.length], ['Flat', 'Flat\\Sprint 1', 0])
+  assert.deepEqual(names(todaysIterationPairs([one, two], gapDay)), ['Flat › Sprint 1'], 'also when only the team’s Sprints were read')
+  assert.deepEqual(names(futureIterationPairs([root, one, two], gapDay)), ['Flat › Sprint 2'])
+  const datedPi = { ...flat('PI 26.4', '2026-10-01', '2026-12-18') }
+  assert.deepEqual(todaysIterationPairs([root, datedPi], gapDay), [], 'a PI is no Sprint')
+  assert.deepEqual(todaysIterationPairs([root, one, pi4, s6], new Date('2026-12-14T10:00:00Z')).map((entry) => entry.sprint.name), ['Sprint 6'], 'PIs with Sprints: nothing changes')
+  assert.equal(defaultPi([root, one, two], [], gapDay).pi, '', 'the project is never offered as a PI to review (PIR-02)')
 })
 
 test('TC-NAV-59: two Sprints ending on the latest day are both offered; the team’s Sprints first', () => {
@@ -127,17 +141,18 @@ test('TC-NAV-59: every form and pop-up that shows today’s Sprint shows "(today
   assert.equal(betweenSuffix({ between: true }), ' (today is between Sprints)')
   assert.equal(betweenSuffix({}), '')
   const read = (file) => readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8')
-  for (const file of ['components/FeatureEditor.tsx', 'components/StoryEditor.tsx', 'pages/MyActivitiesPage.tsx', 'components/RecordFeatureDialogs.tsx', 'components/DpBulkCreate.tsx', 'components/IoccBulkCreate.tsx', 'components/ContentBulkCreate.tsx', 'components/MoveTimeWritingItems.tsx', 'pages/SprintCheckPage.tsx']) {
+  for (const file of ['components/FeatureEditor.tsx', 'components/StoryEditor.tsx', 'pages/MyActivitiesPage.tsx', 'components/RecordFeatureDialogs.tsx', 'components/BulkPick.tsx', 'components/MoveTimeWritingItems.tsx', 'pages/SprintCheckPage.tsx']) {
     const source = read(file)
     assert.match(source, /betweenSuffix\((pair|entry|pairs\[0\])\)/, `${file} shows the label`)
     assert.doesNotMatch(source, /currentIterationPairs/, `${file} uses today's rule, not currentIterationPairs`)
   }
   for (const file of ['components/DpBulkCreate.tsx', 'components/IoccBulkCreate.tsx', 'components/ContentBulkCreate.tsx']) {
     const source = read(file)
-    assert.match(source, /setPairs\(popupIterationPairs\(options\)\)/, `${file}: the pop-up rule`)
-    assert.match(source, /useState\(0\)/, `${file}: the first pair (the last ended Sprint) preselected`)
+    assert.match(source, /const found = popupIterationPairs\(options\)/, `${file}: the pop-up rule`)
+    assert.match(source, /setChoice\(presetSprint\(found\)\)/, `${file}: the last ended Sprint preselected`)
+    assert.match(source, /<SprintPick /, `${file}: the shared PI / Sprint field with the label`)
   }
   const record = read('components/RecordFeatureDialogs.tsx')
   assert.match(record, /const found = popupIterationPairs\(options\)/)
-  assert.match(record, /if \(found\.length === 1 \|\| found\[0\]\?\.between\) setChoice\(found\[0\]\.sprint\.path\)/, 'Record Feature preselects the last ended Sprint')
+  assert.match(record, /setChoice\(presetSprint\(found\)\)/, 'Record Feature preselects the last ended Sprint')
 })

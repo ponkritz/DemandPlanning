@@ -88,6 +88,8 @@ export function todayIso(now = new Date(), timeZone?: string) { return new Intl.
 export function relativeTime(value: string | undefined, now: Date = new Date(), fallback = '—') {
   if (!value || !Number.isFinite(Date.parse(value))) return fallback
   const seconds = Math.round((now.getTime() - Date.parse(value)) / 1000)
+  // A time ahead of this clock (another computer's clock is wrong) is shown as it is, not as “just now”.
+  if (seconds < -60) return formatDate(value)
   if (seconds < 45) return 'just now'
   if (seconds < 90) return '1 min ago'
   const minutes = Math.round(seconds / 60)

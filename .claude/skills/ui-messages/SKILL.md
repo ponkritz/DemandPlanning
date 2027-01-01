@@ -20,7 +20,7 @@ description: How to show results, progress, warnings, help, empty and loading st
 | Result of an action (success, error, partly done) | One entry in the top-bar **Background jobs** panel: `recordJob` (instant) or the result of `runInBackground` | "Saved to Git." / "3 of 4 closed. #123: …" — name the item and link to it |
 | Long work | `runInBackground`; call `progress('2 of 5 …')` as it goes | Label names the item: "Close 2 Features · #123" |
 | Warning about the data shown | `<Notice tone="warning">` on the page, next to what it describes | What is affected and what to do |
-| Help or explanation | ⓘ (`info`) | — |
+| Help or explanation | ⓘ (`info`) | Short sentences; at most 60 words per paragraph or list item (UI-89) |
 | No data | `<EmptyState title=… detail=… />` | Title ends with a full stop; detail says what to do next |
 | Loading | `<p className="muted" role="status">` | "Loading {what}…" |
 | Error blocking a form | `<Notice tone="error">` above the form's buttons (see `ui-forms`) | What is wrong, what to do |

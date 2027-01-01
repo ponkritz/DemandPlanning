@@ -40,12 +40,15 @@ export interface AzureRequest extends AzureConfig {
   validateOnly?: boolean
   workItemType?: 'User Story' | 'Task'
   workItemId?: number
+  // updates: how many to leave out (the next page).
+  skip?: number
   planHours?: number
   actualHours?: number
   tags?: string
   state?: string
   iterationPath?: string
-  // edit-work-item: the fields to change and the revision they were read at (WorkItemEdit, workItemEdit.ts).
+  // edit-work-item: the fields to change (WorkItemEdit, workItemEdit.ts). rev: the revision they were read at — required
+  // on every change of an existing item (edit-work-item, update-work-item, update-time-writing-effort).
   edit?: WorkItemEdit
   rev?: number
   // add-comment: the comment as plain text (escaped, line breaks as <br>) — or, with htmlComment (PIR-14, a PI Review post
@@ -126,13 +129,18 @@ export function featurePatch(config: AzureConfig, feature: FeatureInput & { area
 }
 
 // Constrained write: only System.State and System.IterationPath can change through this path.
-export function workItemUpdatePatch(request: Pick<AzureRequest, 'state' | 'iterationPath'>) {
-  const patch: { op: 'add'; path: string; value: string }[] = []
+// It starts with a test of the revision the item was read at (as the Edit form's), so Azure DevOps refuses it when
+// someone changed the item meanwhile.
+const revisionTest = (rev: number | undefined) => ({ op: 'test', path: '/rev', value: rev as unknown })
+export function workItemUpdatePatch(request: Pick<AzureRequest, 'state' | 'iterationPath' | 'rev'>) {
+  const patch: { op: string; path: string; value: unknown }[] = [revisionTest(request.rev)]
   if (request.state != null) patch.push({ op: 'add', path: '/fields/System.State', value: request.state })
   if (request.iterationPath != null) patch.push({ op: 'add', path: '/fields/System.IterationPath', value: request.iterationPath })
   return patch
 }
 
+// A State, Sprint or hours write of a page or a job refused because the item is no longer as it was read.
+export const staleMessage = (id: number, now = '') => `#${id} was changed in Azure DevOps meanwhile${now ? ` (now ${now})` : ''}. Nothing was saved for it: refresh, then try again.`
 export const conflictMessage = (id: number) => `#${id} was changed in Azure DevOps since you opened it. Nothing was saved: open it again to see the changes, then edit.`
 // Work-item Discussion: read the comments and add one (Azure DevOps work-item Comments API, a preview API on
 // dev.azure.com). The comment is sent as text: line breaks become <br>, no markup is taken from the user.
@@ -163,13 +171,13 @@ async function requestComments(request: AzureRequest) {
   let response: Response
   try {
     response = await fetch(url, { method: updating ? 'PATCH' : adding ? 'POST' : 'GET', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(45000),
-      headers: { Authorization: `Basic ${btoa(`:${request.pat}`)}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: { Authorization: `Basic ${btoa(`:${request.pat.trim()}`)}`, 'Content-Type': 'application/json', Accept: 'application/json' },
       ...(adding ? { body: JSON.stringify({ text: request.htmlComment ? request.comment! : htmlText(request.comment!) }) } : {}) })
   } catch { throw new Error(adding ? `The comment on #${request.workItemId} could not be confirmed. Check the Discussion in Azure DevOps before retrying.` : 'Azure DevOps could not be reached. Check your network/VPN.') }
   if (response.status === 401) throw new Error('The PAT was rejected or has expired. Check your PAT.')
   if (response.status === 403) throw new Error(`Access denied. Check project access and PAT Work Items (${adding ? 'Read & Write' : 'Read'}) scope.`)
   if (response.status === 429) throw new Error(`${rateLimitMessage(response.headers.get('Retry-After'))}${adding ? ' The comment was not added: post it again later.' : ''}`)
-  if (!response.ok) { const detail = await response.json().catch(() => ({})) as { message?: string }; throw new Error(`Azure DevOps ${updating ? 'did not update the comment' : adding ? 'did not add the comment' : 'did not return the Discussion'} (${response.status})${detail.message ? `: ${detail.message.replaceAll(request.pat.trim(), '[redacted]').slice(0, 600)}` : '.'}`) }
+  if (!response.ok) { const detail = await response.json().catch(() => ({})) as { message?: string }; throw new Error(`Azure DevOps ${updating ? 'did not update the comment' : adding ? 'did not add the comment' : 'did not return the Discussion'} (${response.status})${detail.message ? `: ${detail.message.replaceAll(request.pat.trim() || '\u0000', '[redacted]').slice(0, 600)}` : '.'}`) }
   if (!(response.headers.get('content-type') ?? '').includes('application/json')) throw new Error('Azure DevOps returned a sign-in page. Check the PAT and organization access.')
   return response.json()
 }
@@ -182,6 +190,18 @@ export const countedTransport = (counter: { count: number }): AzureTransport => 
 // most 5,001 ids back, so a result over the 5,000-row cap is known; the list of saved queries is two folder levels deep.
 export const savedQueryId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const savedQueryTop = 5001
+// A work item's history, page by page (200 updates each, at most 2,000), so the old changes of a long history count too.
+export const maxUpdates = 2000
+export async function readAllUpdates<T>(read: (skip: number) => Promise<unknown>): Promise<T[] | undefined> {
+  const all: T[] = []
+  for (let skip = 0; skip < maxUpdates; skip += 200) {
+    const page = await read(skip) as { value?: T[] }
+    if (!Array.isArray(page?.value)) return undefined
+    all.push(...page.value)
+    if (page.value.length < 200) break
+  }
+  return all
+}
 
 declare global {
   interface Window { azureDevOps?: { request: AzureTransport } }
@@ -269,8 +289,10 @@ export async function requestAzure(request: AzureRequest, counter?: { count: num
   if (request.feature?.adhoc != null && (request.feature.adhoc !== true || request.operation !== 'create-child' || request.workItemType !== 'Task')) throw new Error('Only a new Task can be tagged ad-hoc. Nothing was created.')
   // MON-26 (SM-06): the hours of a new Task — numbers from 0 to 1,000,000, and on a create-child request only for a Task.
   if (request.operation === 'create-child' && ([request.feature?.taskOriginalEstimate, request.feature?.taskCompletedWork].some((value) => value != null && !validHours(value)) || (request.workItemType !== 'Task' && (request.feature?.taskOriginalEstimate != null || request.feature?.taskCompletedWork != null)))) throw new Error('Only a new Task can carry Original Estimate and Completed Work (numbers from 0 to 1,000,000 hours). Nothing was created.')
+  if ((request.operation === 'update-work-item' || request.operation === 'update-time-writing-effort') && (!Number.isSafeInteger(request.rev) || request.rev! < 1)) throw new Error('The revision of the work item is not known. Nothing was changed.')
   if (request.operation === 'edit-work-item') { const problem = !Number.isSafeInteger(request.workItemId) || request.workItemId! < 1 || !Number.isSafeInteger(request.rev) || request.rev! < 1 ? 'Invalid work item or revision.' : editProblem(request.edit ?? {}); if (problem) throw new Error(`${problem} Nothing was changed.`) }
   if ((request.operation === 'comments' || review || request.operation === 'updates') && (!Number.isSafeInteger(request.workItemId) || request.workItemId! < 1)) throw new Error('Invalid work item.')
+  if (request.skip != null && (!Number.isSafeInteger(request.skip) || request.skip < 0 || request.skip > maxUpdates)) throw new Error('Invalid page.')
   if (request.operation === 'saved-query' && !savedQueryId.test(request.queryId ?? '')) throw new Error('Invalid saved query id.')
   if (request.queryId != null && request.operation !== 'saved-query') throw new Error('Invalid saved query id.')
   const tokenProblem = continuationTokenProblem(request)
@@ -285,16 +307,16 @@ export async function requestAzure(request: AzureRequest, counter?: { count: num
   const readingMetadata = request.operation === 'updates' || request.operation === 'backlog-epics' || request.operation === 'areas' || request.operation === 'team-members' || request.operation === 'iterations' || request.operation === 'iteration-tree' || request.operation === 'fields' || request.operation === 'saved-query' || request.operation === 'saved-queries'
   const create = request.operation === 'create-feature' || request.operation === 'create-child'
   const endpoint = request.operation === 'updates' ? `_apis/wit/workItems/${request.workItemId}/updates` : updating ? `_apis/wit/workitems/${request.workItemId}` : create ? `_apis/wit/workitems/$${request.operation === 'create-feature' ? 'Feature' : encodeURIComponent(request.workItemType!)}` : request.operation === 'backlog-epics' ? `${encodeURIComponent(request.team)}/_apis/work/backlogs/Microsoft.EpicCategory/workItems` : request.operation === 'iteration-tree' ? '_apis/wit/classificationnodes/iterations' : request.operation === 'fields' ? '_apis/wit/fields' : request.operation === 'saved-query' ? `_apis/wit/wiql/${request.queryId!.toLowerCase()}` : request.operation === 'saved-queries' ? '_apis/wit/queries' : readingMetadata ? `${encodeURIComponent(request.team)}/_apis/work/teamsettings/${request.operation === 'areas' ? 'teamfieldvalues' : 'iterations'}` : request.operation === 'query' ? '_apis/wit/wiql' : '_apis/wit/workitemsbatch'
-  const body = request.operation === 'edit-work-item' ? editPatch(request.edit!, request.rev!) : request.operation === 'update-work-item' ? workItemUpdatePatch(request) : request.operation === 'update-time-writing-effort' ? [{ ...(request.planHours == null ? {} : { op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.OriginalEstimate', value: request.planHours }) }, { ...(request.actualHours == null ? {} : { op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.CompletedWork', value: request.actualHours }) }, ...(request.tags ? [{ op: 'add', path: '/fields/System.Tags', value: request.tags }] : [])].filter(patch => 'op' in patch) : create ? featurePatch(request, request.feature!, request.operation === 'create-child' ? request.workItemType : undefined) : request.operation === 'query' ? { query: request.query } : { ids: request.ids, errorPolicy: 'Fail', $expand: 'Relations' }
+  const body = request.operation === 'edit-work-item' ? editPatch(request.edit!, request.rev!) : request.operation === 'update-work-item' ? workItemUpdatePatch(request) : request.operation === 'update-time-writing-effort' ? [revisionTest(request.rev), { ...(request.planHours == null ? {} : { op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.OriginalEstimate', value: request.planHours }) }, { ...(request.actualHours == null ? {} : { op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.CompletedWork', value: request.actualHours }) }, ...(request.tags ? [{ op: 'add', path: '/fields/System.Tags', value: request.tags }] : [])].filter(patch => 'op' in patch) : create ? featurePatch(request, request.feature!, request.operation === 'create-child' ? request.workItemType : undefined) : request.operation === 'query' ? { query: request.query } : { ids: request.ids, errorPolicy: 'Fail', $expand: 'Relations' }
   const versions = versionsToTry(request)
   let response: Response | undefined
   for (const [attempt, version] of versions.entries()) {
     try {
-      const url = request.operation === 'team-members' ? `${collectionUrl(request)}/_apis/projects/${encodeURIComponent(request.project)}/teams/${encodeURIComponent(request.team)}/members?api-version=${version}&$top=1000` : `${base}/${endpoint}?api-version=${version}${request.operation === 'query' ? `&$top=${/\bFROM\s+WorkItemLinks\b/i.test(request.query ?? '') ? 20000 : 1000}` : ''}${request.operation === 'iteration-tree' ? '&$depth=10' : ''}${request.operation === 'updates' ? '&$top=200' : ''}${request.operation === 'saved-query' ? `&$top=${savedQueryTop}` : ''}${request.operation === 'saved-queries' ? '&$depth=2' : ''}${create ? `&validateOnly=${request.validateOnly === true}` : ''}`
+      const url = request.operation === 'team-members' ? `${collectionUrl(request)}/_apis/projects/${encodeURIComponent(request.project)}/teams/${encodeURIComponent(request.team)}/members?api-version=${version}&$top=1000` : `${base}/${endpoint}?api-version=${version}${request.operation === 'query' ? `&$top=${/\bFROM\s+WorkItemLinks\b/i.test(request.query ?? '') ? 20000 : 1000}` : ''}${request.operation === 'iteration-tree' ? '&$depth=10' : ''}${request.operation === 'updates' ? `&$top=200${request.skip ? `&$skip=${request.skip}` : ''}` : ''}${request.operation === 'saved-query' ? `&$top=${savedQueryTop}` : ''}${request.operation === 'saved-queries' ? '&$depth=2' : ''}${create ? `&validateOnly=${request.validateOnly === true}` : ''}`
       if (counter) counter.count += 1
       response = await fetch(url, {
         method: readingMetadata ? 'GET' : updating ? 'PATCH' : 'POST', redirect: 'error', credentials: 'omit',
-        headers: { Authorization: `Basic ${btoa(`:${request.pat}`)}`, 'Content-Type': writing ? 'application/json-patch+json' : 'application/json', Accept: 'application/json' },
+        headers: { Authorization: `Basic ${btoa(`:${request.pat.trim()}`)}`, 'Content-Type': writing ? 'application/json-patch+json' : 'application/json', Accept: 'application/json' },
         body: readingMetadata ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(45000),
       })
     } catch {
@@ -314,15 +336,15 @@ export async function requestAzure(request: AzureRequest, counter?: { count: num
   if (!response) throw new Error('Azure DevOps could not be reached.')
   if (response.status === 401) throw new Error('The PAT was rejected or has expired. Check your PAT.')
   if (response.status === 403) throw new Error(`Access denied. Check project access and PAT Work Items (${writing ? 'Read & Write' : 'Read'}) scope.`)
-  if (request.operation === 'edit-work-item' && (response.status === 412 || response.status === 409)) throw new Error(conflictMessage(request.workItemId!))
+  if (updating && (response.status === 412 || response.status === 409)) throw new Error(request.operation === 'edit-work-item' ? conflictMessage(request.workItemId!) : staleMessage(request.workItemId!))
   if (writing && (response.status === 400 || response.status === 422)) {
     const detail = await response.json().catch(() => ({})) as { message?: string }
-    throw new Error(`Azure DevOps rejected the work item: ${(detail.message ?? 'Check required fields and project rules.').replaceAll(request.pat.trim(), '[redacted]').slice(0, 1200)}`)
+    throw new Error(`Azure DevOps rejected the work item: ${(detail.message ?? 'Check required fields and project rules.').replaceAll(request.pat.trim() || '\u0000', '[redacted]').slice(0, 1200)}`)
   }
   if (response.status === 404) throw new Error(`Not found at ${projectApiBase(request).replace(/^https:\/\//, '')}. Check the organization / collection, project and team names.`)
   if (!response.ok && response.status === 400) {
     const detail = await response.json().catch(() => ({})) as { message?: string }
-    if (detail.message) throw new Error(`Azure DevOps refused the request: ${detail.message.replaceAll(request.pat.trim(), '[redacted]').slice(0, 600)}`)
+    if (detail.message) throw new Error(`Azure DevOps refused the request: ${detail.message.replaceAll(request.pat.trim() || '\u0000', '[redacted]').slice(0, 600)}`)
   }
   if (!response.ok) throw new Error(updating ? `Update of #${request.workItemId} returned ${response.status}. Check it in Azure DevOps.` : writing && !request.validateOnly ? `Create request returned ${response.status}. Check the backlog before retrying to avoid duplicates.` : `Azure DevOps request failed (${response.status}). No data was imported.`)
   if (!(response.headers.get('content-type') ?? '').includes('application/json')) throw new Error('Azure DevOps returned a sign-in page. Check the PAT and organization access.')

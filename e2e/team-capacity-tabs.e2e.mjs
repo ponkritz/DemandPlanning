@@ -2,7 +2,7 @@ import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { seedState } from '../src/seed.ts'
 import { connectionPresetsFixture as connectionPresets } from '../tests/fixtures/connectionPresets.mjs'
-import { menuOf, navigate, openPage, rolesFile, startApp } from './helpers.mjs'
+import { menuOf, openPage, openTeamMembers, rolesFile, startApp } from './helpers.mjs'
 
 // PGB-41…PGB-43 against a mocked GitHub, synthetic data only: a co-owner of Team Capacity adds a tab, which shows after
 // Team Capacity's own content, saved in builtin-page-tabs.json with a hidden tab page naming Team Capacity (TC-PGB-33,
@@ -59,8 +59,8 @@ async function open(files, { role, email, scale } = {}) {
   const writes = await mockGitHub(context, files, role)
   await page.reload()
   await page.locator('.sidebar nav').waitFor()
-  await navigate(page, 'Team Capacity')
-  await page.locator('header.topbar input[aria-label="Month"]').fill(`${year}-04`)
+  await openTeamMembers(page)
+  await page.locator('input[type="month"][aria-label="Month"]').fill(`${year}-04`)
   await page.getByRole('heading', { name: 'Team workload' }).waitFor()
   return { page, context, errors, writes }
 }
@@ -76,14 +76,14 @@ test('TC-PGB-33: a co-owner of Team Capacity adds a tab — it shows after Team 
   const dialog = page.getByRole('dialog', { name: 'Add a tab' })
   await dialog.getByLabel('Tab name').fill('Leave plans')
   assert.equal(await dialog.getByRole('checkbox', { name: 'Table (Build your own)' }).isChecked(), true, 'the page type as Add page offers it')
-  await dialog.getByText('its place is saved in builtin-page-tabs.json').waitFor()
+  await dialog.getByText('The tab is a page of its own, hidden from the menu').waitFor()
   if (shots) await page.screenshot({ path: `${shots}/team-capacity-add-tab.png` })
   await dialog.getByRole('button', { name: 'Add tab' }).click()
   await dialog.waitFor({ state: 'detached' })
-  // The tab row: Team Capacity's own content (Team members) and Team overview's tabs first (CAP-87), then the new tab, which opens.
+  // The tab row: Team Capacity's own tabs first (CAP-87), then the new tab, which opens.
   const tabs = page.getByRole('tablist', { name: 'Team Capacity tabs' })
   await tabs.getByRole('tab', { name: 'Leave plans', selected: true }).waitFor()
-  assert.deepEqual(await tabs.getByRole('tab').allInnerTexts(), ['Team members', 'Workload', 'Streams', 'Plan quality', 'Old Calculation', 'Definitions', 'Leave plans'])
+  assert.deepEqual(await tabs.getByRole('tab').allInnerTexts(), ['Overview', 'Team members', 'Workload', 'Streams', 'Plan quality', 'Utilization', 'Leave plans'])
   const host = await waitWrite(writes, (write) => write.path === 'builtin-page-tabs.json' && write.data.pages.teamcapacity?.tabs.length)
   const tabId = host.data.pages.teamcapacity.tabs[0].id
   assert.deepEqual(host.data.pages.teamcapacity, { owners: ['ada@example.com'], tabs: [{ id: tabId, name: 'Leave plans' }] })
@@ -119,7 +119,8 @@ test('TC-PGB-33: someone who is not a co-owner sees Team Capacity’s tab, read 
   assert.match(await add.getAttribute('title'), /Only the Tool Owner and the co-owners of Team Capacity add and change its tabs/)
   assert.equal(await menu.getByRole('menuitem', { name: 'Tabs…' }).isDisabled(), true)
   await page.keyboard.press('Escape')
-  assert.equal(writes.length, 0, 'nothing saved')
+  // PSN-01: the app's own monthly Pulse Check snapshot may be due at this start; it is not a change of this person.
+  assert.deepEqual(writes.map((write) => write.path).filter((path) => !path.startsWith('pulse-snapshots/')), [], 'nothing saved')
   assert.deepEqual(errors, [])
   await context.close()
 })

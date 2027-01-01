@@ -99,11 +99,11 @@ export function QueryTablePage({ git, store, pageId, onOpen, kind = 'table', men
     })),
   ] : []
   const readText = ref && data && !data.problem ? `Rows of the ${what} ${ref.name} on ${serverLabel(ref.server)}, project ${ref.project}, read from Azure DevOps with your own PAT${data.readAt ? ` at ${formatDateTime(data.readAt)}` : ''}.` : ref ? `Rows of the ${what} ${ref.name} on ${serverLabel(ref.server)}, project ${ref.project}, read from Azure DevOps with each viewer’s own PAT.` : undefined
-  const loading = Boolean(data?.problem && queries.reading)
+  const loading = Boolean(data?.problem && (queries.reading || queries.waiting))
   const unresolved = (data && !data.problem && queries.unresolved[0]) || []
 
   const table = <TablePanel className="od-panel" eyebrow={groupName.toUpperCase()} title={page.name} detail={page.description || readText}
-    info={<>The rows and columns of an Azure DevOps query (a saved query, or a custom WIQL query whose SELECT and ORDER BY give the columns and their order), read when the page opens and again with ↻ Refresh — with your own PAT, so Azure DevOps decides what you may see. Read only: rows are changed in Azure DevOps, not here, and nothing is written to Azure DevOps. Only the query is kept in {path} in Git — a saved query’s reference (server, project, query id and name) or a custom query’s server, project, name and WIQL — never a PAT, never rows. At most {formatInteger(maxQueryRows)} rows and {maxQueryColumns} columns are read.{page.description && readText ? ` ${readText}` : ''}</>}
+    info={<>The rows of an Azure DevOps query, read with your own PAT when the page opens and with ↻ Refresh. Read only: change rows in Azure DevOps. Only the query is saved in Git, never a PAT or rows. At most {formatInteger(maxQueryRows)} rows and {maxQueryColumns} columns.{page.description && readText ? ` ${readText}` : ''}</>}
     action={ref ? <button type="button" className="ghost" aria-label={`Read ${ref.name} again from Azure DevOps`} disabled={queries.reading} onClick={queries.refresh}>↻ Refresh</button> : undefined}>
     {invalid ? <EmptyState title="The rows cannot be read." detail={`${invalid} A page owner sets the query again with ⋯ → Change query…, or a Tool Owner fixes ${path} in Git.`} />
       : loading ? <p className="muted" role="status">Loading the rows of {ref?.name} from Azure DevOps…</p>
@@ -186,7 +186,7 @@ function ChangeQueryDialog({ pageName, source, current, azure, onCancel, onSave 
       <RequiredLegend />
       <SettingsSummary rows={[['Query now', now]]} />
       {picker.fields}
-      <small className="muted">The table stays a Table (Query) page: its source is fixed, only the query changes. Its charts and tables are kept; one over a column the new query does not have says so. Saved to Git for everyone at once — the query only, never a PAT, never rows.</small>
+      <small className="muted">Only the query changes, for everyone at once. Charts stay; one over a missing column says so. PATs and rows are never saved.</small>
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions">{reason && !error && <span className="muted">{reason}</span>}<button type="button" className="ghost" disabled={busy} onClick={onCancel}>Cancel</button><button className="primary" disabled={busy || Boolean(reason)}>{busy ? 'Saving to Git…' : 'Save to Git'}</button></div>
     </form>

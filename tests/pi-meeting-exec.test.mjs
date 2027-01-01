@@ -78,7 +78,8 @@ const meetingOf = (extra = {}) => ({ pi: 'PI 26.4', builtAt: '26 Nov 2026, 14:30
 test('PIR-51: Closed in the PI is Closed / Done with the Closed Date inside the PI’s dates (both ends); carried forward from the headed review only; the ad-hoc tag counted (TC-PIR-52)', () => {
   assert.deepEqual(span, { start: '2026-09-07', end: '2026-11-29', sprints: [{ name: 'Sprint 1', start: '2026-09-07', end: '2026-10-04' }, { name: 'Sprint 2', start: '2026-10-05', end: '2026-11-01' }, { name: 'Sprint 3', start: '2026-11-02', end: '2026-11-29' }] })
   assert.deepEqual(features.filter((entry) => closedInPi(entry, span)).map((entry) => entry.id), [201, 203])
-  assert.equal(closedInPi({ state: 'Active', closedDate: '2026-10-01' }, span), false, 'not Closed / Done')
+  assert.equal(closedInPi({ state: 'Active', closedDate: '2026-10-01' }, span), false, 'not finished')
+  for (const state of ['Closed', 'Resolved', 'Completed', 'Done']) assert.equal(closedInPi({ state, closedDate: '2026-10-01' }, span), true, `${state} is finished (M06-026)`)
   assert.equal(closedInPi({ state: 'Closed' }, span), false, 'no Closed Date')
   assert.equal(closedInPi({ state: 'Closed', closedDate: '2026-10-01' }, undefined), false, 'no PI dates')
   assert.deepEqual(features.filter(carriedForward).map((entry) => entry.id), [204, 205], '207 has Move = Yes without the heading: no review')
@@ -218,7 +219,7 @@ test('PIR-57, PIR-85: long-running Features of the ticked streams — N months p
   assert.deepEqual(undated.rows.map((row) => [row.id, row.pis]), [[300, null]])
   assert.match(longRunning({ items, streamEpics: {}, streams: [], settings, today, spanWhy: '', moveOf: () => '' }).why, /No release-based streams chosen/)
   const body = slidesOf(meetingOf()).find((slide) => slide.kind === 'long-running').body
-  assert.match(body, /Not Closed \/ Done and created more than N months ago \(N per Epic, set in PI setup\)\. Age from the Created Date to the build, in months · years · PIs \(one PI = 84 days, the length of PI 26\.4\)\./)
+  assert.match(body, /Not finished and created more than N months ago \(N per Epic, set in PI setup\)\. Age from the Created Date to the build, in months · years · PIs \(one PI = 84 days, the length of PI 26\.4\)\./)
   assert.match(body, /<th[^>]*>.*Limit/)
   assert.match(body, /<td class="num" data-value="300">300<\/td><td>Feature 300<\/td><td>Tools<\/td><td>Rita Gomez<\/td><td>Active<\/td><td>2025-12-01<\/td><td class="num" data-value="360">11\.8 · 1 · 4\.3<\/td><td class="num" data-value="6">6 months<\/td><td>No<\/td>/)
   assert.match(body, /<td class="num" data-value="3">3 months<\/td>/)
@@ -550,7 +551,7 @@ test('PIR-206: Repeat carry-overs — at least N PIs in a row OR long-running, e
   // The slide: the warning and the None sentences follow N; why listed in its columns; sortable.
   const built = execOf()
   const at3 = slidesOf(meetingOf({ settings: { ...settings, repeatCarryPis: 3 }, exec: built })).find((slide) => slide.kind === 'repeat').body
-  assert.match(at3, /Risk: these Features were carried forward \(Move to next PI = Yes, or moved to a later PI in Azure DevOps\) in 3 or more PIs in a row, or long-running \(not Closed \/ Done and created more than N months ago, N per Epic, set in PI setup\)\./)
+  assert.match(at3, /Risk: these Features were carried forward \(Move to next PI = Yes, or moved to a later PI in Azure DevOps\) in 3 or more PIs in a row, or long-running \(not finished and created more than N months ago, N per Epic, set in PI setup\)\./)
   assert.doesNotMatch(at3, /data-value="204">204</, '204: two PIs in a row, below 3')
   assert.match(at3, /<td class="num" data-value="208">208<\/td><td>Feature 208<\/td><td>Audits<\/td><td>Rita Gomez<\/td><td>Long-running<\/td><td class="num" data-value="0">—<\/td><td>—<\/td><td>2026-08-01<\/td><td class="num" data-value="117">3\.8 · 3 months<\/td>/)
   assert.match(at3, /<table class="t sortable" aria-label="Repeat carry-overs">/)

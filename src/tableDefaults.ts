@@ -39,7 +39,7 @@ export interface TableDefaults {
   stripedRows: boolean // UI-51: every table's rows in alternating colours (off: as before)
   rowLimit: RowLimit // UI-86
   excelDateFormat: ExcelDateFormat // how dates are shown in an Excel export (they are real date-times either way)
-  chartDataLabels: boolean // UI-17: charts start with their values written on them (each chart can switch its own)
+  chartDataLabels: boolean // UI-17: whether charts start with their values written on them (each chart can switch its own)
   // UI-47, UI-53: the widths of the three pop-up sizes (Modal default, wide, and the large editors) — % of the window
   // with limits in px (a number from an older file is read as that width on a 1440 px screen).
   popupWidth: WidthRule

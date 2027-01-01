@@ -53,7 +53,7 @@ test('UI-86: Rows drawn at most is one shared default of every table; unknown va
   assert.equal(normalizeTableDefaults({ rowLimit: 200 }).rowLimit, 200)
   for (const rowLimit of [0, -1, 300, '500', null, undefined]) assert.equal(normalizeTableDefaults({ rowLimit }).rowLimit, 1000, String(rowLimit))
   const read = (path) => readFileSync(new URL(`../src/components/${path}`, import.meta.url), 'utf8')
-  assert.match(read('DataTable.tsx'), /const limit = ownLimit \?\? defaults\.rowLimit/)
+  assert.match(read('DataTable.tsx'), /const limit = useContext\(PrintAllContext\) \? Infinity : ownLimit \?\? defaults\.rowLimit/)
   // No table brings a fixed number of its own.
   for (const dir of ['components', 'pages']) for (const file of readdirSync(new URL(`../src/${dir}/`, import.meta.url)).filter((name) => name.endsWith('.tsx'))) assert.doesNotMatch(readFileSync(new URL(`../src/${dir}/${file}`, import.meta.url), 'utf8'), /<DataTable[^\n]* limit=\{\d+\}/, file)
 })

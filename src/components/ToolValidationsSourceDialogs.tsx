@@ -129,14 +129,14 @@ export function MappingDialog({ env, source, onClose }: { env: ToolValidationsEn
 }
 export function MergeDialog({ env, source, onClose }: { env: ToolValidationsEnv; source: ToolSource; onClose: () => void }) {
   const read = useMemo(() => readSource(source, env.sources), [source, env.sources])
-  const mapping = mappingFor(source, read.options, columnsOf(env.store.file))
   const { busy, error, run } = useSaving(env, onClose)
-  const result = useMemo(() => mergeSource(env.store.file, source.id, read.read(mapping), stampNow(), env.who || undefined), [env.store.file, source.id, read, mapping, env.who])
+  // One time stamp for the preview and the save, so what is saved is what was shown.
+  const [openedAt] = useState(stampNow)
+  const result = useMemo(() => mergeSource(env.store.file, source.id, read.read(mappingFor(source, read.options, columnsOf(env.store.file))), openedAt, env.who || undefined), [env.store.file, source, read, openedAt, env.who])
   const list = (names: string[]) => names.length > 8 ? `${names.slice(0, 8).join(', ')} and ${names.length - 8} more` : names.join(', ')
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    const at = stampNow()
-    void run(markMerged(result.file, source.id, at, env.who || undefined), `Tool Validations: merge ${sourceLabel(source)} — ${mergeSummary(result)}`, `Tool Validations · merge ${sourceLabel(source)}`)
+    void run(markMerged(result.file, source.id, openedAt, env.who || undefined), `Tool Validations: merge ${sourceLabel(source)} — ${mergeSummary(result)}`, `Tool Validations · merge ${sourceLabel(source)}`)
   }
   return <Modal title={`Merge ${sourceLabel(source)} into the master list`} eyebrow="TOOL VALIDATIONS · SOURCES" onClose={() => { if (!busy) onClose() }}>
     <form onSubmit={submit}>

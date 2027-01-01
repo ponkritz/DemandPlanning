@@ -20,7 +20,7 @@ export function DataNotices({ azure, onOpenConnection }: { azure: AzureWorkspace
   const { items, preview, busy, error, message, needsScopedRefresh, isSample } = azure
   return <div className="data-notices">
     {preview && <Notice tone="warning" className="notice-split"><span>Azure returned {preview.items.length} work items for {preview.scope.team || preview.scope.project}, so this result was not saved automatically and your saved data is unchanged. Save it only if an empty backlog is expected; it replaces the saved Azure data.</span><div className="button-row"><button className="primary" onClick={azure.savePreview}>Save preview — replace Azure cache</button><button className="ghost" onClick={azure.discardPreview}>Discard</button></div></Notice>}
-    {needsScopedRefresh && !preview && <Notice>Previously cached work items have no verified scope for this team backlog and are hidden. Refresh from Azure, then save the scoped result to replace the old cache. Other app data is unchanged.</Notice>}
+    {needsScopedRefresh && !preview && <Notice>Old saved work items are hidden: their backlog is not verified. Refresh from Azure, then save.</Notice>}
     {!items.length && !busy && !preview && <Notice className="notice-split"><span>No source data loaded yet. <button className="text-button" onClick={onOpenConnection}>Fetch work items from Azure DevOps →</button></span><button className="ghost" onClick={azure.loadSampleData}>Load synthetic sample</button></Notice>}
     {isSample && <Notice tone="warning">Showing a synthetic sample dataset, not Azure DevOps data. Refresh from Azure to replace it.</Notice>}
     {error && <Notice tone="error">{error} Previously loaded data has been retained.</Notice>}

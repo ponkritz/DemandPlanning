@@ -285,7 +285,7 @@ const okState = { canConduct: true, viewingAs: '', rolesMissing: false, isSample
 const readFrom = (gh) => async (pi) => gh.read(arrangementPath(pi))
 const arranged = (hidden) => ({ ...emptyArrangement(), hidden })
 
-test('PIR-187, PIR-188: a deck built for one PI saves and downloads for that PI after the page switched to another PI; a build that ends after the switch is not opened (TC-PIR-192)', async () => {
+test('PIR-187, PIR-188: a deck built for one PI saves and downloads for that PI after the page switched to another PI; a deck of another PI is not shown (TC-PIR-192)', async () => {
   const gh = fakeGitHub({ files: {} })
   // Open PI Meeting on PI 26.4; while it builds the person chooses PI 27.1.
   const saved = await readSavedArrangement(readFrom(gh), 'PI 26.4')

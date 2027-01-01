@@ -9,6 +9,8 @@ import { daysUntil, reviewStatusOf } from './piReviewReminder.ts'
 import { reviewPeriodOf } from './piReviewPost.ts'
 import { shownDateOf } from './azureDevOps.ts'
 import { inSpan, type PiSpan } from './piSpan.ts'
+import { closedOn } from './closedOn.ts'
+import { isFinishedState } from './workStates.ts'
 import type { Discussion, ReviewStatusState } from './piReview.ts'
 import type { PiFormSetup } from './piReviewSetup.ts'
 import type { StoredComment } from './piReviewStore.ts'
@@ -51,12 +53,12 @@ export interface ClassContext {
 export interface SummaryInput extends ClassContext { features: readonly AzureWorkItem[]; span?: Pick<PiSpan, 'start' | 'end'> }
 // PIS-19: a Feature closed in the PI — a Feature (not a User Story) whose Closed Date (with its fallbacks, closedDateFrom)
 // is a day from the PI's start to its finish. Counted for its Assigned To, the owner of the Feature (not Closed By).
-export const closedInPi = (item: AzureWorkItem, span: Pick<PiSpan, 'start' | 'end'>) => item.workItemType.trim().toLowerCase() === 'feature' && inSpan(span, item.closedDate)
+export const closedInPi = (item: AzureWorkItem, span: Pick<PiSpan, 'start' | 'end'>) => item.workItemType.trim().toLowerCase() === 'feature' && isFinishedState(item.state) && inSpan(span, closedOn(item))
 
 // PIR-223, PIR-249: the one rule for a single Feature — its Assigned To's review for the PI (reviewStatusOf), used by the
 // Summary's rows and by the Features tab's Review filter, so a Feature counts the same on both.
 const featureStatusOf = (item: AzureWorkItem, { pi, setup, now = Date.now(), entryOf, storedOf }: ClassContext) =>
-  reviewStatusOf(entryOf(item), item.assignedTo.trim() || undefined, reviewPeriodOf(pi), setup, now, storedOf?.(item))
+  reviewStatusOf(entryOf(item), { email: item.assignedToEmail, name: item.assignedTo }, reviewPeriodOf(pi), setup, now, storedOf?.(item))
 export const featureClassOf = (item: AzureWorkItem, context: ClassContext): SummaryClass => summaryClassOf(featureStatusOf(item, context).state)
 
 // PIR-223, PIR-224: one row per person (Assigned To, the name's letter case and spaces ignored), sorted by name, the

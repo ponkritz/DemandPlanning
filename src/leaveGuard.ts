@@ -5,9 +5,9 @@
 // What Time Writing holds while it is shown. count: the value of its Unsaved changes tile (ACT-45: one rule);
 // saving: a running save still has rows that count (ACT-50); monthLabel: the month shown, e.g. "December 2026";
 // discard: clears everything typed and ticked on the page (Discard changes).
-export type LeaveGuard = { readonly count: number; readonly saving: boolean; readonly monthLabel: string; readonly discard: () => void }
+export type LeaveGuard = { readonly count: number; readonly saving: boolean; readonly monthLabel: string; readonly where?: string; readonly discard: () => void }
 // What the person asked for: another page, another month, another person, or the guided tour.
-export type LeaveCause = 'page' | 'month' | 'person' | 'tour'
+export type LeaveCause = 'page' | 'tab' | 'month' | 'person' | 'tour'
 
 let guard: LeaveGuard | null = null
 const listeners = new Set<() => void>()
@@ -25,13 +25,14 @@ export function subscribeLeaveGuard(listener: () => void) { listeners.add(listen
 export const leaveAsks = (current: LeaveGuard | null = guard) => Boolean(current && current.count > 0)
 
 // ACT-46: the pop-up's eyebrow, title and text.
-export const leaveEyebrow = (monthLabel: string) => `TIME WRITING · ${monthLabel.toUpperCase()}`
-export const leaveTitle = 'Discard the unsaved Time Writing changes?'
-const causeText: Record<LeaveCause, string> = { page: 'Opening another page', month: 'Changing the month', person: 'Changing the person', tour: 'Starting the tour' }
+// where: the page the changes are on (CAP-152: also Leave Calendar).
+export const leaveEyebrow = (monthLabel: string, where = 'Time Writing') => `${where} · ${monthLabel}`.toUpperCase()
+export const leaveTitle = (where = 'Time Writing') => `Discard the unsaved ${where} changes?`
+const causeText: Record<LeaveCause, string> = { page: 'Opening another page', tab: 'Opening another tab', month: 'Changing the month', person: 'Changing the person', tour: 'Starting the tour' }
 // ACT-46, ACT-47, ACT-51: "Opening another page discards it." / "Changing the month discards them." …
 export const leaveReason = (cause: LeaveCause, count: number) => `${causeText[cause]} discards ${count === 1 ? 'it' : 'them'}.`
-export const leaveQuestion = (count: number, monthLabel: string, cause: LeaveCause) =>
-  `${count} unsaved change${count === 1 ? '' : 's'} on Time Writing for ${monthLabel} ${count === 1 ? 'is' : 'are'} not saved to Azure DevOps. ${leaveReason(cause, count)}`
+export const leaveQuestion = (count: number, monthLabel: string, cause: LeaveCause, where = 'Time Writing') =>
+  `${count} unsaved change${count === 1 ? '' : 's'} on ${where} for ${monthLabel} ${count === 1 ? 'is' : 'are'} not saved to Azure DevOps. ${leaveReason(cause, count)}`
 // ACT-50: added to the question while rows of a running save still count as unsaved.
 export const leaveSavingNote = 'A save is still running and goes on in the background. If one of its rows fails after you leave, the hours typed for it are not kept; Background jobs names the row.'
 export const leaveKeep = 'Keep editing', leaveDiscard = 'Discard changes'

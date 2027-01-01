@@ -4,7 +4,7 @@ import { capacitySource, completedSource, countedSource, historySource, mySource
 import type { Me } from './myWork.ts'
 import { maxPageTabs, movePageTab, parsePageTabs, removePageTab, renamePageTab, tabNameProblem, type PageTab } from './pageTabs.ts'
 import { arrangeSections, type SectionLayout } from './personalViews.ts'
-import type { ColorPins } from './onDemand.ts'
+import { overTime, type ColorPins } from './onDemand.ts'
 
 // MYD-14, MYD-23 My dashboard as the person's own dashboard: its built-in sections (My hours, My open work, My streams
 // and releases) are its default blocks, and the person adds, removes, moves and resizes
@@ -80,11 +80,11 @@ export function myBlankBlock(dataset: Dataset, id: string, type: BlockType = 'kp
   if (dataset.key === capacitySource) return { ...block, measure: 'sum', value: 'cp-available', period: period('cp-month') }
   if (dataset.key === releasesSource) return { ...block, period: period('rl-month') }
   // MYD-25: the Sum of Completed releases by Month (a line chart by Month with Running total is Pulse Check's Year chart).
-  if (dataset.key === completedSource) return { ...block, measure: 'sum', value: 'cr-completed', period: period('cr-month'), ...(type === 'line' ? { category: 'cr-month' } : {}) }
+  if (dataset.key === completedSource) return { ...block, measure: 'sum', value: 'cr-completed', period: period('cr-month'), ...(overTime(type) ? { category: 'cr-month' } : {}) }
   // QV-77: by Month (the month a row was counted in) — an entered row and some Windchill rows carry no Date.
   if (dataset.key === countedSource) return { ...block, period: period('cc-month') }
   if (dataset.key === historySource) return { ...block, measure: 'sum', value: 'hs-actual', period: period('hs-month') }
-  if (dataset.key === 'azure:work') return { ...block, period: '', ...(type !== 'kpi' && type !== 'line' && dataset.page.columns.some((column) => column.id === 'aw-state') ? { category: 'aw-state' } : {}) }
+  if (dataset.key === 'azure:work') return { ...block, period: '', ...(type !== 'kpi' && type !== 'histogram' && !overTime(type) && dataset.page.columns.some((column) => column.id === 'aw-state') ? { category: 'aw-state' } : {}) }
   return block
 }
 

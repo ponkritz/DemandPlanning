@@ -129,7 +129,8 @@ test('CHT-31, CHT-33: minor gridlines and the least-squares trendline per series
   const gaps = linearTrend([null, 3, null, 7])
   assert.deepEqual([gaps.slope, gaps.intercept], [2, 1], 'points without a value left out')
   assert.equal(linearTrend([5]), null); assert.equal(linearTrend([null, null]), null)
-  assert.deepEqual(trendLines([[1, 10], [2, 10], [3, 10]], 2), [{ col: 0, from: 1, to: 3 }, { col: 1, from: 10, to: 10 }])
+  assert.deepEqual(trendLines([[1, 10], [2, 10], [3, 10]], 2), [{ col: 0, first: 0, last: 2, from: 1, to: 3 }, { col: 1, first: 0, last: 2, from: 10, to: 10 }])
+  assert.deepEqual(trendLines([[null], [2], [4], [null]], 1), [{ col: 0, first: 1, last: 2, from: 2, to: 4 }], 'the line ends at the first and the last point')
   assert.equal(trendName('Sum of Cost (EUR)'), 'Linear (Sum of Cost (EUR))')
 })
 

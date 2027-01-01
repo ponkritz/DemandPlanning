@@ -1,5 +1,6 @@
+import { auditActor } from '../auditActor'
+import { viewAsBlocked } from '../viewAs'
 import type { LinkPage } from '../broadcasts'
-import { streamLabel } from '../streams'
 import { Fragment, lazy, Suspense, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { subscribeJobs } from '../backgroundJobs'
 import { loadJobRunning as anyLoadRunning } from '../loadEverythingJob'
@@ -24,22 +25,20 @@ import { MyViewsPanel } from '../components/MyViewsPanel'
 import { RoleStarterViewsPanel } from '../components/RoleStarterViews'
 import { startersBlocked } from '../roleStarters'
 import { useNow } from '../useNow'
-import { actualsLockDate, actualsLocked, defaultActualsLockDay, defaultPlanLockDay, planLockDate, planningLocked } from '../planningLock'
 import { groupOf } from '../history'
 import { fetchTeamMembers } from '../azureDevOps'
 import { HistoryPanel } from '../components/HistoryPanel'
 import type { HistoryStore } from '../useHistory'
 import { PageLayoutPanel, RememberPanel, StartViewPanel, ThemePanel } from '../components/LookAndFeel'
 import type { StartView } from '../homeTiles'
-import { EmptyState, Info, Modal, Notice, Page, Panel, Pill, SettingsSummary } from '../components/ui'
-import { formatDate, formatHours, monthName } from '../format'
+import { EmptyState, Info, Modal, Notice, Page, Panel, SettingsSummary } from '../components/ui'
+import { formatHours, monthName } from '../format'
 import { utcToday } from '../businessTime'
-import { azureResources, capacityContext, capacityModel, profileKeyOf, profileOf, type CapacityRoles, normalizeCapacitySettings, normalizeProfiles, resourceRows, type CapacitySettings, type MonthLock, type ResourceProfile, type SharedTimeRule } from '../capacity'
+import { azureResources, capacityContext, capacityModel, profileKeyOf, profileOf, type CapacityRoles, normalizeCapacitySettings, normalizeProfiles, replacedCapacityValues, replacedText, resourceRows, standardHoursTotal, type StandardHourLine, type CapacitySettings, type ResourceProfile, type SharedTimeRule } from '../capacity'
 import type { AzureWorkspace } from '../useAzureWorkspace'
 import type { GitStorage } from '../useGitStorage'
 import { GitSyncBar } from '../components/GitStorage'
-import { chooseSetup } from '../featureSetup'
-import { needsQePage } from '../qePage'
+import { MonthLocksPanel } from '../components/MonthLocksPanel'
 import { RetiredFilesPanel } from '../components/RetiredFiles'
 import { AzureViewsGitPanel } from '../components/AzureViewsGit'
 import { AzureConnections } from '../components/AzureConnections'
@@ -67,6 +66,9 @@ import type { Access } from '../useAccess'
 import type { PageProps } from './types'
 import { sectionsFor, shownSettingsTab, subSectionsFor, subSectionsKey, type AdminTab, type SettingsTab } from '../settingsTabs'
 import { SectionTabs, type Section } from '../components/SectionTabs'
+import { HolidayCalendar } from '../components/HolidayCalendar'
+import { sharedSettingsWait } from '../planningLock'
+import { LeaveCalendarPanel } from '../components/LeaveCalendarPanel'
 import { RecordsSetupPanel } from '../components/RecordsSetupPanel'
 // RCF-06: the field editor of a kind and the records' code, loaded when a kind's section or its ⚙ is opened (NFR-08).
 const RecordFieldsPanel = lazy(() => import('../components/RecordFieldsPanel').then((module) => ({ default: module.RecordFieldsPanel })))
@@ -74,9 +76,12 @@ const RecordFieldsPanel = lazy(() => import('../components/RecordFieldsPanel').t
 // BRD-02: the broadcasts setup, loaded when its section is opened (NFR-08).
 // UI-52: Admin → Design defaults, loaded when opened.
 const DesignDefaultsPage = lazy(() => import('../components/DesignDefaultsPage').then((module) => ({ default: module.DesignDefaultsPage })))
+// NAV-109: Home and pins per role.
+const RoleHomePanel = lazy(() => import('../components/RoleHomePanel').then((module) => ({ default: module.RoleHomePanel })))
 const AppLocationPanel = lazy(() => import('../components/AppLocationPanel').then((module) => ({ default: module.AppLocationPanel })))
 const GitHistoryPanel = lazy(() => import('../components/GitHistoryPanel').then((module) => ({ default: module.GitHistoryPanel })))
 const BackupPanel = lazy(() => import('../components/BackupPanel').then((module) => ({ default: module.BackupPanel })))
+const WindchillReminderPanel = lazy(() => import('../components/WindchillReminderPanel').then((module) => ({ default: module.WindchillReminderPanel })))
 const BroadcastsPanel = lazy(() => import('../components/BroadcastsPanel').then((module) => ({ default: module.BroadcastsPanel })))
 const RecordFeatureEpicPanel = lazy(() => import('../components/RecordFeatureEpicPanel').then((module) => ({ default: module.RecordFeatureEpicPanel })))
 import { recordKinds, type RecordKindKey } from '../recordsSetup'
@@ -96,7 +101,7 @@ const shortMonthName = (month: string) => new Intl.DateTimeFormat('en', { month:
 
 // The Windchill host and views setup is hidden (Windchill exports are imported under Release Details instead).
 // Everyone sets up their own connections and tokens here; the shared sections need the role right to manage them.
-export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, git, access, featureSetup, epicSetup, sharedLists, setupSteps = [], onSearch = () => undefined, monthlyPack, history, loadEverything, onOpenBoard, tab: requested, onOpenTab, look, pagesMenu, listsOwner = false, only, alone, pageNameOf, linkPages }: PageProps & { adminDraft?: import('../settingsTabs').AdminDraft; clearAdminDraft?: () => void; linkPages?: LinkPage[]; only?: PageSettingsOnly; alone?: 'people'; pageNameOf?: (key: string) => string | null; pagesMenu?: ReactNode; listsOwner?: boolean; look?: { startView: StartView; onStartView: (view: StartView) => void; onCustomizeMenu: () => void }; tab: SettingsTab; onOpenTab: (tab: SettingsTab, section?: string) => void; azure: AzureWorkspace; git: GitStorage; access: Access; featureSetup: FeatureSetup; epicSetup: EpicSetupStore; sharedLists?: SharedListsEnv; setupSteps?: SetupStep[]; onSearch?: () => void; monthlyPack: MonthlyPackStore; history: HistoryStore; loadEverything: () => Promise<{ loaded: string[]; failed: string[] }> | null; onOpenBoard: () => void }) {
+export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, git, access, featureSetup, epicSetup, sharedLists, setupSteps = [], onSearch = () => undefined, monthlyPack, history, loadEverything, onOpenBoard, tab: requested, onOpenTab, look, pagesMenu, listsOwner = false, only, alone, pageNameOf, linkPages, roleHome, personalViews, windchill, my }: PageProps & { my?: import('../useMyWork').MyWork; windchill?: import('../useWindchill').WindchillWorkspace; roleHome?: import('../components/RoleHomePanel').RoleHomeEnv; personalViews?: import('../usePersonalViews').PersonalViewsStore; adminDraft?: import('../settingsTabs').AdminDraft; clearAdminDraft?: () => void; linkPages?: LinkPage[]; only?: PageSettingsOnly; alone?: 'people'; pageNameOf?: (key: string) => string | null; pagesMenu?: ReactNode; listsOwner?: boolean; look?: { startView: StartView; onStartView: (view: StartView) => void; onCustomizeMenu: () => void }; tab: SettingsTab; onOpenTab: (tab: SettingsTab, section?: string) => void; azure: AzureWorkspace; git: GitStorage; access: Access; featureSetup: FeatureSetup; epicSetup: EpicSetupStore; sharedLists?: SharedListsEnv; setupSteps?: SetupStep[]; onSearch?: () => void; monthlyPack: MonthlyPackStore; history: HistoryStore; loadEverything: () => Promise<{ loaded: string[]; failed: string[] }> | null; onOpenBoard: () => void }) {
   const [everything, setEverything] = useState<{ busy: boolean; loaded?: string[]; failed?: string[] }>({ busy: false })
   // GIT-33, GIT-34: Load everything runs as the background job of the forced load (Jobs done); one at a time.
   const loadJobRunning = useSyncExternalStore(subscribeJobs, anyLoadRunning)
@@ -106,10 +111,11 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
   const recordsEnv = useRecordsSetupEnv()
   // BKL-57: the Features that track hours per User Story (story-hours.json).
   const storyHours = useStoryHoursStore()
-  const [reason, setReason] = useState('Approved operational extension')
   const [capacityMessage, setCapacityMessage] = useState('')
   const [capacityEdit, setCapacityEdit] = useState<CapacityPart | null>(null)
   const capacity = capacityContext(store.state)
+  // SET-81: what this browser or a backup holds; with Git, what was last loaded from it.
+  const replaced = git.connected && git.replacedValues.length && !git.dirty ? git.replacedValues : replacedCapacityValues(store.state.capacitySettings)
   const lockNow = useNow(60000)
   const profiles = capacity.profiles ?? {}
   // Resources (CAP-29…CAP-31): Time Writing people with their figures, plus everyone else who can be given a region and role.
@@ -140,7 +146,7 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
   const counted = monthModel.people.filter((person) => person.name !== 'Unassigned')
   const sumOf = (pick: (person: typeof counted[number]) => number) => counted.reduce((sum, person) => sum + pick(person), 0)
   const removedNames = Object.entries(profiles).filter(([, profile]) => profile.removed).map(([name]) => name).sort((a, b) => a.localeCompare(b))
-  const unmapped = resources.filter((person) => !profiles[person.name]?.region).map((person) => person.name)
+  const unmapped = resources.filter((person) => !profileOf(person.name, capacity)?.region).map((person) => person.name)
   const names = resources.map((person) => person.name)
 
   // Managers typed in by name because they have no Time Writing Tasks (not on the board): offered to everyone too.
@@ -174,7 +180,7 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
   const noteOf = (person: typeof allResources[number]) => person.months ? `${person.months} ${person.months === 1 ? 'month' : 'months'} · ${person.firstMonth === person.lastMonth ? shortMonthName(person.firstMonth) : `${shortMonthName(person.firstMonth)} – ${shortMonthName(person.lastMonth)}`}`
     : `${teamNames.has(person.name) || person.sources.includes('team') ? 'Team member' : 'Assigned To in Azure DevOps'} · no Time Writing yet`
   const entryOf = (name: string, inAzure: boolean, note?: string): PersonEntry => {
-    const profile = profiles[name] ?? {}, email = emailOf(name)
+    const profile = profileOf(name, capacity) ?? {}, email = emailOf(name)
     return { name, email, emailSaved: Boolean(email) && !emailOfName.has(name), roles: appRolesOf(email), grants: email ? access.policy?.grants?.[email] ?? [] : [], profile, status: personStatus(profile, inAzure, utcToday()), note }
   }
   const listedNames = new Set(resources.map((person) => person.name))
@@ -186,7 +192,9 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
   // PAL-02: the person's work email (by name) and Azure DevOps name (by email) for the log entries.
   const nameOfEmail = new Map([...emailOfName.entries()].map(([name, email]) => [email, name] as const))
   const named = { emailOf: (name: string) => emailOf(name), nameOf: (email: string) => nameOfEmail.get(email) }
-  const audit = (entity: string, entityId: string, detail: string) => store.update((draft) => { draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity, entityId, detail: detail.slice(0, 2000) }); return draft })
+  const audit = (entity: string, entityId: string, detail: string) => store.update((draft) => { draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: auditActor(), action: 'Update', entity, entityId, detail: detail.slice(0, 2000) }); return draft })
+  // CAP-68: a profile saved under another spelling of the name is changed there, never written a second time.
+  const savedAs = (name: string) => profileKeyOf(name, capacity) ?? name
   const profilesNow = () => normalizeProfiles(store.state.resourceProfiles)
   // CON-131: access.save checks the Tool Owner rule (CON-93) and that the saver keeps “Manage access”; PAL-04: one commit.
   async function saveRoles(chosenFor: { name: string; email?: string }[], chosen: Role[]) {
@@ -200,7 +208,7 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
   async function savePeopleProfiles(names: string[], patch: Partial<ResourceProfile>, detail: string) {
     if (peopleReason) throw new Error(peopleReason)
     const base = profilesNow()
-    await git.savePeople({ message: `People & access: ${detail}`, profiles: { base, mine: patchProfiles(base, names, patch) }, ...named })
+    await git.savePeople({ message: `People & access: ${detail}`, profiles: { base, mine: patchProfiles(base, names.map(savedAs), patch) }, ...named })
     audit('Resource', names.length === 1 ? names[0] : `${names.length} people`, detail)
   }
   // CAP-59, PAL-04: the drawer, Mark as left… and Not part of the team — the profile and the roles in ONE commit.
@@ -208,7 +216,7 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
     const changesProfile = Object.keys(patch).length > 0
     if (changesProfile && peopleReason) throw new Error(peopleReason)
     const base = profilesNow()
-    const profilesPart = changesProfile ? { profiles: { base, mine: patchProfiles(base, [person.name], patch) } } : {}
+    const profilesPart = changesProfile ? { profiles: { base, mine: patchProfiles(base, [savedAs(person.name)], patch) } } : {}
     const roles = chosen ? setRolesFor(access.policy ?? defaultPolicy(access.email), [person], chosen) : null
     // RIN-03: the person's own Insights rights, in the same access.json save (and commit) as their roles.
     const granted = given && person.email ? withGrants(roles?.policy ?? access.policy ?? defaultPolicy(access.email), person.email, given) : null
@@ -259,17 +267,9 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
     store.update((draft) => {
       const now = new Date().toISOString()
       draft.capacitySettings = normalizeCapacitySettings(change(normalizeCapacitySettings(draft.capacitySettings)))
-      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: now, actor: 'u-owner', action: 'Update', entity: 'PeriodControl', entityId: month, detail: reason ? `${detail} — ${reason}` : detail })
+      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: now, actor: auditActor(), action: 'Update', entity: 'PeriodControl', entityId: month, detail })
       return draft
     })
-  }
-  function setMonthLock(patch: Partial<MonthLock>, detail: string) {
-    setLocks((settings) => {
-      const current = settings.monthLocks?.[month] ?? {}
-      const next: MonthLock = { ...current, ...patch, ...(reason ? { reason } : {}), updatedAt: new Date().toISOString(), updatedBy: access.email || 'Settings' }
-      for (const key of Object.keys(patch) as (keyof MonthLock)[]) if (patch[key] === undefined) delete next[key]
-      return { ...settings, monthLocks: { ...(settings.monthLocks ?? {}), [month]: next } }
-    }, detail)
   }
 
   // CAP-41/42: the custom calculation profiles and the default profile, shared in Git and audited.
@@ -277,7 +277,18 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
     if (only?.blocked) return // SET-53: View as — a ⚙ pop-up is read only, nothing is written
     store.update((draft) => {
       draft.capacitySettings = normalizeCapacitySettings({ ...normalizeCapacitySettings(draft.capacitySettings), calculationProfiles: profiles, defaultProfileId: defaultId, defaultChosenWithV3: true })
-      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'CapacitySettings', entityId: 'calculation-profiles', detail: detail.slice(0, 2000) })
+      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: auditActor(), action: 'Update', entity: 'CapacitySettings', entityId: 'calculation-profiles', detail: detail.slice(0, 2000) })
+      return draft
+    })
+  }
+
+  // CAP-36: Standard Hours, kept with the capacity settings.
+  function saveStandardHours(lines: StandardHourLine[]) {
+    if (only?.blocked) return // SET-53
+    store.update((draft) => {
+      const next = normalizeCapacitySettings({ ...normalizeCapacitySettings(draft.capacitySettings), standardHours: lines })
+      draft.capacitySettings = next
+      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: auditActor(), action: 'Update', entity: 'CapacitySettings', entityId: 'standard-hours', detail: `Standard Hours ${standardHoursTotal(next.standardHours)}h: ${(next.standardHours ?? []).map((line) => `${line.label} ${line.hours}h`).join(', ') || 'none'}`.slice(0, 2000) })
       return draft
     })
   }
@@ -287,7 +298,7 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
     if (only?.blocked) return // SET-53: View as — a ⚙ pop-up is read only, nothing is written
     store.update((draft) => {
       draft.capacitySettings = normalizeCapacitySettings({ ...normalizeCapacitySettings(draft.capacitySettings), profileTerms: terms })
-      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'CapacitySettings', entityId: 'profile-terms', detail: detail.slice(0, 2000) })
+      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: auditActor(), action: 'Update', entity: 'CapacitySettings', entityId: 'profile-terms', detail: detail.slice(0, 2000) })
       return draft
     })
   }
@@ -297,7 +308,7 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
     if (only?.blocked) return // SET-53: View as — a ⚙ pop-up is read only, nothing is written
     store.update((draft) => {
       draft.capacitySettings = normalizeCapacitySettings({ ...normalizeCapacitySettings(draft.capacitySettings), bucketRules: rules })
-      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'CapacitySettings', entityId: 'bucket-rules', detail: detail.slice(0, 2000) })
+      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: auditActor(), action: 'Update', entity: 'CapacitySettings', entityId: 'bucket-rules', detail: detail.slice(0, 2000) })
       return draft
     })
   }
@@ -307,7 +318,7 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
     if (only?.blocked) return // SET-53: View as — a ⚙ pop-up is read only, nothing is written
     store.update((draft) => {
       draft.capacitySettings = normalizeCapacitySettings({ ...normalizeCapacitySettings(draft.capacitySettings), insightThresholds: thresholds })
-      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'CapacitySettings', entityId: 'insight-thresholds', detail: detail.slice(0, 2000) })
+      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: auditActor(), action: 'Update', entity: 'CapacitySettings', entityId: 'insight-thresholds', detail: detail.slice(0, 2000) })
       return draft
     })
   }
@@ -318,7 +329,7 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
     if (only?.blocked || access.viewingAs || !can('capacity.rules')) return
     store.update((draft) => {
       draft.capacitySettings = normalizeCapacitySettings({ ...normalizeCapacitySettings(draft.capacitySettings), connectionSpeed: thresholds })
-      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'CapacitySettings', entityId: 'connection-speed', detail: detail.slice(0, 2000) })
+      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: auditActor(), action: 'Update', entity: 'CapacitySettings', entityId: 'connection-speed', detail: detail.slice(0, 2000) })
       return draft
     })
   }
@@ -333,7 +344,7 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
     store.update((draft) => {
       const next = applyCapacityPart(draft.capacitySettings, part, input)
       draft.capacitySettings = next.settings
-      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: now, actor: 'u-owner', action: 'Update', entity: 'CapacitySettings', entityId: 'capacity', detail: next.detail })
+      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: now, actor: auditActor(), action: 'Update', entity: 'CapacitySettings', entityId: 'capacity', detail: next.detail })
       return draft
     })
     setCapacityMessage(`${settingsCatalogue[part].label} saved here. Save to Git (bar below) so everyone gets it.`)
@@ -345,7 +356,7 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
     const now = new Date().toISOString()
     store.update((draft) => {
       draft.capacitySettings = normalizeCapacitySettings({ ...normalizeCapacitySettings(draft.capacitySettings), sharedTime: rules })
-      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: now, actor: 'u-owner', action: 'Update', entity: 'CapacitySettings', entityId: 'shared-time', detail })
+      draft.audits.unshift({ id: crypto.randomUUID(), timestamp: now, actor: auditActor(), action: 'Update', entity: 'CapacitySettings', entityId: 'shared-time', detail })
       return draft
     })
     setCapacityMessage(`${detail}. Save to Git (bar above) so everyone gets it.`)
@@ -364,11 +375,15 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
   const sees = (action: Action) => can(action) || (action === 'lists.manage' && listsOwner)
   // SET-43: a section with sub-sections shows them as a second row of tabs (remembered as 'page:section'); the node of a
   // sub-section is nodes['section:sub'].
+  // CON-265: in View as the sections that change the shared planning data are read only, as in the ⚙ pop-ups (SET-53).
+  const viewAsReason = access.viewingAs ? viewAsBlocked : ''
+  const viewed = (page: AdminTab, node: ReactNode) => !viewAsReason || !['connections', 'capacity'].includes(page) ? node
+    : <><Notice tone="info">{viewAsReason}</Notice><fieldset disabled className="plain-fieldset">{node}</fieldset></>
   const sections = (page: AdminTab, nodes: Record<string, ReactNode>): Section[] => sectionsFor(page, sees).map((section) => {
     const children = subSectionsFor(page, section.key, sees)
     return { key: section.key, label: section.label, scope: section.scope, node: section.children?.length
-      ? <SectionTabs page={subSectionsKey(page, section.key)} label={`${section.label} sections`} sections={children.map((child) => ({ key: child.key, label: child.label, node: nodes[`${section.key}:${child.key}`] }))} />
-      : nodes[section.key] }
+      ? <SectionTabs page={subSectionsKey(page, section.key)} label={`${section.label} sections`} sections={children.map((child) => ({ key: child.key, label: child.label, node: viewed(page, nodes[`${section.key}:${child.key}`]) }))} />
+      : viewed(page, nodes[section.key]) }
   })
   const connection = (part: 'mapping' | 'bulk' | 'views' | 'sample', extra: Partial<Parameters<typeof AzureConnections>[0]> = {}) => <AzureConnections section={part} azure={azure} store={store} git={git} onOpenBoard={onOpenBoard} canManage={can('streams.options')} canManageStreams={access.canManageStreams} {...extra} />
   const gitBar = <div className="shared-time-panel"><GitSyncBar git={git} /></div>
@@ -379,7 +394,7 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
   const releaseClass = only?.setting === 'releaseClass' ? only.stream : undefined
   // The panels of each Admin page by section — shown here; a page's ⚙ pop-up shows one setting's editor of them (`only`).
   // SET-55: Git storage (with GIT-37's Load everything from Git) is shown in My settings → Connections.
-  const gitStorage = <>{git.connected && <Panel className="connection-panel load-everything-panel" eyebrow="GIT" title="Load everything from Git" info="Loads everything shared through Git at once: planning data, the connection setup, on-prem view data, Windchill exports, access roles and the Feature setup. Data here is replaced only by newer data from Git; connections you changed here are kept."
+  const gitStorage = <>{git.connected && <Panel className="connection-panel load-everything-panel" eyebrow="GIT" title="Load everything from Git" info="Loads all shared data from Git. Only newer data replaces what is here."
         action={<button type="button" className="primary" disabled={loadJobRunning || git.isSample} onClick={() => { const done = loadEverything(); if (!done) return; setEverything({ busy: true }); void done.then((result) => setEverything({ busy: false, ...result })) }}>{loadJobRunning ? 'Loading in the background…' : 'Load everything from Git'}</button>}>
         {git.isSample && <Notice tone="warning">Synthetic sample data is loaded: loading from Git is disabled.</Notice>}
         {loadJobRunning && <Notice tone="info" className="load-job-running">A load from Git is running in the background — follow it in Background jobs (top bar); you can go on working.</Notice>}
@@ -397,7 +412,7 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
       // SET-29, AR-141: Other views, with each read-only view's work items by type in its row (no Read-only sources section).
       views: <>{connection('views', { canRemoveForEveryone: access.canManageStreams, canAssignOtherViews: can('storage.shared'), people: Object.keys(access.policy?.members ?? {}).sort(), viewingAs: Boolean(access.viewingAs) })}<RoleStarterViewsPanel git={git} azure={azure} admin={can('storage.shared')} viewingAs={Boolean(access.viewingAs)} /></>,
       // Connections in Git.
-      shared: <><RetiredFilesPanel git={git} viewingAs={Boolean(access.viewingAs)} toolOwner={access.rights.roles.includes('Tool Owner')} staleQeEpics={([['DP', dpBulk], ['IOCC', ioccBulk]] as const).flatMap(([stream, id]) => id && needsQePage(chooseSetup(featureSetup.setups, id, true).setup) ? [`Epic #${id} (${streamLabel(stream)})`] : [])} /><AzureViewsGitPanel git={git} azure={azure} /></>,
+      shared: <><RetiredFilesPanel git={git} viewingAs={Boolean(access.viewingAs)} toolOwner={access.rights.roles.includes('Tool Owner')} /><AzureViewsGitPanel git={git} azure={azure} cleanUpBlocked={access.viewingAs ? viewAsReason : access.canManageStreams ? '' : 'Back up and remove all needs “Change the stream mapping” (Tool Owner).'} /></>,
       // HIS-01: Historical hours.
       history: <HistoryPanel history={history} git={git} items={azure.items} profileNames={Object.keys(capacityContext(store.state).profiles ?? {})} editable={git.connected && !git.readOnly && !git.isSample} importedBy={access.email} />,
       // GIT-67, GIT-68: the Git history.
@@ -409,16 +424,24 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
     pages: {
       // PGB-12: the menu groups, the added pages and the row locks.
       menu: pagesMenu,
+      ...(roleHome && personalViews ? { rolehome: <Suspense fallback={<p className="muted" role="status">Loading Home and pins per role…</p>}><RoleHomePanel env={roleHome} views={personalViews} by={nameOf(azure.items, azure.creatorEmail)} blocked={!git.connected ? 'Connect Git storage first: this is shared through Git.' : git.readOnly ? 'View only: your Git token can read but not save.' : git.isSample ? 'Synthetic sample data is loaded: nothing is saved to Git.' : access.viewingAs ? 'Read only while viewing as someone else.' : can('layout.defaults') ? '' : 'Your role may not change what everyone sees (“Table, chart and page defaults”).'} /></Suspense> } : {}),
       pack: <MonthlyPackSetupPanel pack={monthlyPack} git={git} items={azure.items} />,
-      broadcasts: <Suspense fallback={<p className="muted" role="status">Loading the broadcasts…</p>}><BroadcastsPanel viewingAs={Boolean(access.viewingAs)} draft={adminDraft === 'broadcastDraft' && can('broadcast.manage')} clearDraft={clearAdminDraft} git={git} by={nameOf(azure.items, azure.creatorEmail)} people={peopleEntries.map((entry) => entry.name)} linkPages={linkPages} /></Suspense>,
+      broadcasts: <Suspense fallback={<p className="muted" role="status">Loading the reminders…</p>}>{can('broadcast.manage') && <BroadcastsPanel viewingAs={Boolean(access.viewingAs)} draft={adminDraft === 'broadcastDraft' && can('broadcast.manage')} clearDraft={clearAdminDraft} git={git} by={nameOf(azure.items, azure.creatorEmail)} people={peopleEntries.map((entry) => entry.name)} linkPages={linkPages} />}{windchill && can('windchill.import') && <WindchillReminderPanel windchill={windchill} git={git} people={peopleEntries.map((entry) => entry.name)} />}</Suspense>,
       // MOV-02: where the app lives — the Tool Owner ("Manage pages and menu groups") only.
       location: <Suspense fallback={<p className="muted" role="status">Loading the app address…</p>}><AppLocationPanel git={git} by={nameOf(azure.items, azure.creatorEmail)} canEdit={!git.connected ? 'Connect Git storage first: the app address is shared through Git.' : git.readOnly ? 'View only: your Git token can read but not save.' : git.isSample ? 'Synthetic sample data is loaded: nothing is saved to Git.' : access.viewingAs ? 'Read only while viewing as someone else.' : canManagePages(access.policy, access.rights) ? '' : 'Only the Tool Owner (“Manage pages and menu groups”) sets where the app lives.'} /></Suspense>,
       // REC-08: the setup of each kind of the shared records (SET-43 sub-sections).
       // RCF-06: under it the kind's fields (its manage permission), loaded on demand.
       ...(recordsEnv ? Object.fromEntries(recordKinds.map((kind) => [`records:${kind}`, <Fragment key={kind}><RecordsSetupPanel kind={kind} env={recordsEnv} /><Suspense fallback={<p className="muted" role="status">Loading the fields…</p>}><RecordFieldsPanel kind={kind} env={recordsEnv} />{kind !== 'risks' && <RecordFeatureEpicPanel kind={kind} env={recordsEnv} items={azure.items} />}</Suspense></Fragment>])) : {}),
     } as Record<string, ReactNode>,
+    // CAP-154: the page Holiday and Leave Calendar.
+    calendars: {
+      holidays: <HolidayCalendar store={store} month={month} azure={azure} git={git} access={access} />,
+      leave: my && <LeaveCalendarPanel store={store} month={month} azure={azure} my={my} access={access} settingsWait={sharedSettingsWait(git, store.state.capacitySettings)} />,
+    } as Record<string, ReactNode>,
     capacity: {
-      capacity: <>{can('capacity.settings') && <Panel eyebrow="CAPACITY" title="Capacity and absence" info="Used by the Dashboard to compute available hours and utilization. Saved with the planning data in Git (with the holidays and common activities), so everyone who loads from Git gets the same settings.">
+      capacity: <>{can('capacity.settings') && <Panel eyebrow="CAPACITY" title="Capacity and absence" info="Used for available hours and utilization. Saved in Git for everyone.">
+        {/* SET-81: stored values that were not valid, with the value used instead. */}
+        {replaced.length > 0 && <Notice tone="warning">{replacedText(replaced)}. {git.connected && !git.dirty ? 'The values come from Git: save a correct value there with Edit… below.' : 'Set a correct value with Edit… below.'}</Notice>}
         {/* CAP-34 (moved here from People, CAP-61): who counts in the month's capacity, and the regional holidays. */}
         {resources.length > 0 && <Notice tone="info"><strong>Capacity in {monthName(month)}: {counted.length} {counted.length === 1 ? 'person' : 'people'}, {formatHours(sumOf((person) => person.available))}h available</strong> = {formatHours(sumOf((person) => person.funded))}h Funded Hours − {formatHours(sumOf((person) => person.absence))}h absence (PTO, sick, unplanned leave, public holidays, other absence){sumOf((person) => person.standardDeductions ?? 0) > 0 ? ` − ${formatHours(sumOf((person) => person.standardDeductions ?? 0))}h standard deductions` : ''}. Actual utilization = Total actual (project work, training, other NPRA, common activities) ÷ Available hours. <Info label="Who counts">Counted: everyone with a {monthName(month)} Time Writing Task (absence included), employed that month (Time tracking started / Left on), not removed. Per person: working days employed × {capacity.hoursPerDay}h (Funded Hours), less absence, the public holidays of their region and the standard deductions when set; never below 0. The team total is the sum.<br />{counted.map((person) => `${person.name} ${formatHours(person.available)}h`).join(' · ') || 'Nobody yet.'}{monthModel.people.some((person) => person.name === 'Unassigned') ? ' · Tasks without an assignee (Unassigned) are not in this total.' : ''}</Info></Notice>}
         {resources.length > 0 && <Notice tone={unmapped.length ? 'warning' : 'info'}>
@@ -436,45 +459,29 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
         {/* CAP-57: the Capacity roles. */}
         {(can('capacity.settings') || can('people.capacityRoles')) && gitBar}
         {can('people.capacityRoles') && capacityRolesPanel}</>,
-      profiles: <>{gitBar}<CalculationProfilesPanel settings={capacity} canEdit={can('capacity.settings')} onSave={saveProfiles} onSaveTerms={saveProfileTerms} /></>,
+      profiles: <>{gitBar}<CalculationProfilesPanel settings={capacity} canEdit={can('capacity.settings')} onSave={saveProfiles} onSaveTerms={saveProfileTerms} onSaveStandard={saveStandardHours} /></>,
       // Hour classification: the Bucket rules (CAP-46) and the Holidays and common activities.
       classification: <>{gitBar}{can('capacity.rules') && bucketRulesPanel}{can('capacity.time') && sharedTimePanel}</>,
       // Thresholds: the Insight thresholds (CAP-47); the Overloaded / Has capacity bands stay with the capacity settings.
       thresholds: <>{gitBar}<InsightThresholdsPanel settings={capacity} canEdit={can('capacity.rules')} onSave={saveInsightThresholds} />{/* SPD-05: below the Insight thresholds. */}<ConnectionSpeedThresholdsPanel settings={capacity} onSave={saveSpeedThresholds} viewingAs={Boolean(access.viewingAs)} /></>,
       // Month locks (MON-21…MON-24).
-      locks: <Panel eyebrow="MONTH LOCKS" title={`Locks of ${monthName(month)}`} info={<ul><li>Every month has its own last days to update: the plan of the month and its actuals. The day itself is still open; the month locks from the next day (the day ends at midnight UTC, the same moment for everyone).</li><li>Without a date of its own, a month uses the default days below — e.g. the November plan can be updated until 5 November (locked from 6 November), November actuals until 4 December (locked from 5 December).</li><li>Lock now locks a month before its date; to reopen a locked month, set a later last day. Saved with the planning data in Git, so everyone sees the same locks.</li></ul>}>
-        <GitSyncBar git={git} />
-        <div className="lock-defaults">
-          <label>Last day to update the plan<input type="number" min={1} max={28} value={capacity.planLockDay ?? defaultPlanLockDay} onChange={(event) => { const day = Number(event.target.value); if (day >= 1 && day <= 28) setLocks((settings) => ({ ...settings, planLockDay: day }), `Default planning lock day = ${day}`) }} /><small className="muted">of the month (every month without its own date); locked from the next day</small></label>
-          <label>Last day to update actuals<input type="number" min={1} max={28} value={capacity.actualsLockDay ?? defaultActualsLockDay} onChange={(event) => { const day = Number(event.target.value); if (day >= 1 && day <= 28) setLocks((settings) => ({ ...settings, actualsLockDay: day }), `Default actuals lock day = ${day}`) }} /><small className="muted">of the next month; locked from the next day</small></label>
-        </div>
-        <label>Reason for change<textarea value={reason} onChange={(event) => setReason(event.target.value)} /></label>
-        {([['planning', 'Planning', planLockDate(capacity, month), planningLocked(capacity, month, lockNow), 'planOn', 'planLocked'], ['actuals', 'Actuals', actualsLockDate(capacity, month), actualsLocked(capacity, month, lockNow), 'actualsOn', 'actualsLocked']] as const).map(([kind, label, date, locked, dateKey, flagKey]) => {
-          const own = capacity.monthLocks?.[month]
-          return <div className="control-card" key={kind}><div><strong>{label} of {monthName(month)}</strong><p>Last day to update: {formatDate(date)}{own?.[dateKey] ? ' (date of this month)' : ' (default)'}{own?.[flagKey] ? ' · locked early' : ''}</p></div>
-            <Pill tone={locked ? 'locked' : 'open'}>{locked ? 'Locked' : 'Open'}</Pill>
-            <label>Last day to update<input type="date" aria-label={`${label} last day to update of ${monthName(month)}`} value={date} onChange={(event) => event.target.value && setMonthLock({ [dateKey]: event.target.value }, `${label} of ${month} locks after ${event.target.value}`)} /></label>
-            {own?.[dateKey] && <button type="button" className="ghost" onClick={() => setMonthLock({ [dateKey]: undefined }, `${label} of ${month}: default lock date`)}>Use default</button>}
-            <button type="button" className="primary" onClick={() => setMonthLock({ [flagKey]: own?.[flagKey] ? undefined : true }, `${label} of ${month} ${own?.[flagKey] ? 'no longer locked early' : 'locked now'}`)}>{own?.[flagKey] ? 'Undo early lock' : 'Lock now'}</button>
-          </div>
-        })}
-      </Panel>,
+      locks: <MonthLocksPanel capacity={capacity} month={month} now={lockNow} git={git} by={access.email} onSave={setLocks} />,
     } as Record<string, ReactNode>,
     resources: {
       people: <PeoplePanel entries={peopleEntries} names={names} outside={outside} defaultRole={access.policy?.defaultRole ?? null} defaultJoinedOn={capacity.defaultJoinedOn} accessReason={accessReason} accessOnly={accessOnly}
         saveReason={peopleReason} split={splitOffer ? { onMove: () => void moveToParts(), busy: splitting } : undefined} log={peopleLog} namesOf={(name) => [profileKeyOf(name, capacity)].filter((key): key is string => Boolean(key) && key !== name)}
         teamError={team?.error} readTeam={{ disabled: azure.isSample || !azure.config || !azure.pat, onClick: () => setTeamRead((count) => count + 1) }}
         source={<>
-          <p>Names and work emails come from Azure DevOps: the members of the team <strong>{azure.config?.team || '(Time Writing connection)'}</strong> and everyone Assigned To a work item. To add someone, add them to the Azure DevOps team (or assign them a work item), then refresh.</p>
+          <p>Names and work emails come from Azure DevOps: the members of the team <strong>{azure.config?.team || '(Time Writing connection)'}</strong> and everyone Assigned To a work item. To add someone, add them to the Azure DevOps team, then refresh.</p>
           <p className="people-team-status">{azure.isSample ? 'Sample data: the Azure DevOps team is not read; the people Assigned To in the sample are listed.'
-            : !azure.config || !azure.pat ? 'Set up the Time Writing connection (Admin → Streams) to read the team; until then the people Assigned To in the fetched work are listed.'
+            : !azure.config || !azure.pat ? 'Set up the Time Writing connection (Admin → Streams) to read the team.'
             : team?.error ? `The team was not read: ${team.error}. The PAT needs Project and Team (Read); the people Assigned To in the fetched work are listed.`
             : team ? `${team.members.length} team member${team.members.length === 1 ? '' : 's'} read from ${azure.config.team}.` : 'Reading the team from Azure DevOps…'}</p>
         </>}
         saves={{ profiles: savePeopleProfiles, roles: saveRoles, person: savePerson, defaultJoined: setDefaultJoined, link: linkPeopleProfile }}
         linkTargets={names.filter((name) => !profileOf(name, capacity)?.joinedOn).map((name) => ({ name, profile: profileOf(name, capacity) }))} />,
       // CON-134 (AR-011): Role rights with "Access for emails not in Azure DevOps".
-      rights: <AccessPanel access={access} git={git} people={people} accessOnly={accessOnly} blocked={saveBlocked(saveState, false)} />,
+      rights: <AccessPanel access={access} git={git} people={people} accessOnly={accessOnly} teamLoading={Boolean(teamKey) && team?.key !== teamKey} blocked={saveBlocked(saveState, false)} />,
       // PAL-08…PAL-10: the Change log (managers only, PAL-06); Fill the log from Git history… for the Tool Owner.
       log: canSeeLog ? <ChangeLogPanel log={peopleLog} git={git} fill={{ show: access.canManageStreams, blocked: saveBlocked(saveState, false) }} /> : null,
     } as Record<string, ReactNode>,
@@ -545,9 +552,10 @@ export function AdminPage({ adminDraft, clearAdminDraft, store, month, azure, gi
       { key: 'remember', label: 'Tabs and filters', scope: 'you', node: <RememberPanel /> },
     ]} />}
     {tab === 'pages' && <SectionTabs page="pages" sections={sections('pages', nodes.pages)} />}
-    {tab === 'design' && <Suspense fallback={<p className="muted" role="status">Loading the design defaults…</p>}><DesignDefaultsPage store={store} git={git} canEdit={can('layout.defaults')} by={nameOf(azure.items, azure.creatorEmail)} can={sees} /></Suspense>}
+    {tab === 'design' && <Suspense fallback={<p className="muted" role="status">Loading the design defaults…</p>}><DesignDefaultsPage store={store} git={git} canEdit={can('layout.defaults') && !viewAsReason} blocked={viewAsReason} by={nameOf(azure.items, azure.creatorEmail)} can={sees} /></Suspense>}
     {tab === 'resources' && !can('people.edit') && <Notice tone="info">People are edited by roles allowed “Edit people” (Role rights).</Notice>}
     {tab === 'capacity' && <SectionTabs page="capacity" sections={sections('capacity', nodes.capacity)} />}
+    {tab === 'calendars' && <SectionTabs page="calendars" sections={sections('calendars', nodes.calendars)} />}
     {tab === 'resources' && <SectionTabs page="resources" sections={sections('resources', nodes.resources)} />}
     {tab === 'epics' && <SectionTabs page="epics" sections={sections('epics', nodes.epics)} />}
     {tab === 'mappings' && <SectionTabs page="mappings" sections={sections('mappings', nodes.mappings)} />}

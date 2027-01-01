@@ -103,7 +103,8 @@ test('TC-LST-09: the QE list from an Azure DevOps team — created, used in a co
   await dialog.waitFor({ state: 'detached' })
   await until(() => listsFile(gh)?.lists.length === 1, 'the list saved to Git')
   const created = listsFile(gh).lists[0]
-  assert.deepEqual([created.id, created.name, created.source], ['qe-team', 'QE team', { kind: 'azure-team', server: 'https://dev.azure.com/example', project: 'Project', team: 'QE Team' }])
+  assert.match(created.id, /^qe-team-[a-z0-9]{6}$/)
+  assert.deepEqual([created.name, created.source], ['QE team', { kind: 'azure-team', server: 'https://dev.azure.com/example', project: 'Project', team: 'QE Team' }])
   assert.deepEqual(created.items, [{ name: 'Ana Silva', id: 'a1a1a1a1-0000-4000-8000-00000000000a' }, { name: 'Ben Okafor', id: 'b2b2b2b2-0000-4000-8000-00000000000b' }, { name: 'Cara Lund', id: 'c3c3c3c3-0000-4000-8000-00000000000c' }])
   assert.doesNotMatch(gh.read('shared-lists.json'), /@/, 'no email in the shared lists file')
   assert.equal(created.log[0].action, 'created')
@@ -128,7 +129,7 @@ test('TC-LST-09: the QE list from an Azure DevOps team — created, used in a co
   await columns.waitFor({ state: 'detached' })
   await until(() => pageFile(gh).columns.length === 2, 'the column saved')
   const auditorId = pageFile(gh).columns[1].id
-  assert.deepEqual(pageFile(gh).columns[1], { id: auditorId, name: 'Auditor', type: 'dropdown', options: ['Ana Silva', 'Ben Okafor', 'Cara Lund'], list: 'team:qe-team' })
+  assert.deepEqual(pageFile(gh).columns[1], { id: auditorId, name: 'Auditor', type: 'dropdown', options: ['Ana Silva', 'Ben Okafor', 'Cara Lund'], list: `team:${created.id}` })
 
   // 3. Pick people in rows (the row form shows the list's names); the Azure DevOps identity id is kept as the key (no email).
   await page.getByRole('button', { name: '＋ Add row' }).click()

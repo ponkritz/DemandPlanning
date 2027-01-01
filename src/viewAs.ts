@@ -36,6 +36,8 @@ export function viewAsPeople(items: Pick<AzureWorkItem, 'assignedTo' | 'assigned
 let viewing = ''
 export function setViewAsGuard(label: string) { viewing = label }
 export const viewingAs = () => viewing
+// CON-265: the reason next to a disabled editor of shared data.
+export const viewAsBlocked = 'Not while viewing as someone else: View as is read-only. Exit View as to make changes.'
 // SMP-07 (SM-833): while the synthetic sample is loaded nothing is written to Git — the one place every Git write passes
 // (gitStorage, gitTrees, planningSplit), so the sample user's Tool Owner rights can never reach the team's repository.
 let sampleLoaded = false

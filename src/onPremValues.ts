@@ -14,10 +14,10 @@ export function onPremValues(sources: Sources, source: string): string[] {
   const known = bySource.get(name.toLowerCase())
   if (known) return known
   const seen = new Map<string, string>()
-  for (const entry of sources) for (const item of entry.items) {
+  all: for (const entry of sources) for (const item of entry.items) {
     const value = fieldOf(item, name)?.trim()
     if (value && value.length <= 255 && !seen.has(value.toLowerCase())) seen.set(value.toLowerCase(), value)
-    if (seen.size >= 500) break
+    if (seen.size >= 500) break all
   }
   const values = [...seen.values()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }))
   bySource.set(name.toLowerCase(), values)

@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { initiativeRecords } from '../aiInitiatives'
 import { runInBackground } from '../backgroundJobs'
 import { DataTable, type DataColumn } from '../components/DataTable'
+import { useFormulaColumns } from '../components/FormulaColumns'
+import type { RawColumn } from '../tableFormulas'
 import { MultiSelect } from '../components/MultiSelect'
 import { ResultTabs } from '../components/ResultTabs'
 import { FieldsInfo, RecordFields, type Lists } from '../components/RecordDialog'
@@ -204,6 +206,10 @@ function AllRecords({ kind, kindKey, azure, store, name, manage, manageReason, f
       </div>
     } },
   ]
+  // QFC-22: the team's own columns, worked out from the fields of each record (Column options → Formula columns…).
+  const raw: RawColumn<RecordItem>[] = columns.filter((column) => column.id !== 'actions').map((column) => { const field = shownFields.find((entry) => column.id === (isBuiltIn(entry.key) ? entry.key : `field:${entry.key}`))
+    return { id: column.id, name: column.label, type: field?.type === 'number' ? 'number' : field?.type === 'date' || column.id === 'at' ? 'date' : 'text', value: (row: RecordItem) => column.value?.(row) } })
+  const formulas = useFormulaColumns({ viewId: spec.key, table: 'records', tableName: `${spec.Many} · All ${many}`, raw, rows })
   const title = `All ${many}`
   const info = `Every ${one} recorded by anyone, with who recorded it. ${spec.statuses ? 'Change… sets how far it is; removed' : `Closed ${many} stay in the list; removed`} ones leave it. The recorder changes their own; the holders of the right in Role rights change anyone’s. The columns are the fields set up for ${many}, in their order.${features?.info ? ` ${features.info}` : ''}`
   // RSK-08: with sample data, without Git storage or while the file cannot be used the panel says so instead of a list.
@@ -218,7 +224,8 @@ function AllRecords({ kind, kindKey, azure, store, name, manage, manageReason, f
       {features?.note}
       {manage && !blocked && moveReason && all.length > 1 && <p className="muted">{moveReason}</p>}
       {gaps.length > 0 && <Notice tone="warning">{gaps.map((gap) => `${gap.count} ${gap.count === 1 ? one : many} without ${gap.field}`).join('; ')}: {gaps.length === 1 ? 'the field is' : 'these fields are'} required now. Fill {gaps.length === 1 ? 'it' : 'them'} with Change… — a change is saved only with every required field filled.</Notice>}
-      <DataTable id={`${spec.key}-page`} columns={columns} rows={rows} rowKey={(entry) => entry.id} exportName={spec.Many} groupFilter oneLine actions={features?.tableAction}
+      {formulas.notices}
+      <DataTable id={`${spec.key}-page`} columns={[...columns.slice(0, -1), ...formulas.columns, columns[columns.length - 1]]} columnsExtra={formulas.columnsExtra} rows={rows} rowKey={(entry) => entry.id} exportName={spec.Many} groupFilter oneLine actions={features?.tableAction}
         onShown={(visible, view) => setShown({ ids: visible.map((entry) => entry.id), ...view })} onRowOpen={(entry, list) => setOpen({ id: entry.id, ids: list.map((item) => item.id) })} rowLabel={(entry) => `Open ${entry.title}`} empty={all.length ? `No ${one} matches the filters.` : `No ${many} are recorded yet.`}
         toolbar={<div className="button-row" role="group" aria-label={`${spec.One} filters`}>
           {filterFields.map((field) => <MultiSelect key={field.key} label={field.label} search inlineLabel options={filterOptions(field, all)} value={chosen[field.key] ?? []} onChange={(value) => setChosen((current) => ({ ...current, [field.key]: value }))} />)}

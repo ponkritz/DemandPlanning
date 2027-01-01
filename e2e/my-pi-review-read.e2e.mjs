@@ -92,7 +92,7 @@ test('TC-PIR-62: My PI Review reads the Discussions again when "PI Review starts
   assert.equal(await text(row('202').locator('.pill').first()), 'Not reviewed')
 
   // TC-PIR-63: 204 could not be read — Not read with Retry; Retry reads it again.
-  const retry = page.getByRole('button', { name: 'Read the Discussion of Feature 204 again' })
+  const retry = page.getByRole('button', { name: 'Retry reading the Discussion of Feature 204' })
   await retry.waitFor()
   assert.equal(await text(row('204').locator('.pill').first()), 'Not read')
   assert.match(await retry.getAttribute('title'), /did not return the Discussion \(503\)/)

@@ -71,7 +71,7 @@ const openJobs = async (page) => { const jobs = page.locator('.jobs-button'); aw
 // Ticks values in a filter-row multi-select (its list closes with Escape).
 async function pick(page, label, values) {
   await page.getByRole('button', { name: new RegExp(`^${label}: `) }).click()
-  const list = page.getByRole('listbox', { name: label })
+  const list = page.getByRole('group', { name: label })
   for (const value of values) await list.getByRole('checkbox', { name: value, exact: true }).check()
   await page.keyboard.press('Escape')
   await list.waitFor({ state: 'detached' })
@@ -292,7 +292,7 @@ const hoursBoard = () => {
   return files
 }
 
-test('TC-DSH-16: the Time Writing hours as a data source — planned and booked hours by team member over the period; “Not available for your role” without Team overview', async () => {
+test('TC-DSH-16: the Time Writing hours as a data source — planned and booked hours by team member over the period; “Not available for your role” without Team Capacity', async () => {
   // A Tool Owner with Time Writing data (the synthetic sample) sees the hours.
   const { page, context, errors } = await open('tool.owner@example.com', hoursBoard(), 'Tool Owner')
   await loadSample(page)
@@ -326,7 +326,7 @@ test('TC-DSH-16: a builder adds a block over the Time Writing hours in the block
   const dialog = page.getByRole('dialog', { name: 'Add a block' })
   await dialog.getByLabel('Title').fill('Booked by stream')
   await dialog.getByRole('radio', { name: 'Bar chart' }).check()
-  await dialog.getByLabel('Data source').selectOption({ label: 'Time Writing hours (as in Team overview)' })
+  await dialog.getByLabel('Data source').selectOption({ label: 'Time Writing hours (as in Team Capacity)' })
   assert.equal(await dialog.getByLabel('Measure').inputValue(), 'sum', 'hours are summed, never counted')
   await dialog.getByLabel('Categories by').selectOption({ label: 'Stream (Dropdown)' })
   await dialog.getByLabel('Of the Number column').selectOption({ label: 'Booked hours' })

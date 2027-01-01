@@ -1,6 +1,6 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useMemo } from 'react'
 import { dpBulkDatesSaved, normalizeReleaseSourceSettings, streamEpics } from './releaseSettings'
-import { bulkEpicFor, loadMyBulkEpics, type BulkStream } from './bulkEpics'
+import { bulkEpicFor, loadMyBulkEpics, withBulkEpics, type BulkStream } from './bulkEpics'
 import { streamNamedBy } from './streams'
 import { dpBulkDatesOf } from './dpBulkDateSettings'
 
@@ -8,13 +8,15 @@ import { dpBulkDatesOf } from './dpBulkDateSettings'
 // DP, CP, Windchill releases) searches only the Epics chosen for its stream.
 export const ReleaseSettingsContext = createContext<unknown>(undefined)
 // The Epics of a stream, by its name or a view name that names it ([] = the whole board). A custom stream keeps its
-// Epics in its own definition (STR-04).
+// Epics in its own definition (STR-04). The stream's bulk creation Epics (shared and mine) are always searched too, so a
+// Feature made there is found and not made again.
 const noEpics: number[] = []
 export function useStreamEpics(name: string) {
   const settings = useContext(ReleaseSettingsContext)
   const stream = streamNamedBy([name])
-  if (stream?.custom) return stream.epics ?? noEpics
-  return streamEpics(settings, stream?.name ?? name)
+  const chosen = stream?.custom ? stream.epics ?? noEpics : streamEpics(settings, stream?.name ?? name)
+  const key = withBulkEpics(chosen, stream?.name ?? name, normalizeReleaseSourceSettings(settings).bulkEpics, loadMyBulkEpics()).join(',')
+  return useMemo(() => key ? key.split(',').map(Number) : noEpics, [key])
 }
 
 // STR-25: the stream a Digital Platform Release page belongs to — DP itself, or a copy of it (Duplicate stream…), so that

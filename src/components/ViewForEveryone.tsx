@@ -32,7 +32,7 @@ export function ViewForEveryoneBar({ entryKey, what, source, hasEveryone, newer 
       {hasEveryone && <button type="button" className="text-button danger-text" disabled={busy} onClick={() => setConfirming(true)}>Clear the view for everyone</button>}
     </span>}
     {confirming && <Modal title="Clear the view for everyone?" eyebrow="VIEW FOR EVERYONE" onClose={() => setConfirming(false)}>
-      <p>{what}: the view saved for everyone is removed from the shared views defaults in Git. People who did not change it see the built-in view again; people with their own view keep theirs.</p>
+      <p>{what}: the shared view is removed. People with their own view keep theirs.</p>
       <div className="modal-actions"><button type="button" className="ghost" onClick={() => setConfirming(false)}>Cancel</button><button type="button" className="primary" onClick={() => { setConfirming(false); onClear() }}>Clear the view for everyone</button></div>
     </Modal>}
   </div>

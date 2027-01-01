@@ -84,7 +84,7 @@ test('TC-SET-09: a person deletes a view of their own from its page — the pop-
   await menu.getByRole('menuitem', { name: 'Delete this view…' }).click()
   const dialog = page.getByRole('dialog', { name: 'Delete your view “My Open Bugs”?' })
   await dialog.waitFor()
-  assert.match(await text(dialog), /MY VIEWS · THIS COMPUTER.*“My Open Bugs”.*its definition — name, server, project and query — and the data fetched for it here.*Other views.*shared setup in Git and other people's views are not touched.*PAT stays/)
+  assert.match(await text(dialog), /MY VIEWS · THIS COMPUTER.*“My Open Bugs”.*its definition — name, server, project and query — and the data fetched for it here.*Other views.*Only you are affected\. Azure DevOps and your PAT stay as they are/)
   await shot(page, 'own-view-delete-confirm-1440-light.png')
   // Cancel keeps it.
   await dialog.getByRole('button', { name: 'Cancel' }).click()

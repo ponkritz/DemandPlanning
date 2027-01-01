@@ -55,7 +55,7 @@ export const until = async (check, what) => { for (const end = Date.now() + 6000
 // A Record button of Home clicked, and its pop-up waited for until a record can be saved here (the file read, the name
 // known): Save to Git then says only that the title is missing.
 export async function openRecord(page, button, title, missing) {
-  await page.locator('.home-head').getByRole('button', { name: button, exact: true }).click()
+  await page.locator('.home-actions').getByRole('button', { name: button, exact: true }).click()
   const dialog = page.getByRole('dialog', { name: title, exact: true })
   await dialog.locator('.risk-actions .write-blocked', { hasText: missing }).waitFor()
   return dialog

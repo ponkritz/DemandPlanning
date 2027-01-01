@@ -65,7 +65,7 @@ test('PGB-40: the button label — empty or the page’s name keeps none (the pa
 test('NAV-62: Home’s head buttons — a table page’s button adds a row in its own row form on Home (with the page’s rights and save), a Dashboard or query page opens; no Quick links tile (TC-NAV-61)', () => {
   const tiles = readFileSync(new URL('../src/appHomeTiles.ts', import.meta.url), 'utf8')
   assert.doesNotMatch(tiles, /key: 'quick-links'/, 'no Quick links tile')
-  assert.match(tiles, /return \{ homeTiles, homePageButtons \}/)
+  assert.match(tiles, /return \{ homeTiles, homePageButtons, homeCards \}/)
   const pages = readFileSync(new URL('../src/AppPages.tsx', import.meta.url), 'utf8')
   assert.match(pages, /const addsRow = Boolean\(stored\) && !stored!\.source && kindOf\(menu\.layout, entry\.id\) !== 'dashboard'/)
   assert.match(pages, /onClick: addsRow \? \(\) => setHomeAdding\(entry\.id\) : entry\.open/)

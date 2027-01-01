@@ -17,7 +17,7 @@ import { ActionEditor, AddAction, ListEditor, WithMeetingLists, type MeetingActi
 // Arrange slides list (move and hide sections and single slides, Reset to setup order), Save arrangement to Git for this
 // PI's meeting, and Download HTML / .pptx in the arrangement shown. The logic: src/usePiMeeting.ts, src/piMeetingArrange.ts.
 type Mode = 'review' | 'conduct'
-// PIR-186 (KB-222): Fit to window (the slide as large as the window allows — browser zoom does not
+// PIR-186 (KB-222): Fit to window (the slide as large as its place in the pop-up allows, with the buttons below it — browser zoom does not
 // enlarge it) or Actual size (1280 × 720 at 100 %, the stage scrolls, so browser zoom enlarges the slide's text).
 type Size = 'fit' | 'actual'
 // PIR-189: the slides on screen are the slides of the HTML file itself (buildMeetingHtml), each shown alone in a shadow
@@ -30,6 +30,8 @@ interface Shown { style: string; slides: { html: string; label: string }[]; unit
 async function shownOf(meeting: Parameters<typeof buildMeetingHtml>[0], template: Uint8Array | null): Promise<Shown> {
   const look = template ? (await meetingLook(meeting, template)).look : undefined
   const html = await buildMeetingHtml(meeting, look), doc = new DOMParser().parseFromString(html, 'text/html')
+  // The key line is for the file: on screen the line under the slides names the keys that work here.
+  doc.querySelectorAll('p.keys').forEach((line) => line.remove())
   // PIR-182: the identity of each page shown (the template's closing slide has none), for a click in Arrange slides.
   const units = look ? arrangedPlan(meeting).map((entry) => entry.unit) : meetingSlides(meeting).map(unitOf)
   return { units, style: meetingStageStyle(doc.querySelector('style')?.textContent ?? ''), slides: [...doc.querySelectorAll('section.slide')].map((section) => ({ html: section.outerHTML, label: section.getAttribute('aria-label') ?? '' })) }
@@ -81,6 +83,7 @@ function DeckView({ meeting, reviewOnly = false, restoreFocus, lists, editors }:
   // A newer arrangement read or saved (Save, or kept from someone else) replaces the draft.
   if (deck && base !== deck.arrangement) { setBase(deck.arrangement); setDraft(deck.arrangement) }
   // KB-223: after ↑ / ↓ the focus stays on the moved row's button, or on its other button when this one is now disabled.
+  const stageBox = useRef<HTMLDivElement>(null)
   const { box: arrangeBox, refocus: setRefocus } = useArrowRefocus(draft)
   const [at, setAt] = useState(0)
   const [open, setOpen] = useState<string[]>([])
@@ -117,6 +120,12 @@ function DeckView({ meeting, reviewOnly = false, restoreFocus, lists, editors }:
   }, [arranged, template])
   const model = useMemo(() => arranged ? deckModel(deckSlides(arranged), unitOf, (slide) => slide.title) : [], [arranged])
   const savingActions = useSyncExternalStore(subscribeJobs, () => Boolean(deck && isRunning(meeting.actionsJob(deck.pi))))
+  // The slides have the focus once they are there, so ← → work at once (not when the person is in a control already).
+  const ready = Boolean(shown)
+  useEffect(() => {
+    const stage = stageBox.current, active = document.activeElement
+    if (ready && stage && (!active || active === document.body || active.getAttribute('role') === 'dialog' || active.contains(stage))) stage.focus()
+  }, [ready])
   if (!deck || !arranged) return null
   const rows = arrangeRows(model, draft, setupHiddenKinds(deck.meeting))
   const dirty = JSON.stringify(draft) !== JSON.stringify(deck.arrangement)
@@ -126,15 +135,21 @@ function DeckView({ meeting, reviewOnly = false, restoreFocus, lists, editors }:
   // PIR-287: the controls of the open improvements / AI initiatives, under the slide of their kind.
   const listKey = conducting && editors && unit ? unit.kind === 'improvements' ? 'improvements' as const : unit.kind === 'ai-initiatives' ? 'initiatives' as const : undefined : undefined
   const go = (index: number) => setAt(Math.max(0, Math.min(total - 1, index)))
+  // Previous on the first slide and Next on the last one are disabled: the focus goes to the slides, not to nowhere.
+  const step = (by: number) => { go(at + by); if (at + by <= 0 || at + by >= total - 1) stageBox.current?.focus() }
   const goTo = (section: string, item?: string) => { const index = (shown?.units ?? []).findIndex((unit) => unit.section === section && (!item || unit.item === item)); if (index >= 0) setAt(index) }
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget) return
-    if (event.key === 'ArrowRight' || event.key === 'PageDown') go(at + 1)
+    // From anywhere in the viewer, except where the keys have their own use: fields, the mode and size switches, the lists.
+    const from = event.target as HTMLElement
+    if (event.altKey || event.ctrlKey || event.metaKey || from.closest('input, select, textarea, [contenteditable=true], .segmented, .pir-deck-arrange, table')) return
+    if (event.key === 'ArrowRight' || event.key === 'PageDown' || (event.key === ' ' && !from.closest('button, a, summary'))) go(at + 1)
     else if (event.key === 'ArrowLeft' || event.key === 'PageUp') go(at - 1)
     else if (event.key === 'Home') go(0)
     else if (event.key === 'End') go(total - 1)
     else return
     event.preventDefault()
+    // Previous and Next are disabled at the ends: a focused disabled button would swallow the next key.
+    if (from.closest('button')) stageBox.current?.focus()
   }
   const conductWhy = reviewOnly ? '' : !meeting.shown ? 'Conduct is for people with the “PI Review Meeting: conduct” right (by default Scrum Master, Admin, Tool Owner and People Manager).' : !deck.full ? 'This deck holds your slides only: open the PI Review Meeting on PI Review to conduct it.' : ''
   const toggle = (section: string) => setOpen((list) => list.includes(section) ? list.filter((entry) => entry !== section) : [...list, section])
@@ -160,13 +175,14 @@ function DeckView({ meeting, reviewOnly = false, restoreFocus, lists, editors }:
 
   const sum = (row: ArrangeRow) => row.items.reduce((count, item) => count + item.slides, 0)
   return <Modal eyebrow={preview ? 'MY PI PRESENTATION · PREVIEW' : `PI REVIEW MEETING · ${conducting ? 'CONDUCT' : 'REVIEW'}`} title={`${meetingTitle(deck.meeting.pi)} · ${deck.meeting.builtAt}`} full guard={false} onClose={close} restoreFocus={restoreFocus}>
-    <div className={`pir-deck-body${actions ? ' pma-deck' : ''}`}>
+    <div className={`pir-deck-body${actions ? ' pma-deck' : ''}`} onKeyDown={keys}>
       <div className="pir-deck-mode" role="group" aria-label="Meeting mode">
         <Segmented label="Mode" value={mode} onChange={setMode} options={[{ key: 'review', label: 'Review' }, ...(reviewOnly ? [] : [{ key: 'conduct' as const, label: 'Conduct', disabled: !canConduct, title: conductWhy || undefined }])]} />
         {preview ? <small className="muted">{`Preview: look only. A slide for each reviewed Feature of ${preview.whose === 'you' ? 'your list' : `${preview.whose}’s list`}, with the Learnings and Struggles, whatever the meeting setup or this PI’s arrangement hides. Download a copy for your own use: it is not saved to Git.`}</small> : <small className="muted">{conducting ? `Conduct: move and hide sections and single slides for this PI’s meeting; Save arrangement to Git keeps it for everyone presenting or downloading this PI.${actions ? ' Under a slide marked Action, write the team’s actions; Save actions to Git keeps them.' : ''}` : `Review: look only. ${deck.full ? 'The whole deck' : scopeText(meeting.scope)}${deck.full ? ', in this PI’s arrangement.' : ''}`}</small>}
         <WriteBlocked reason={conductWhy} />
         {reviewOnly && !preview && meeting.shown && <small className="muted">To arrange or download the meeting, open it on PI Review.</small>}
       </div>
+      {deck.readNote.trim() && <Notice tone="warning">{deck.readNote.trim()}</Notice>}
       {deck.note && <Notice tone="warning">{deck.note}</Notice>}
       {actions?.note && <Notice tone="warning">{actions.note}</Notice>}
       {deck.newer && <Notice tone="warning">{newerBy} saved a newer slide arrangement of {deck.pi} after you opened the meeting. It is kept in Git and your changes are not saved; they are still shown here. <button type="button" className="text-button" onClick={meeting.reloadNewer}>Reload their arrangement</button></Notice>}
@@ -199,16 +215,18 @@ function DeckView({ meeting, reviewOnly = false, restoreFocus, lists, editors }:
           </ol>
           <div className="button-row"><button type="button" className="ghost" disabled={isEmptyArrangement(draft)} title={isEmptyArrangement(draft) ? 'Already the setup order.' : undefined} onClick={() => setDraft(emptyArrangement())}>Reset to setup order</button></div>
         </section>}
-        <div className="pir-deck-stage" tabIndex={0} role="region" aria-label="Slides" onKeyDown={keys}>
+        <div ref={stageBox} className="pir-deck-stage" tabIndex={0} role="region" aria-label="Slides">
           {failed ? <Notice tone="error">The slides could not be built: {failed} Close and open the meeting again; if it fails again, check the team template in Storage (PI Review → Setup → PowerPoint template).</Notice> : !shown ? <p className="muted" role="status">Building the slides…</p> : current ? <SlideFrame key={at} style={shown.style} html={current.html} label={current.label} actual={size === 'actual'} /> : <p className="muted">Every slide is hidden.</p>}
           <div className="button-row pir-deck-nav">
-            <button type="button" className="ghost" disabled={at <= 0} onClick={() => go(at - 1)}>Previous</button>
+            <button type="button" className="ghost" disabled={at <= 0} onClick={() => step(-1)}>Previous</button>
             <span className="pir-deck-counter">{total ? `${at + 1} / ${total}` : '0 / 0'}</span>
-            <button type="button" className="ghost" disabled={at >= total - 1} onClick={() => go(at + 1)}>Next</button>
+            <button type="button" className="ghost" disabled={at >= total - 1} onClick={() => step(1)}>Next</button>
             {/* KB-225: a slide change announces the slide's name, not only the counter. */}
             <span className="sr-only" aria-live="polite">{current ? `Slide ${current.label}` : ''}</span>
             <Segmented label="Slide size" value={size} onChange={setSize} options={[{ key: 'fit', label: 'Fit to window' }, { key: 'actual', label: 'Actual size' }]} />
-            <small className="muted">← → Home End move between slides while the slides have the focus. Actual size: browser zoom enlarges the slide.</small>
+            {/* PIR-186: the slides alone on the whole screen, for a projector; Esc goes back. */}
+            {document.fullscreenEnabled && <button type="button" className="ghost pir-deck-full" title="Show the slides on the whole screen. Esc goes back." onClick={() => { setSize('fit'); const box = stageBox.current; if (box) void box.requestFullscreen().then(() => box.focus(), () => undefined) }}>Full screen</button>}
+            <small className="muted">← → Space Home End move between slides. Actual size: browser zoom enlarges the slide.</small>
           </div>
           {slideKey && editors && notes && <ActionEditor slide={slideKey} notes={notes} change={change} editors={editors} />}
           {listKey && editors && <ListEditor which={listKey} editors={editors} />}

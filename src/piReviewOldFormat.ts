@@ -5,7 +5,7 @@
 // One switch for the whole mechanism: set oldFormatSearch to false (or remove this file and its callers) when everyone
 // has converted.
 import { reviewHeadingIn } from './piReview.ts'
-import { isOwnComment, reviewPageBlock, reviewPostBlock, type ReviewFeature, type ReviewForm, type ReviewViewer } from './piReviewPost.ts'
+import { fieldValue, isOwnComment, reviewPageBlock, reviewPostBlock, withFieldValue, type ReviewFeature, type ReviewForm, type ReviewViewer } from './piReviewPost.ts'
 import { fieldOf, type PiFormSetup } from './piReviewSetup.ts'
 import { commentText } from './workItemEdit.ts'
 import type { WorkItemComment } from './azureDevOps.ts'
@@ -97,18 +97,23 @@ function parse(text: string): OldFormat | null {
   // PIR-81: a sentence that says the Feature moves — "Feature needs to be shifted to PI.27.1", "to be moved to the next PI",
   // "carried forward to PI 27.1", "will not be shifted" — is the Move answer wherever it stands (also without a Moving to
   // next PI heading, then it counts as that section); it is taken out of the section it was written under.
+  // PIR-378: only one sentence is the answer; every other one is kept in the remarks, so no line is lost.
   let sentence: { value: 'Yes' | 'No'; text: string } | undefined
+  const kept: string[] = []
   for (const section of ['struggles', 'learnings', 'remarks'] as const) {
     parts[section] = parts[section].map((body) => body.split('\n').filter((line) => {
       const found = moveSentenceOf(line)
       if (!found) return true
-      sentence ??= found
+      if (sentence) kept.push(found.text)
+      else sentence = found
       return false
     }).join('\n').trim()).filter(Boolean)
   }
   const sections = (['struggles', 'learnings', 'move'] as const).filter((section) => headings.some((heading) => heading.section === section) || (section === 'move' && Boolean(sentence)))
   if (sections.length < 2) return null
-  if (sentence && !parts.move.length) parts.move.push(`${sentence.value} — ${sentence.text}`)
+  if (sentence && parts.move.length) kept.unshift(sentence.text)
+  else if (sentence) parts.move.push(`${sentence.value} — ${sentence.text}`)
+  parts.remarks.push(...kept)
   const move = parts.move.join('\n')
   const answer = moveStart.exec(move)
   const moveValue = answer ? (answer[1].toLowerCase().startsWith('y') ? 'Yes' : answer[1].toLowerCase().startsWith('p') ? 'Partly' : 'No') : undefined
@@ -137,16 +142,23 @@ export function oldFormatForm(old: OldFormat, base: ReviewForm, setup: PiFormSet
   if (old.moveValue !== 'Yes' && old.moveReason) rest.push(old.moveValue === 'No' ? `Why it does not move — ${old.moveReason}` : `${old.moveValue ? `${old.moveValue} — ` : ''}${old.moveReason}`)
   const remarks = [old.remarks, ...rest].filter(Boolean).join('\n')
   if (has('remarks')) form.remarks = remarks
-  else if (remarks) form.learnings = [form.learnings, remarks].filter(Boolean).join('\n')
+  else if (remarks) {
+    // PIR-378: else Learnings, else the first text field of the setup; without any, Convert… is refused (convertGap).
+    const field = has('learnings') ? 'learnings' : setup.fields.find((entry) => entry.type === 'longtext')?.id
+    if (field) return withFieldValue(form, field, [fieldValue(form, field), remarks].filter(Boolean).join('\n'))
+  }
   return form
 }
+
+// PIR-378: why the text of an old comment would be lost ('' when it is not): the form setup has no text field.
+export const convertGap = (setup: PiFormSetup) => setup.fields.some((field) => field.type === 'longtext') ? '' : 'The Review form has no text field, so the text of this comment would be lost. Add one at PI Review → Setup → Review form.'
 
 // PIR-77: who may convert an old-format comment ('' when the viewer may) — only its author (Azure DevOps lets only the
 // author edit a comment); then the page's reasons (View as, sample data, no PAT, on premises) and the review rights of
 // the Feature (CON-113; PIR-70: also the Product Owner of its Epic — My Epics on My PI Review), as Edit review….
-export function convertBlock(viewer: ReviewViewer, feature: ReviewFeature, comment: Pick<WorkItemComment, 'author' | 'authorEmail'>, me: { email?: string; name?: string }): string {
+export function convertBlock(viewer: ReviewViewer, feature: ReviewFeature, comment: Pick<WorkItemComment, 'author' | 'authorEmail'>, me: { email?: string; name?: string }, setup?: PiFormSetup): string {
   if (!isOwnComment(comment, me)) return `Only ${comment.author.trim() || 'its author'} can convert their comment: Azure DevOps lets only the author edit a comment.`
-  return reviewPageBlock(viewer) || reviewPostBlock(viewer, feature)
+  return reviewPageBlock(viewer) || reviewPostBlock(viewer, feature) || (setup ? convertGap(setup) : '')
 }
 // PIR-77: the comment Convert… works on for a Feature — the viewer's newest old-format comment, else the newest one (its
 // author named in the reason); undefined without one.

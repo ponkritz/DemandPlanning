@@ -30,7 +30,7 @@ const pi = [
   feature(201, 110, { createdDate: '2026-09-07T08:00:00Z', state: 'Closed', closedDate: '2026-11-29T21:00:00Z' }), // created on the PI's first day, closed on its last
   feature(202, 110, { createdDate: '2026-09-06T23:00:00Z', state: 'Closed', closedDate: '2026-11-30T01:00:00Z', assignedTo: ken }), // created the day before, closed the day after
   feature(203, 110, { createdDate: '2026-11-29T10:00:00Z', state: 'Done', closedDate: '2026-10-01T10:00:00Z', assignedTo: '' }), // created the last day, Done in the PI
-  feature(204, 100, { assignedTo: ken, state: 'Resolved', closedDate: '2026-10-01T10:00:00Z' }), // a Closed Date but not Closed / Done
+  feature(204, 100, { assignedTo: ken, state: 'Resolved', closedDate: '2026-10-01T10:00:00Z' }), // Resolved is finished too
   feature(205, 100, { assignedTo: ana }),
   feature(206, 130, { assignedTo: lee }), feature(207, 120), feature(208, 0, { assignedTo: ana }),
 ]
@@ -105,8 +105,8 @@ test('PIR-98: the four counts per group — In the PI (moved too), Created durin
   // (in), 202 the day after (out), 203 Done in the PI (in). Carried forward: 201 and 203 Move = Yes.
   assert.deepEqual(groupCounts(platform.features, span), { inPi: 3, created: 2, closed: 2, carried: 2 })
   // 209 moved to PI 27.1 (In the PI, created in the PI, carried forward once although reviewed Move = No); 204 Resolved
-  // with a Closed Date is not closed.
-  assert.deepEqual(groupCounts(quality.features, span), { inPi: 3, created: 1, closed: 0, carried: 1 })
+  // with a Closed Date in the PI is closed (M06-026).
+  assert.deepEqual(groupCounts(quality.features, span), { inPi: 3, created: 1, closed: 1, carried: 1 })
   assert.deepEqual(groupCounts(general.features, span), { inPi: 3, created: 0, closed: 0, carried: 0 })
   // A Feature both moved and Move = Yes counts once.
   assert.equal(groupCounts([{ ...features.find((entry) => entry.id === 201), movedTo: 'PI 27.1' }], span).carried, 1)

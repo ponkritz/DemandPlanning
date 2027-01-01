@@ -35,7 +35,7 @@ test('QFC-19: VLOOKUP searches the page’s first column and gives a column by i
   assert.equal(shown('VLOOKUP([Name]; "Resource Mapping"; "Possible QE"; FALSE)')[1], 'Cara Lim, Dev Shah')
   assert.match(refused('VLOOKUP([Name], "Resource Mapping", 2, TRUE)'), /always looks for the exact value/)
   assert.match(refused('VLOOKUP([Name], "Resource Mapping", 9, FALSE)'), /has 6 columns: column 9 is not one of them/)
-  assert.match(refused('IF(TRUE, "a", "b")'), /only as the last part of VLOOKUP/)
+  assert.match(refused('IF(TRUE, "a", "b")'), /only in IFS, TEXTJOIN and VLOOKUP/)
 })
 test('QFC-19: a lookup that names nothing there, two things, a Formula column or a wrong kind is refused with what there is; nor where no pages are given (TC-QFC-17)', () => {
   assert.match(refused('XLOOKUP([Name], "Nope", "Platform", "QE")'), /“Nope” is not an On-Demand page\. The pages are “Resource Mapping”, “CoNQ”\./)

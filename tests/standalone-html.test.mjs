@@ -6,7 +6,8 @@ import { mkdtempSync, readFileSync, existsSync, rmSync, promises as fs } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { buildStandaloneHtml, embedJson, escapeHtml, inlineScript, inlineStyle, publishCsp, publishFileName, sha256Base64 } from '../src/standaloneHtml.ts'
-import { cutDashboard, cutLine, cutTablePage, dashboardRows, dataElementId, publishedRow, readCut, readPublished, sourcePage } from '../src/publishData.ts'
+import { narrativeFacts } from '../src/narratives.ts'
+import { compareSourcePage, cutDashboard, cutLine, cutTablePage, dashboardRows, dataElementId, publishedRow, readCut, readPublished, sourcePage } from '../src/publishData.ts'
 import { pageDataset } from '../src/dashboardPages.ts'
 import { resolveFilterSetup } from '../src/insightFilters.ts'
 import { narrowViewerTable, offeredValues, viewerMonths, yearsIn } from '../src/standalone/viewerFilterRules.ts'
@@ -38,10 +39,10 @@ const cutOf = (choice, kind = 'table-insights', target = page) => cutTablePage(t
 test('OND-91, OND-93: a table page publishes only the rows that pass the publisher’s filter row, never a hidden row, with the filters and counts in its header (TC-OND-90)', () => {
   const file = cutOf(q3q4)
   assert.deepEqual(file.sources[0].rows.map((row) => row.id), ['r1', 'r2', 'r7'], 'Q3–Q4 2026 and QRE; the hidden r4, r5 (Q1), r6 (2025), r3 (QA) and r8 (no date) left out')
-  assert.deepEqual(file.meta.cut, ['Found on: Q3 2026, Q4 2026', 'Department: QRE'])
+  assert.deepEqual(file.meta.cut, ['Found on: Q3 2026, Q4 2026 · Nov 2026 is not finished', 'Department: QRE'])
   assert.equal(file.meta.rows, 3)
   assert.equal(file.meta.all, 7, 'the rows that are not hidden')
-  assert.equal(cutLine(file), 'Data published: Found on: Q3 2026, Q4 2026 · Department: QRE · 3 of 7 rows')
+  assert.equal(cutLine(file), 'Data published: Found on: Q3 2026, Q4 2026 · Nov 2026 is not finished · Department: QRE · 3 of 7 rows')
   assert.deepEqual(file.meta.notes, ['1 row without a date in Found on left out by the period.'])
   assert.equal(file.meta.by, 'Ana <Costa>')
   assert.equal(file.meta.atIso, now.toISOString())
@@ -49,8 +50,10 @@ test('OND-91, OND-93: a table page publishes only the rows that pass the publish
   assert.equal(file.charts, true)
   // A row as published: no update log (old values) and no hidden flag; the last change as who / when.
   const r2 = file.sources[0].rows[1]
-  assert.deepEqual(Object.keys(r2).sort(), ['addedAt', 'addedBy', 'cells', 'id', 'key', 'seq', 'updatedAt', 'updatedBy'])
-  assert.equal(r2.updatedBy, 'ben@example.com')
+  assert.deepEqual(Object.keys(r2).sort(), ['addedAt', 'cells', 'id', 'key', 'seq', 'updatedAt'])
+  // OND-213: no work email address of the people who added or changed a row; a name stays.
+  assert.doesNotMatch(JSON.stringify(file), /@example\.com/)
+  assert.deepEqual(publishedRow({ id: 'x', cells: {}, addedBy: 'Ana Costa', addedAt: '2026-01-02T10:00:00.000Z' }), { id: 'x', cells: {}, addedBy: 'Ana Costa', addedAt: '2026-01-02T10:00:00.000Z' })
   assert.doesNotMatch(JSON.stringify(file), /9999|hidden|"log"/)
   assert.deepEqual(publishedRow({ id: 'x', cells: {} }), { id: 'x', cells: {} })
   // Nothing chosen: the current year (as the publisher sees it); without a filter row or on a Table page: every row not hidden.
@@ -225,4 +228,27 @@ test('OND-76: the desktop file — chosen in the save dialog, remembered per pag
     assert.equal(await cancel.choose('new-page', 'New.html'), null)
     assert.equal(await cancel.target('new-page'), null)
   } finally { rmSync(dir, { recursive: true, force: true }) }
+})
+
+test('CHT-62, OND-91, OND-92: a published Narrative keeps the rows of the period before, only for its comparison (TC-OND-218)', () => {
+  const narrative = { id: 'n1', title: 'In words', type: 'narrative', category: 'c4', second: '', measure: 'count', value: '', filters: [], sort: 'value', narrative: { auto: ['total', 'change'], rules: [], period: 'c3', grain: 'quarter' } }
+  const target = { ...page, insights: [narrative] }
+  const q4 = { period: { years: [2026], quarters: ['2026-Q4'], months: [] }, fields: {} }
+  const file = cutOf(q4, 'table-insights', target)
+  const [source] = file.sources
+  assert.deepEqual(source.rows.map((row) => row.id), ['r3', 'r7'], 'the rows listed and counted: Q4 only')
+  // r4 is hidden, r5 (Q1), r6 (2025) and r8 (no date) are not in the quarter before.
+  assert.deepEqual(source.compare.map((row) => row.id), ['r1', 'r2'])
+  assert.deepEqual(Object.keys(source.compare[0].cells).sort(), ['c3', 'c4'], 'only the cells the Narrative and the filter row read')
+  assert.equal(file.meta.rows, 2)
+  assert.ok(file.meta.notes.includes('2 rows of the period before are in the file only for the comparisons in its narratives.'))
+  const facts = narrativeFacts(sourcePage(source), narrative, { compare: compareSourcePage(source) })
+  assert.deepEqual([facts.current.value, facts.previous.value, facts.previous.label], [2, 2, 'Q3 2026'])
+  // Without a Narrative with a period, or without a period chosen: nothing more in the file.
+  assert.ok(!('compare' in cutOf(q4).sources[0]))
+  assert.ok(!('compare' in cutOf({ period: { years: [], quarters: [], months: [] }, fields: {} }, 'table-insights', target).sources[0]))
+  // A dashboard's Narrative the same, within the publisher's filters.
+  const board = { ...dashboard, blocks: [block('b1', 'page:conq', 'narrative', 'c3', { category: 'c4', narrative: narrative.narrative })] }
+  const cut = cutDashboard({ name: 'Q', description: '', dashboard: board, pageOf: () => page, period: q4.period, choices: { f1: ['QRE'] }, publishedBy: 'Ana', now, at: 'now' })
+  assert.deepEqual([cut.sources[0].rows.map((row) => row.id), cut.sources[0].compare.map((row) => row.id)], [['r7'], ['r1', 'r2']])
 })

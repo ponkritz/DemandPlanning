@@ -62,7 +62,7 @@ export function ConnectionPresetsPanel({ git, canManageStreams, viewingAs, isSam
   }
 
   return <TablePanel className="connection-panel connection-presets" title="Connection presets" count={`${connectionPresets.length} of ${count(connectionPresets.length)}`}
-    info={<ul><li>The pre-filled connections every user is offered (Set up on a stream's row): server, organization, project and query of Time Writing and the streams. Each user only enters their PAT per server.</li><li>They are company-internal, so they are not in the app: they are read at start from {connectionPresetsFile} in your Git storage.</li><li><strong>Save connections as presets…</strong> (Tool Owner, “Change the stream mapping”) writes the connections the Stream mapping shows here to that file. A PAT, token or password is never written. Everyone gets the presets at their next start.</li></ul>}
+    info={<ul><li>The pre-filled connections every user gets: server, project and query. Each user only enters a PAT per server.</li><li>They are company-internal, so they are not in the app: they are read at start from {connectionPresetsFile} in your Git storage.</li><li><strong>Save connections as presets…</strong> (Tool Owner) saves the connections shown here for everyone. PATs are never written.</li></ul>}
     action={<div className="button-row">
       <button type="button" className="ghost" disabled={!connectionPresets.length} title={connectionPresets.length ? 'Download the presets as the app holds them' : 'There are no presets to download.'} onClick={() => downloadJson(serializeConnectionPresets(connectionPresets), connectionPresetsFile)}>Download presets</button>
       <button type="button" className="primary" disabled={Boolean(why)} title={why || undefined} onClick={() => { setError(''); setPreview(presetsFromConnections(connections)) }}>Save connections as presets…</button>
@@ -71,7 +71,7 @@ export function ConnectionPresetsPanel({ git, canManageStreams, viewingAs, isSam
     <SettingsSummary rows={[['Presets', String(connectionPresets.length)], ['From', from]]} />
     <DataTable id="connection-presets" columns={columns} rows={connectionPresets} rowKey={(preset) => preset.key} defaultSort={{ id: 'name', desc: false }} empty={`No presets: there is no ${connectionPresetsFile} in Git storage.`} />
     {preview && <Modal eyebrow="SETTINGS · STREAMS" title="Save connections as presets" wide form={false} onClose={() => { if (!busy) setPreview(null) }}>
-      <p>This replaces {connectionPresetsFile} in Git storage for everyone with these {count(preview.length)}, taken from the connections in this browser. Everyone is offered them at their next start. A PAT, token or password is never written.</p>
+      <p>This replaces {connectionPresetsFile} in Git storage for everyone with these {count(preview.length)}, taken from the connections in this browser. Everyone gets them at their next start. PATs are never written.</p>
       <DataTable id="connection-presets-save" columns={previewColumns} rows={preview} rowKey={(preset) => preset.key} groupFilter={false} empty="No connection to save." />
       {/* The save replaces the file: a preset not built from this browser's connections is no longer offered to anyone. */}
       {dropped.length > 0 && <Notice tone="warning">No longer offered to anyone after this save: {dropped.map((preset) => preset.viewName || preset.name).join(', ')}. Set them up in the Stream mapping first to keep them.</Notice>}

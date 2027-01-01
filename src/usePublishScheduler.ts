@@ -9,13 +9,14 @@ export function usePublishScheduler(input: SchedulerInput) {
   const latest = useRef(input)
   useEffect(() => { latest.current = input })
   // ready: false while what the input needs is still loading (the scheduler starts after it).
-  const loaded = input.store.loaded && input.ready !== false
+  const loaded = input.store.loaded && input.ready
   useEffect(() => {
     if (!loaded) return
     let live = true, timer = 0
     import('./publishRun').then((run) => {
       if (!live) return
-      const tick = () => run.publishDue(latest.current)
+      // A fetch may have started since: the run waits, uncounted, until it has ended.
+      const tick = () => { if (latest.current.ready) run.publishDue(latest.current) }
       tick()
       timer = window.setInterval(tick, 60_000)
     }, (failure: unknown) => recordJob('publish:scheduler', 'Scheduled publish', { text: `The scheduler could not start: ${failure instanceof Error ? failure.message : String(failure)}`, failed: true }))

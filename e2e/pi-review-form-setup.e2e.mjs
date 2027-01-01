@@ -13,7 +13,7 @@ import { builtInFormSetup, parsePiFormSetup, serializePiFormSetup } from '../src
 // Patel is a People Manager; Tom Owner the Tool Owner (Feature 206); Tia Member a Team Member (Feature 207). The Scrum
 // Master opens Admin → Feature & PI setup → PI Review form from the menu, adds a field and changes the Move default (the shared column-list
 // editor of the On-Demand pages); a colliding heading is refused; the form and the posted comment follow the setup. The
-// People Manager has no PI Review Setup (menu, Search pages and settings, gear), and PI Review shows the added field as a column.
+// People Manager has no PI Review Setup (menu, Search the app, gear), and PI Review shows the added field as a column.
 // The ⚙ PI Review Setup button in My PI Review and PI Review: shown to the Tool Owner and the Scrum Master — in View as
 // too, then read only — not to the Team Member or the People Manager.
 // Synthetic data only; every step waits for what it needs, never for a time.
@@ -157,7 +157,7 @@ test('TC-PIR-23: the Scrum Master changes the PI Review form in the shared colum
   await review.getByRole('button', { name: 'Post to Azure DevOps' }).click()
   assert.match(await text(review.locator('.notice.error')), /Choose Customer impact: None or Some sites or Many sites/)
   await review.getByRole('radio', { name: 'Some sites' }).check()
-  const expected = buildReviewComment({ ...emptyReviewForm('PI 2026.5', saved), learnings: 'Book the rig early', struggles: 'Parts late', mode: 'Review Offline', extra: { 'f-6': 'Some sites' }, reviewedPi: 'PI 2026.4' }, saved)
+  const expected = buildReviewComment({ ...emptyReviewForm('PI 2026.5', saved), learnings: 'Book the rig early', struggles: 'Parts late', mode: 'Review Offline', extra: { [saved.fields[4].id]: 'Some sites' }, reviewedPi: 'PI 2026.4' }, saved)
   assert.deepEqual(await review.locator('.pir-review-comment > ul > li').evaluateAll((items) => items.map((item) => item.firstChild.textContent)), ['Learnings of PI 2026.4:', 'Struggles of PI 2026.4:', 'Whether the feature needs to be shifted to PI 2026.5 : Yes', 'Advise to discuss the Feature during the Review meeting : Review Offline', 'Customer impact : Some sites'])
   assert.match(expected, /<li>Customer impact : Some sites<\/li>/)
   await shot(page, 'review-form-after-change')
@@ -169,21 +169,21 @@ test('TC-PIR-23: the Scrum Master changes the PI Review form in the shared colum
   await context.close()
 })
 
-test('TC-PIR-24: a People Manager has no PI Review Setup — not in the menu, Search pages and settings or as a gear; PI Review reads the added field into a column of its own', async () => {
+test('TC-PIR-24: a People Manager has no PI Review Setup — not in the menu, Search the app or as a gear; PI Review reads the added field into a column of its own', async () => {
   const setup = builtInFormSetup()
   setup.fields.splice(4, 0, { id: 'f-6', label: 'Customer impact', heading: 'Customer impact', type: 'dropdown', options: ['None', 'Some sites'], required: true, defaultValue: '', help: '' })
   const gh = fakeGitHub({ files: { 'access.json': policy(), 'pi-review-form.json': serializePiFormSetup(setup) } })
   const comment = buildReviewComment({ ...emptyReviewForm('PI 2026.5', setup), learnings: 'a', struggles: 'b', mode: 'Review Offline', extra: { 'f-6': 'Some sites' }, reviewedPi: 'PI 2026.4' }, setup)
   const { page, context, errors } = await open(gh, 'pia.patel@example.com', { comments: { 205: [{ id: 7, text: comment, createdBy: rita, createdDate: '2026-11-21T14:30:00Z' }] } })
-  // PIR-29: without "PI Review: set up the review form" the page is hidden — not in the Admin menu, not found by Search pages and settings.
+  // PIR-29: without "PI Review: set up the review form" the page is hidden — not in the Admin menu, not found by Search the app.
   await navigate(page, 'Feature setup')
   await page.locator('header.topbar h1', { hasText: 'Feature setup' }).waitFor()
   assert.equal(await page.getByRole('tab', { name: 'Review form' }).count(), 0, 'SET-27: no PI Review form section')
   assert.equal(await page.locator('.sidebar nav button', { hasText: 'PI Review setup' }).count(), 0, 'SET-42: no PI Review setup page')
   assert.equal(await page.locator('article.pir-setup').count(), 0)
   await page.keyboard.press('Control+k')
-  const search = page.getByRole('dialog').filter({ hasText: 'Search pages and settings' })
-  await search.getByLabel('Search pages and settings').fill('pi review form')
+  const search = page.getByRole('dialog').filter({ hasText: 'Search the app' })
+  await search.getByLabel('Search the app').fill('pi review form')
   await search.getByText(/Nothing matches/).waitFor()
   await search.getByRole('button', { name: 'Close' }).click()
   // PI Review: Read all Discussions, then the Customer impact column.

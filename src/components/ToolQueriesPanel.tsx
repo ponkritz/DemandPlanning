@@ -18,7 +18,7 @@ export function ToolQueriesPanel({ store, profiles, canManage }: { store: PagePr
   const mine = profilesForStream(stream, profiles)
   const queries = toolQueries(stream, profiles, settings.documentsQuery)
   const releaseConnections = profiles.filter((profile) => profile.role === 'release-source').length
-  const dataOf = (profile: AzureConnectionProfileSummary | undefined) => profile ? viewSource(store.state, profile.id, profile.role, profile.query, releaseConnections) : undefined
+  const dataOf = (profile: AzureConnectionProfileSummary | undefined) => profile ? viewSource(store.state, profile, releaseConnections) : undefined
   const tools = dataOf(queries.tools)
   const field = settings.completionField ?? defaultCompletionField
   const options = completionFieldOptions(tools && 'columns' in tools ? tools.columns : undefined, tools?.items)
@@ -27,10 +27,10 @@ export function ToolQueriesPanel({ store, profiles, canManage }: { store: PagePr
   const roleOf = (profile: AzureConnectionProfileSummary) => profile === queries.tools ? toolRoleLabel.tools : profile === queries.documents ? toolRoleLabel.documents : 'Not used'
   const why = canManage ? '' : 'Set by the Tool Owner (Stream mapping); read only for you.'
   return <Panel className="connection-panel tool-queries" eyebrow="TOOL VALIDATIONS" title="Tool Validations queries" info={<ul>
-    <li>Tool Validations reads two queries, two connections named like the stream: the <strong>Tool List</strong> query (one row per tool — the master list and <strong>Completed</strong>) and the <strong>Validation Documents</strong> query (one row per document, its <strong>Parent</strong> the tool’s work item ID, with the approver slots — <strong>Supported</strong>). Only the Tool List feeds the master list.</li>
-    <li><strong>Add query</strong> asks which one a new connection is — Tool List or Validation Documents — pre-selected by its name or columns; the choice is saved here. The Validation Documents query is the connection chosen here; on Automatic, the one whose name carries “documents”, “docs”, “signed” or “signatures”, else the one whose query selects [System.Parent] and an ApproverName column. The Tool List query is the other one.</li>
+    <li>Two queries: <strong>Tool List</strong> (one row per tool: the master list and <strong>Completed</strong>) and <strong>Validation Documents</strong> (one row per document, its <strong>Parent</strong> the tool: <strong>Supported</strong>).</li>
+    <li><strong>Add query</strong> asks which one a new connection is. On Automatic, the app tells them apart by name, then by columns.</li>
     <li>With one connection — or None chosen — the stream counts as before: each tool with a document approved (else changed) in the month.</li>
-    <li>Completed: a tool whose completion date falls in the month (UTC). Supported: a tool with a document signed by a Quality role in the month (Clinical Platform’s rule). Saved in the shared settings in Git for everyone.</li>
+    <li>Completed: the tool’s completion date is in the month (UTC). Supported: a Quality role signed one of its documents in the month.</li>
   </ul>}>
     <div className="form-row">
       <label>Validation Documents query<select aria-label="Validation Documents query" value={settings.documentsQuery ?? ''} disabled={!canManage} title={why || undefined} onChange={(event) => save({ documentsQuery: event.target.value || undefined }, `Tool Validations: Validation Documents query ${event.target.value === noToolDocumentsQuery ? 'none' : event.target.value || 'automatic'}`)}>
@@ -43,7 +43,7 @@ export function ToolQueriesPanel({ store, profiles, canManage }: { store: PagePr
         {choices.map((option) => <option key={option.ref} value={option.ref}>{option.ref === defaultCompletionField ? 'Changed Date (last updated date) — default' : `${option.name} (${option.ref})`}</option>)}
       </select></label>
     </div>
-    {field === defaultCompletionField && <Notice tone="info">Changed Date is the last update of the tool’s work item: it moves on any edit, so a tool edited after its validation counts as Completed in the month of that edit. Choose a date column of the Tool List query that is set once, if it has one.</Notice>}
+    {field === defaultCompletionField && <Notice tone="info">Changed Date moves on any edit. Choose a date column that is set once, if there is one.</Notice>}
     {!tools && queries.tools && <p className="muted">The date columns offered come from the Tool List query’s fetched data: fetch “{viewNameOf(queries.tools)}” to see them all.</p>}
     {why && <p className="muted">{why}</p>}
     <div className="azure-table"><table><thead><tr><th>Connection</th><th>Role</th><th>Rows fetched</th></tr></thead><tbody>

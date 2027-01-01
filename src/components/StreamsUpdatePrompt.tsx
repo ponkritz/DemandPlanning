@@ -18,14 +18,13 @@ export function StreamsUpdatePrompt({ git, failed, onRun, onContinue }: { git: G
   const outage = Boolean(failedNow) && isGitOutage(failed)
   return <Modal title="Load latest Release Details" eyebrow="RELEASE DETAILS · STREAM MAPPING CHANGED" blocking wide={Boolean(failedNow)} onClose={() => undefined}>
     <div className="streams-update">
-      <p>The shared Stream mapping in Git has changed since this computer last loaded it. Load it before you go on, so the Release Details pages read the same streams and queries as everyone else's.</p>
-      <p className="muted">Only the Stream mapping is loaded (with the custom streams and your own Other views), in the background — see Background jobs; this pop-up comes back only if it fails. Your PATs and work email stay as they are; nothing is written to Azure DevOps.</p>
+      <p>The shared Stream mapping has changed. Load it before you go on.</p>
+      <p className="muted">It loads in the background. Your PATs and work email stay as they are.</p>
       {failedNow && <Notice tone="error" className="streams-update-failed"><strong>Not everything was loaded. What failed:</strong><ul>{failed.map((line) => <li key={line}>{line}</li>)}</ul>Check the Git storage connection below and correct it if needed, then press Retry. If GitHub itself does not answer (an error 500 or 503, no network), Retry once it is back.{outage && <> <strong>GitHub is not answering (an outage):</strong> you can continue without loading for now — this pop-up comes back at the next start.</>}</Notice>}
       {failedNow && <section className="streams-update-setup" aria-label="Git storage connection">
         <h3>Git storage connection</h3>
         {git.config && <p className="muted">Now: {git.config.owner}/{git.config.repo} · branch {git.config.branch} · {git.config.path}{git.connected ? '' : ' · no token'}</p>}
         <GitConnectionForm git={git} onDone={() => setSaved('Saved: the connection is updated. Press Retry to load everything with it.')} />
-        {git.message && git.status === 'error' && <Notice tone="error">{git.message}</Notice>}
         {saved && <Notice tone="success">{saved}</Notice>}
       </section>}
       <div className="modal-actions">

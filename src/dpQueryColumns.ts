@@ -12,7 +12,7 @@ export function dpQueryDateColumns(state: Pick<AppState, 'azureSources' | 'relea
   const def = (stream === 'DP' ? undefined : allStreams().find((entry) => entry.name === stream)) ?? defaultStreams.find((entry) => entry.rule === 'dp')!
   const dp = profilesForStream(def, profiles)[0]
   const releaseConnections = profiles.filter((profile) => profile.role === 'release-source').length
-  const source = dp ? viewSource(state, dp.id, dp.role, dp.query, releaseConnections) : undefined
+  const source = dp ? viewSource(state, dp, releaseConnections) : undefined
   const columns = source?.columns?.length ? source.columns : dp?.query ? queryLayout(dp.query).columns.map((ref) => ({ ref, name: ref })) : []
   return { options: dpDateColumns(columns), fetched: Boolean(source?.columns?.length) }
 }

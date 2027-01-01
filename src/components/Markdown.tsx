@@ -12,7 +12,7 @@ export function Markdown({ blocks, docs, onLink, media = () => undefined }: { bl
     if (part.kind === 'em') return <em key={index}>{inline(part.text)}</em>
     if (part.kind === 'link') {
       const target = linkTarget(part.href, docs)
-      if (target.kind === 'external') return <a key={index} href={target.href} target="_blank" rel="noreferrer">{inline(part.text)}</a>
+      if (target.kind === 'external') return <a key={index} href={target.href} target="_blank" rel="noreferrer">{inline(part.text)}<span className="sr-only"> (opens in a new tab)</span></a>
       if (target.kind === 'none') return <Fragment key={index}>{inline(part.text)}</Fragment>
       const doc = target.kind === 'doc' ? target.doc : null
       return <a key={index} href={`#${target.anchor}`} onClick={(event) => { event.preventDefault(); onLink(doc, target.anchor) }}>{inline(part.text)}</a>
@@ -32,6 +32,8 @@ export function Markdown({ blocks, docs, onLink, media = () => undefined }: { bl
       const src = media(block.src), poster = block.poster ? media(block.poster) : undefined
       return src ? <figure key={index} className="markdown-video"><video controls muted preload="none" src={src} poster={poster} aria-label={block.title || 'Video'} /></figure> : <p key={index} className="muted">[Video: {block.title || block.src}]</p>
     }
-    return <div key={index} className="azure-table markdown-table"><table>{block.header.some(Boolean) && <thead><tr>{block.header.map((cell, cellIndex) => <th key={cellIndex}>{inline(cell)}</th>)}</tr></thead>}<tbody>{block.rows.map((row, rowIndex) => <tr key={rowIndex}>{block.header.map((_, cellIndex) => <td key={cellIndex}>{inline(row[cellIndex] ?? '')}</td>)}</tr>)}</tbody></table></div>
+    // A row with more cells than the heading row keeps them.
+    const columns = Array.from({ length: block.rows.reduce((most, row) => Math.max(most, row.length), block.header.length) }, (_, at) => at)
+    return <div key={index} className="azure-table markdown-table"><table>{block.header.some(Boolean) && <thead><tr>{columns.map((at) => <th key={at}>{inline(block.header[at] ?? '')}</th>)}</tr></thead>}<tbody>{block.rows.map((row, rowIndex) => <tr key={rowIndex}>{columns.map((at) => <td key={at}>{inline(row[at] ?? '')}</td>)}</tr>)}</tbody></table></div>
   })}</div>
 }

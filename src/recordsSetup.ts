@@ -9,7 +9,7 @@
 // field optional, as released (a missing file and a file not read yet are the built-in setup too). Written in one order,
 // saved queued and merged per kind (GIT-17). Only on / off, the field modes, a display name and a time are kept.
 // Pure and small: the shell reads it at start to decide which Home buttons and pages to show (REC-09).
-import { mergeKeyed, type Merge } from './gitSaveQueue.ts'
+import { cannotMerge, mergeKeyed, type Merge } from './gitSaveQueue.ts'
 
 export const recordsSetupFile = 'records-setup.json'
 export const recordsSetupKind = 'records-setup'
@@ -107,10 +107,10 @@ export function offText(kind: RecordKindKey): string {
 }
 const safeParse = (text: string | null) => { if (!text) return null; try { return parseRecordsSetup(text) } catch { return null } }
 // GIT-17: two saves meanwhile — per kind: a kind only one save changed takes that change; one both changed takes the
-// later save's. Who and when: the later save's. A merge over a file that cannot be used keeps this save.
+// later save's. Who and when: the later save's. A file in Git that cannot be used is never written over (GIT-70).
 export const mergeRecordsSetupText: Merge = (baseText, mineText, theirsText, mineLater) => {
   const base = safeParse(baseText), mine = safeParse(mineText), theirs = safeParse(theirsText)
-  if (!mine || !theirs) return mineText
+  if (!mine || !theirs) return cannotMerge(mineText, theirsText)
   const pick = (file: RecordsSetupFile | null) => file ? Object.fromEntries(recordKinds.map((kind) => [kind, JSON.stringify(setupOf(file)[kind])])) : null
   const merged = mergeKeyed<string>(pick(base), pick(mine)!, pick(theirs)!, mineLater)
   const later = mineLater ? mine : theirs

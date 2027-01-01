@@ -17,7 +17,7 @@ after(async () => { await app.stop() })
 
 const base = { state: 'Approved', assignedTo: '', iterationPath: 'DHP', tags: '', organization: 'o', project: 'p', syncedAt: '' }
 const item = (id, workItemType, title, extra = {}) => ({ ...base, key: `o/p/${id}`, id, workItemType, title, areaPath: 'DHP', url: `https://tfs.example.invalid/DHP/_workitems/edit/${id}`, ...extra })
-const source = (connectionId, items) => ({ connectionId, name: connectionId, role: 'reference', organization: 'o', project: 'p', query: 'q', fetchedAt: '2026-11-20T08:00:00Z', items })
+const source = (connectionId, items) => ({ connectionId, name: connectionId, role: 'reference', organization: '', project: '', query: '', fetchedAt: '2026-11-20T08:00:00Z', items })
 const dp = (id, name, release, fields, state = 'Active') => item(id, 'Release', `${name} ${release}`, { state, areaPath: `DHP\\${name}`, fields: { PsName: name, Release: release, ...fields } })
 const done = (milestone, date) => ({ [`Custom.${milestone}Date`]: `${date}T00:00:00Z`, [`Custom.${milestone}Status`]: 'Done' })
 const iocc = (id, title, approvalDate) => item(id, 'Document', title, { areaPath: 'DHP\\IOCC\\Core', approvalDate })
@@ -32,7 +32,7 @@ const state = {
     // Tool Validations from one query: its tools count as Completed and are listed as Supported (QV-34).
     source('tv', [tool(60, 'Minitab', 'Minitab Validation Report', '2026-10-05T10:00:00Z'), tool(61, 'Polarion', 'Polarion Validation Plan', '2026-10-06T10:00:00Z'), tool(62, 'Minitab', 'Minitab Validation Summary', '2026-11-06T10:00:00Z')]),
   ],
-  // QV-58: CP has no connection; an Admin entered its counts for October.
+  // QV-58: CP has no connection; the counts an Admin typed in before are not used.
   releaseSourceSettings: { countOverrides: { CP: { '2026-10': { completed: 3, supported: 2 } } } },
 }
 const connection = (id, reason) => ({ id, url: `https://tfs.example.invalid/tfs/DHP/Project/_queries/query/${id}`, reason, token: 'x'.repeat(52), role: 'reference', baseUrl: 'https://tfs.example.invalid/tfs/DHP' })
@@ -51,7 +51,7 @@ async function open() {
   await page.locator('input[type=file]').first().setInputFiles(fixture('windchill-export.csv'))
   await page.locator('.panel').filter({ has: page.locator('h2, h3', { hasText: /^Releases/ }) }).first().waitFor()
   await navigate(page, 'Pulse Check')
-  await page.locator('header.topbar input[type=month]').fill('2026-11')
+  await page.getByLabel('Month', { exact: true }).fill('2026-11')
   return opened
 }
 
@@ -59,7 +59,7 @@ const panelOf = (page, title) => page.locator('.panel').filter({ has: page.locat
 
 test('TC-QV-95: Pulse Check → Quarter → Download (Excel) saves Pulse-Check-Q4-2026.xlsx with the Summary as shown and the rows behind the counts', async () => {
   const { page, context, errors } = await open()
-  await page.locator('.pulse-period select').first().selectOption('quarter')
+  await page.getByLabel('Period', { exact: true }).selectOption('quarter')
   const releases = panelOf(page, /^Releases · Q4 2026 vs Q3 2026/)
   await releases.waitFor()
   // The page's figures: the Releases tile and the period table's rows.

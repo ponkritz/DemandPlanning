@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { recordJob } from './backgroundJobs'
 import { outcomeText } from './gitSaveQueue'
 import { piFormFile } from './fileNames'
@@ -14,8 +14,10 @@ import type { GitStorage } from './useGitStorage'
 // then setup is undefined and the pages use the built-in form (formSetupOf, setupOf).
 const core = () => import('./piFormCore')
 const cacheKey = 'demand-planning-pi-review-form-v1'
-function cachedText(): string | null { try { return localStorage.getItem(cacheKey) } catch { return null } }
-function remember(text: string | null) { try { if (text) localStorage.setItem(cacheKey, text); else localStorage.removeItem(cacheKey) } catch { /* this visit only */ } }
+const scopeKey = `${cacheKey}:scope`
+// The copy belongs to one repository (scope): a copy of another one is never used. Without Git storage the last copy stays in use.
+function cachedText(scope: string): string | null { try { return !scope || localStorage.getItem(scopeKey) === scope ? localStorage.getItem(cacheKey) : null } catch { return null } }
+function remember(scope: string, text: string | null) { try { if (text) { localStorage.setItem(cacheKey, text); localStorage.setItem(scopeKey, scope) } else { localStorage.removeItem(cacheKey); localStorage.removeItem(scopeKey) } } catch { /* this visit only */ } }
 
 export function usePiFormSetup(git: GitStorage) {
   const scope = git.accessScope
@@ -24,56 +26,60 @@ export function usePiFormSetup(git: GitStorage) {
   const [state, setState] = useState<{ scope: string; file: PiFormSetup | null; error: string; loaded: boolean }>({ scope: '', file: null, error: '', loaded: false })
   const [builtIn, setBuiltIn] = useState<PiFormSetup>()
   // The copy kept in this browser applies until the file is read (unless it was read meanwhile).
+  const wanted = useRef(scope)
+  useEffect(() => { wanted.current = scope }, [scope])
   useEffect(() => {
     let active = true
     void core().then(({ builtInSetup, readPiFormSetup }) => {
       if (!active) return
       setBuiltIn(builtInSetup)
-      const text = cachedText()
+      const text = cachedText(scope)
       let file: PiFormSetup | null = null
       try { file = text ? readPiFormSetup(text) : null } catch { file = null }
-      if (file) setState((current) => current.loaded || current.file ? current : { ...current, file })
+      if (file) setState((current) => current.scope === scope && (current.loaded || current.file) ? current : { scope, file, error: '', loaded: false })
     })
     return () => { active = false }
-  }, [])
+  }, [scope])
   const load = useCallback(async () => {
     if (!scope) return
     try {
       const [read, { readPiFormSetup }] = await Promise.all([readPiForm(), core()])
       const file = read.text == null ? null : readPiFormSetup(read.text)
-      remember(read.text)
+      if (wanted.current !== scope) return // another repository was chosen meanwhile
+      remember(scope, read.text)
       setState({ scope, file, error: '', loaded: true })
-    } catch (failure) { setState((current) => ({ ...current, scope, loaded: true, error: failure instanceof Error ? failure.message : String(failure) })) }
+    } catch (failure) { if (wanted.current === scope) setState((current) => ({ file: current.scope === scope ? current.file : null, scope, loaded: true, error: failure instanceof Error ? failure.message : String(failure) })) }
   }, [scope, readPiForm])
   const gitLoading = git.status === 'loading'
   useEffect(() => { if (scope && !gitLoading) void Promise.resolve().then(load) }, [scope, gitLoading, load])
-  const fresh = state.scope === scope && Boolean(scope)
+  const fresh = state.scope === scope && Boolean(scope), file = state.scope === scope ? state.file : null
 
   // PIR-22: a change saved to Git — the version written (merged with a save by someone else meanwhile) is the one in use.
   const save = useCallback(async (next: PiFormSetup, message: string) => {
     const label = 'PI Review form · Save to Git'
     try {
-      const { readPiFormSetup, serializePiFormSetup } = await core()
-      const result = await git.writePiForm(serializePiFormSetup(next), message)
-      const file = readPiFormSetup(result.text)
-      remember(result.text)
-      setState((current) => ({ ...current, file, error: '' }))
+      const { readPiFormSetup, serializePiFormSetup, withFormerHeadings } = await core()
+      const result = await git.writePiForm(serializePiFormSetup(withFormerHeadings(next, file ?? builtIn)), message)
+      const saved = readPiFormSetup(result.text)
+      if (wanted.current === scope) { remember(scope, result.text); setState((current) => ({ ...current, scope, file: saved, error: '' })) }
       recordJob('pi-review-form', label, { text: `${outcomeText(result)} ${message}.` })
       return result
     } catch (failure) {
       recordJob('pi-review-form', label, { text: failure instanceof Error ? failure.message : String(failure), failed: true })
       throw failure
     }
-  }, [git])
+  }, [git, file, builtIn, scope])
 
   // PIR-33: the Discussions are read with the setup's "PI Review starts from" (a change reads them again).
-  const setup = state.file ?? builtIn
+  const setup = file ?? builtIn
   useEffect(() => { if (setup) void core().then(({ reviewStartOf, setDiscussionsFrom }) => setDiscussionsFrom(reviewStartOf(setup))) }, [setup])
 
   return {
     // The form in use: the file in Git, else the built-in form (undefined until loaded: use setupOf / formSetupOf).
-    setup, file: state.file, error: fresh ? state.error : '', loaded: fresh && state.loaded, connected: Boolean(scope),
+    setup, file, error: fresh ? state.error : '', loaded: fresh && state.loaded, connected: Boolean(scope),
     save, reload: load, history: git.piFormHistory, queue: git.queueState(piFormFile), retry: () => git.retryQueued(piFormFile),
   }
 }
 export type PiFormStore = ReturnType<typeof usePiFormSetup>
+// PIR-19: why the form in use is not known ('' when it is, and without Git storage: the built-in form).
+export const formWaitOf = (store: { connected: boolean; loaded: boolean; file?: PiFormSetup | null; error: string }) => !store.connected || store.file ? '' : !store.loaded ? 'The PI Review form is still being read from Git: wait a moment.' : store.error ? `The PI Review form could not be read from Git: ${store.error} Reload the page to try again.` : ''

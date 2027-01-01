@@ -41,7 +41,7 @@ export function ReviewFields({ form, onChange, pi, partly, optionalTexts = false
     if (field.id === 'move') return <fieldset key="move" className="plain-fieldset pir-review-move">
       <legend>{field.label}<RequiredMark /></legend>
       {choice('Move to next PI', ['Yes', 'No'], form.move, true, (value) => set('move', value as ReviewMove))}
-      {partly && <small className="muted">The latest review said Partly: choose Yes or No{field.defaultValue ? ` (${field.defaultValue} is pre-selected)` : ''}.</small>}
+      {partly && <small className="muted">The review said Partly: choose Yes or No{form.move ? ` (${form.move} is selected)` : ''}.</small>}
       {form.move === 'Yes' && <>
         <div className="pir-moves-to">
           <label><span className="field-label">Moves to<RequiredMark /></span><input value={form.movePi} required onChange={(event) => set('movePi', event.target.value)} /></label>
@@ -76,7 +76,7 @@ export function ReviewFields({ form, onChange, pi, partly, optionalTexts = false
       {setup.fields.map(fieldNode)}
     </div>
     <section className="pir-review-preview" aria-label="Preview">
-      <h3>Preview <Info iconOnly label="About the preview">The comment posted, as you, to the Feature’s Discussion in Azure DevOps, as it will look there: the heading “Feature Review for” the reviewed PI first (only a comment with it counts as the PI review, for that PI only), then a bulleted list, each paragraph’s lines as bullets under its heading (what you type is sent as text: &lt;, &gt; and &amp; shown as typed). The last line marks it as posted from this app; PI Review ignores it.</Info></h3>
+      <h3>Preview <Info iconOnly label="About the preview">The comment as it will look in the Feature’s Discussion, posted as you. It counts only for the PI in its heading “Feature Review for”.</Info></h3>
       <ReviewPreview heading={reviewHeadingFor(form)} blocks={reviewBlocks(form, setup)} />
     </section>
   </div>
@@ -135,8 +135,9 @@ export function ReviewDialog({ writing, blocked, onPost, onPostNew, onClose }: {
         : prefilledFrom && <p className="muted pir-review-note">Prefilled from the latest review comment ({prefilledFrom.author}, {formatDateTime(prefilledFrom.date)}){prefilledOther ? `, written for ${prefilledOther}: check it before posting` : ''}.</p>}
       <ReviewFields form={form} onChange={setForm} pi={pi} partly={partly} setup={setup} moveNote={moveNote} moveShort={moveShort} moveWarn={moveWarn} about={converting ? oldFormatNote : editing ? editingNote : postingNote} />
       {tried && problems.length > 0 && <Notice tone="error">{problems.join(' ')}</Notice>}
-      {editing?.failed && <Notice tone="error">The review was not edited: {editing.failed} Try again, or post it as a new review instead (PI Review reads the newest comment).</Notice>}
-      <div className="modal-actions"><WriteBlocked reason={why} /><button type="button" className="ghost" onClick={onClose}>Cancel</button>{editing?.failed && onPostNew && <button type="button" className="ghost" disabled={Boolean(blocked)} onClick={asNew}>Post as a new review instead</button>}<button type="submit" className="primary" disabled={Boolean(blocked)} title={blocked || undefined}>{editing ? 'Save to Azure DevOps' : 'Post to Azure DevOps'}</button></div>
+      {writing.failed && <Notice tone="error">The review was not posted: {writing.failed} Your text is kept: try again. If the Discussion already shows it, close this form.</Notice>}
+      {editing?.failed && <Notice tone="error">{editing.unsure ? 'The edit is not confirmed: ' : 'The review was not edited: '}{editing.failed}{editing.unsure ? '' : ' Your text is kept. You can also post it as a new review instead (PI Review reads the newest comment).'}</Notice>}
+      <div className="modal-actions"><WriteBlocked reason={why} /><button type="button" className="ghost" onClick={onClose}>Cancel</button>{editing?.failed && !editing.unsure && onPostNew && <button type="button" className="ghost" disabled={Boolean(blocked)} onClick={asNew}>Post as a new review instead</button>}<button type="submit" className="primary" disabled={Boolean(blocked)} title={blocked || undefined}>{editing ? 'Save to Azure DevOps' : 'Post to Azure DevOps'}</button></div>
     </form>
     {confirming && <Modal title={editingThis && converting ? `Save the converted review of Feature #${feature.id}?` : editingThis ? `Save the edited review of Feature #${feature.id}?` : `Post the review to Feature #${feature.id}?`} eyebrow="PI REVIEW · AZURE DEVOPS WRITE" onClose={() => setConfirming('')}>
       {editingThis && converting ? <p>Your old-format comment of {formatDateTime(editing!.date)} in the Discussion of Feature #{feature.id} “{feature.title}” is replaced in Azure DevOps, as you (your PAT), headed “{reviewHeadingFor(form)}”: <strong>{reviewSummary(form)}</strong>.</p>

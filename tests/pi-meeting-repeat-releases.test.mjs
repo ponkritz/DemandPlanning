@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { meetingSlides, topicSlides, noTopicsText } from '../src/piMeeting.ts'
 import { meetingExec, piMonths, piReleaseList, piReleases, repeatRows } from '../src/piMeetingData.ts'
 import { leftOutNote, oldReleasesWhy, releaseSlides, repeatSlides, unnumberedNote } from '../src/piMeetingExec.ts'
-import { meetingReleaseInputs, toolTypeWhy } from '../src/piMeetingSources.ts'
+import { meetingReleaseInputs } from '../src/piMeetingSources.ts'
 import { defaultMeetingSettings, meetingSettingsChanges, meetingSettingsProblems, parseMeetingSettings, serializeMeetingSettings } from '../src/piMeetingSettings.ts'
 import { hasTag } from '../src/piMeetingText.ts'
 import { buildMeetingPptx, deckPlan } from '../src/piMeetingPptx.ts'
@@ -85,7 +85,7 @@ test('TC-PIR-335: Repeat carry-overs filtered by the Epics and the tag, both rea
   assert.deepEqual(exec.repeatLeftOut.tag.longInPi.map((entry) => entry.id), [304])
   const body = plainBody(repeatSlides(meetingOf(exec, settings)))
   assert.match(body, /Left out: 3 Features of Epics not chosen for Repeat carry-overs \(or without an Epic\); 1 Feature tagged “Not a Carry-over”\. The Epics and the tag are set in PI Review → Setup → Meeting presentation\./)
-  assert.match(body, /long-running \(not Closed \/ Done and created more than N months ago, N per Epic, set in PI setup\), for the Epics chosen\./)
+  assert.match(body, /long-running \(not finished and created more than N months ago, N per Epic, set in PI setup\), for the Epics chosen\./)
   // Only the tag: no ", for the Epics chosen"; the Epic part left out of the note.
   const tagOnly = execWith({ repeatSkipTag: 'not a carry-over' })
   const tagBody = plainBody(repeatSlides(meetingOf(tagOnly, { repeatSkipTag: 'not a carry-over' })))
@@ -111,23 +111,27 @@ test('TC-PIR-335: Repeat carry-overs filtered by the Epics and the tag, both rea
 })
 
 // ---- B: Releases in the PI ----
-test('TC-PIR-337: Completed, Supported and each month — each release once in its first month of the PI, the months add up, Supported unique by key, the entered counts of a month without data', () => {
+test('TC-PIR-337: Completed, Supported and each month — each release once in its first month of the PI, the months add up, Supported unique by key', () => {
   const input = { stream: 'DP', releases: [
     { key: 'a', release: '1.0', month: '2026-10' }, { key: 'a', release: '1.0', month: '2026-09' }, // once, in September
     { key: 'b', release: '1.1', month: '2026-10' }, { key: 'c', release: '2.0', month: '2026-08' }, // August: not a month of the PI
   ], supported: [{ key: 's1', name: 'A', release: '1.0', month: '2026-09' }, { key: 's1', name: 'A', release: '1.0', month: '2026-10' }, { key: 's2', name: 'B', release: '1.1', month: '2026-10' }],
-  entered: { '2026-11': { completed: 4, supported: 6 } }, classify: (release) => release.endsWith('.0') ? 'Major' : 'Minor' }
+  classify: (release) => release.endsWith('.0') ? 'Major' : 'Minor' }
   const [row] = piReleases([input], span, months, '')
-  assert.deepEqual(row.months, [{ month: '2026-09', completed: 1, supported: 1 }, { month: '2026-10', completed: 1, supported: 1 }, { month: '2026-11', completed: 4, supported: 6, entered: true }])
+  assert.deepEqual(row.months, [{ month: '2026-09', completed: 1, supported: 1 }, { month: '2026-10', completed: 1, supported: 1 }, { month: '2026-11', completed: 0, supported: 0 }])
   assert.equal(row.releases, row.months.reduce((sum, entry) => sum + entry.completed, 0), 'the months add up to Completed')
-  assert.equal(row.supported, 8)
-  // The entered counts carry no number: not classified (and not on Releases per Epic, LIM-567).
-  assert.deepEqual(row.breakdown, { label: 'Release Classification', counts: [['Major', 1], ['Minor', 1]], unclassified: 4, why: '' })
+  assert.equal(row.supported, 2)
+  assert.deepEqual(row.breakdown, { label: 'Release Classification', counts: [['Major', 1], ['Minor', 1]], unclassified: 0, why: '' })
   assert.deepEqual(piReleaseList([input], span, months).map((entry) => `${entry.key} ${entry.status}`), ['a Completed', 'b Completed', 'supported:s1 Supported', 'supported:s2 Supported'])
-  // The slide: "C / S" cells, the entered month marked, the total row.
+  // The slide: "C / S" cells, the total row.
   const body = plainBody(releaseSlides(meetingOf({ span, spanWhy: '', releases: [row, piReleases([{ stream: 'IOCC', releases: [], supported: [] }], span, months, '')[0]], releasesWhy: '' })))
-  assert.match(body, /<td>Digital Platform<\/td><td class="num" data-value="6">6<\/td><td class="num" data-value="8">8<\/td><td class="num" data-value="1">1 \/ 1<\/td><td class="num" data-value="1">1 \/ 1<\/td><td class="num" data-value="4">4 \/ 6 <small class="muted">\(entered\)<\/small><\/td>/)
-  assert.match(body, /<tfoot><tr><th scope="row">All streams<\/th><td class="num">6<\/td><td class="num">8<\/td><td class="num">1 \/ 1<\/td><td class="num">1 \/ 1<\/td><td class="num">4 \/ 6<\/td><td><\/td><\/tr><\/tfoot>/)
+  assert.match(body, /<td>Digital Platform<\/td><td class="num" data-value="2">2<\/td><td class="num" data-value="2">2<\/td><td class="num" data-value="1">1 \/ 1<\/td><td class="num" data-value="1">1 \/ 1<\/td><td class="num" data-value="0">0 \/ 0<\/td>/)
+  assert.match(body, /<tfoot><tr><th scope="row">All streams<\/th><td class="num">2<\/td><td class="num">2<\/td><td class="num">1 \/ 1<\/td><td class="num">1 \/ 1<\/td><td class="num">0 \/ 0<\/td><td><\/td><\/tr><\/tfoot>/)
+})
+
+test('QV-58: a meeting saved while typed-in counts were used keeps its numbers and its mark (TC-QV-39)', () => {
+  const saved = { stream: 'DP', releases: 4, why: '', supported: 6, months: [{ month: '2026-09', completed: 4, supported: 6, entered: true }], breakdown: { label: '', counts: [], unclassified: 0, why: '' } }
+  assert.match(plainBody(releaseSlides(meetingOf({ span, spanWhy: '', releases: [saved], releasesWhy: '' }))), /4 \/ 6 <small class="muted">\(entered\)<\/small>/)
 })
 
 test('TC-PIR-338: the month of the 15th at the PI’s edges — a PI starting or ending on the 15th; each release in one PI only; Releases per Epic on the same data counts the same releases', () => {
@@ -152,7 +156,7 @@ const source = (connectionId, docs, fetchedAt = '2026-10-20T00:00:00Z') => ({ co
 const withStorage = (run) => { const saved = globalThis.localStorage; globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} }; try { return run() } finally { globalThis.localStorage = saved } }
 const withStreams = (streams, run) => { setCustomStreams(streams); try { return run() } finally { setCustomStreams([]) } }
 
-test('TC-PIR-339: Supported per stream — "—" with the reason for Content and a stream "Like DP", Windchill Supported = Completed, DP’s entered counts for a month without data', () => withStorage(() => withStreams([{ name: 'Platform', source: 'azure', rule: 'path', fuzzy: false, epics: [] }], () => {
+test('TC-PIR-339: Supported per stream — "—" with the reason for Content and a stream "Like DP", Windchill Supported = Completed, DP without data “—”', () => withStorage(() => withStreams([{ name: 'Platform', source: 'azure', rule: 'path', fuzzy: false, epics: [] }], () => {
   const state = { azureSources: [source('pl', [doc(1, 'Gateway Release Notes', '2026-10-05T10:00:00Z')]), source('ct', [doc(2, 'Label Set ABC v4', '2026-10-08T10:00:00Z', 'DHP\\Content')])],
     releaseSourceSettings: { countOverrides: { DP: { '2026-10': { completed: 2, supported: 3 } } } } }
   const profiles = [{ id: 'pl', reason: 'Platform', role: 'reference' }, { id: 'ct', reason: 'Content', role: 'reference' }]
@@ -161,11 +165,8 @@ test('TC-PIR-339: Supported per stream — "—" with the reason for Content and
   assert.equal(content.noSupported, 'One count of releases, no Supported (CMR-07).')
   const [contentRow] = piReleases([content], span, ['2026-10'], '')
   assert.deepEqual([contentRow.releases, contentRow.supported, contentRow.supportedWhy], [1, null, 'One count of releases, no Supported (CMR-07).'])
-  // DP has no connection: the counts an Admin entered for October are used, marked (entered).
-  assert.equal(dp.why, undefined)
-  assert.deepEqual(dp.entered, { '2026-10': { completed: 2, supported: 3 } })
-  assert.deepEqual(piReleases([dp], span, ['2026-10'], '')[0].months, [{ month: '2026-10', completed: 2, supported: 3, entered: true }])
-  // A month with neither data nor entered counts: the stream's figures are "—" with the reason.
+  // DP has no connection: “—” with the reason, also with counts typed in before (QV-58).
+  assert.equal(dp.why, 'No Release Details data: not set up.')
   assert.deepEqual(meetingReleaseInputs(['DP'], ['2026-10', '2026-11'], state, profiles, null)[0], { stream: 'DP', why: 'No Release Details data: not set up.', releases: [] })
   // A Windchill stream: Supported = its Completed.
   const windchill = { stream: 'S&S IT', noClasses: true, sameSupported: true, releases: [{ key: 'w1', release: '1.6', name: 'Viewer', month: '2026-10' }, { key: 'w2', release: '1.7', name: 'Viewer', month: '2026-11' }] }
@@ -218,12 +219,12 @@ test('STR-14: the long stream names in the narrowest Stream column (with Product
   assert.match(body, /<dd><strong>5<\/strong><small class="c l2" title="Digital Platform, Clinical Platform, Interoperability, Content \/ Model Releases, [^"]*">Digital Platform, /, 'the Streams tile lists the shown names, cut after two lines with all of them in the tooltip')
 })
 
-test('TC-PIR-341: each stream’s breakdown by its own category — Release Classification, Type of Release (IOCC, "Like IOCC"), Tool Validations "—" with the OI-27 reason, the unnumbered "not classified", Windchill "—", no list', () => withStreams([{ name: 'Ops', source: 'azure', rule: 'iocc', fuzzy: false, epics: [] }, { name: 'Rigs', source: 'azure', rule: 'tool', fuzzy: false, epics: [] }], () => {
+test('TC-PIR-341: each stream’s breakdown by its own category — Release Classification, Type of Release (IOCC, "Like IOCC"), Tool Validations by count only ("—"), the unnumbered "not classified", Windchill "—", no list', () => withStreams([{ name: 'Ops', source: 'azure', rule: 'iocc', fuzzy: false, epics: [] }, { name: 'Rigs', source: 'azure', rule: 'tool', fuzzy: false, epics: [] }], () => {
   const state = { azureSources: [source('op', [doc(1, 'Gateway Release Notes', '2026-10-05T10:00:00Z')]), source('rg', [doc(2, 'Gateway Release Notes', '2026-10-05T10:00:00Z')])] }
   const profiles = [{ id: 'op', reason: 'Ops', role: 'reference' }, { id: 'rg', reason: 'Rigs', role: 'reference' }]
   const [ops, rigs] = meetingReleaseInputs(['Ops', 'Rigs'], ['2026-10'], state, profiles, null)
   assert.equal(ops.byType, true, 'a stream "Like IOCC": by Type of Release')
-  assert.equal(rigs.classWhy, toolTypeWhy, 'counted like Tool Validations: "—" with why (OI-27)')
+  assert.equal(rigs.noClasses, true, 'counted like Tool Validations: one count, no split'); assert.equal(rigs.classWhy, undefined)
   assert.equal(rigs.classify, undefined)
   const hostile = '<b>Software</b>'
   const rows = piReleases([
@@ -237,7 +238,10 @@ test('TC-PIR-341: each stream’s breakdown by its own category — Release Clas
   const cell = (stream) => new RegExp(`<td>${stream}</td>[\\s\\S]*?<td>([^<]*)</td></tr>`).exec(body)[1]
   assert.equal(cell('Interoperability'), 'Type of Release: &lt;b&gt;Software&lt;/b&gt; 2 · Service 1 · no type 1', 'by count then name; escaped')
   assert.equal(cell('Digital Platform'), 'Release Classification: Major 2 · Minor 1 · not classified 1')
-  assert.equal(cell('Rigs'), `— (${toolTypeWhy})`)
+  assert.equal(cell('Rigs'), '—', 'one count, no split and no note')
+  // A meeting built before the split was dropped still holds its reason: shown as "—" too.
+  const older = plainBody(releaseSlides(meetingOf({ span, spanWhy: '', releases: rows.map((row) => row.stream === 'Rigs' ? { ...row, breakdown: { ...row.breakdown, why: 'Periodic Review / New Validation: where these values are kept is not known yet.' } } : row), releasesWhy: '' })))
+  assert.doesNotMatch(older, /Periodic Review/)
   assert.equal(cell('Service Platform'), '—', 'Windchill: "—" with no note (S&S IT shown as Service Platform, STR-15)')
   assert.equal(cell('Platform'), '— (No Epic of Platform has a Release Classification list (Admin → Feature setup).)')
   assert.doesNotMatch(body, /<b>Software/)

@@ -5,7 +5,7 @@ import { loadSample, navigate, startApp, text } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 
-// QE Mapping removed (NAV-54, CON-117, MYD-30, GIT-28, EPS-09; TC-NAV-54, TC-MYD-15, TC-GIT-23, UAT): the menu, Home and a
+// QE Mapping removed (NAV-54, CON-117, MYD-30, GIT-28, EPS-12; TC-NAV-54, TC-MYD-15, TC-GIT-23, UAT): the menu, Home and a
 // remembered pin no longer show it; a My dashboard block of its source says the source was removed and can be removed;
 // the Tool Owner deletes qe-mapping.json from the mocked GitHub (e2e/fakeGitHub.mjs) in one commit after Download a copy.
 // Synthetic data only; every step waits for what it needs, never for a time. REMOVE_QE_SHOTS=<folder> saves the
@@ -23,7 +23,7 @@ const mapping = () => JSON.stringify({ schema: 1, kind: 'qe-mapping', sheets: [{
 const views = () => JSON.stringify({ schema: 1, kind: 'personal-views', sections: {}, menu: { pinned: ['qemapping', 'health'], hidden: [] }, filters: {
   'my-dashboard': { blocks: [{ id: 'qe1', type: 'table', title: 'QEs per platform', source: 'qe:s1', columns: [] }], sizes: {} },
 } })
-// The DP bulk Epic's Feature setup still names only the old QE Mapping columns (no QE page yet, EPS-09).
+// The DP bulk Epic's Feature setup still names the old QE Mapping columns: they are not read (EPS-12).
 const featureSetup = () => JSON.stringify({ schema: 1, kind: 'feature-setup', epics: [{ epicId: 15000, epicTitle: 'Example DP releases', featureDoD: 'Done when reviewed.', stories: [], qeColumns: { matchColumn: 'Platform', qeColumn: 'QE Name' } }] })
 const repository = () => fakeGitHub({ files: { 'access.json': policy(), 'qe-mapping.json': mapping(), 'feature-setup.json': featureSetup(), [`personal-views/${lead}.json`]: views() } })
 const shots = process.env.REMOVE_QE_SHOTS
@@ -58,6 +58,8 @@ async function shoot(page, name) {
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
   await page.screenshot({ path: `${shots}/${name}-1440-light.png` })
 }
+// The menu is complete: the roles and the personal views (its pins) are read from Git.
+const settled = (page) => page.locator('.sidebar .nav-pinned button', { hasText: 'Backlog Health' }).waitFor()
 const quiet = (errors) => errors.filter((entry) => !/401|Unauthorized/.test(entry))
 const labels = async (page, heading) => (await page.locator('.sidebar nav .nav-section', { has: page.locator('.nav-group', { hasText: heading }) }).locator('.nav-items button').allInnerTexts()).map((entry) => entry.replace(/^\s*\S+\s*/u, '').replace(/\s+/g, ' ').trim())
 
@@ -67,12 +69,12 @@ test('TC-NAV-54: no QE Mapping in the menu, on Home or among the pins — a pin 
   // The pins come from the personal views in Git: Backlog Health shows, the QE Mapping pin does not.
   await page.locator('.sidebar .nav-pinned button', { hasText: 'Backlog Health' }).waitFor()
   assert.deepEqual(await labels(page, 'PINNED'), ['Backlog Health'], 'the QE Mapping pin falls away')
-  assert.deepEqual(await labels(page, 'DATA & GOVERNANCE'), ['Backlog Health', 'Documentation'])
+  assert.deepEqual(await labels(page, 'DOCUMENTATION'), ['Role Guides', 'Tool Documentation'])
   assert.equal(await page.locator('.sidebar nav button', { hasText: 'QE Mapping' }).count(), 0)
   await shoot(page, 'menu-without-qe-mapping')
   await page.locator('.sidebar nav button', { hasText: 'Home' }).first().click()
   const titles = (await page.locator('.home-tile-title').allInnerTexts()).map((entry) => entry.trim())
-  assert.ok(titles.includes('Data & Documents') && !titles.includes('QE Mapping'), `no QE Mapping tile: ${titles.join(', ')}`)
+  assert.ok(titles.includes('Documentation') && !titles.includes('QE Mapping'), `no QE Mapping tile: ${titles.join(', ')}`)
   await page.getByLabel('Search pages').fill('qe mapping')
   assert.match(await text(page.locator('.home')), /Nothing matches “qe mapping”/)
   assert.deepEqual(quiet(errors), [])
@@ -101,6 +103,7 @@ test('TC-MYD-15: a My dashboard block of the removed QE Mapping says its data so
 test('TC-GIT-23: the Tool Owner downloads a copy of qe-mapping.json, then deletes it from Git in one commit; the notice is gone', async () => {
   const gh = repository()
   const { page, context, errors } = await open(gh)
+  await settled(page)
   await navigate(page, 'Data & history')
   await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Connections in Git' }).click()
   const notice = page.locator('.retired-file[data-file="qe-mapping.json"]')
@@ -120,7 +123,7 @@ test('TC-GIT-23: the Tool Owner downloads a copy of qe-mapping.json, then delete
   await dialog.waitFor()
   assert.equal(await text(dialog.locator('.eyebrow')), 'GIT · SHARED SETUP')
   assert.match(await text(dialog), /One commit deletes qe-mapping\.json from the Git data repository/)
-  await dialog.locator('.notice', { hasText: 'Set the QE page in each bulk Epic\'s Feature setup first: Epic #15000 (Digital Platform) still uses the old QE Mapping columns only.' }).waitFor()
+  assert.equal(await dialog.locator('.notice').count(), 0, 'no page needs setting first')
   await shoot(page, 'delete-confirmation')
   const before = gh.writes.length
   await dialog.getByRole('button', { name: 'Delete from Git' }).click()
@@ -136,6 +139,7 @@ test('TC-GIT-23: the Tool Owner downloads a copy of qe-mapping.json, then delete
   const read = page.waitForResponse((response) => new URL(response.url()).pathname === '/repos/example/storage/contents/qe-mapping.json' && response.status() === 404)
   await page.reload()
   await page.locator('.sidebar nav').waitFor()
+  await settled(page)
   await navigate(page, 'Data & history')
   await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Connections in Git' }).click()
   await page.locator('.panel', { has: page.locator('h2', { hasText: /^Views in Git/ }) }).waitFor()

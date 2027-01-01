@@ -21,7 +21,7 @@ const policy = () => { const value = defaultPolicy(); value.defaultRole = 'Team 
 const setupOf = (gh) => JSON.parse(gh.files()['records-setup.json'])
 const listOf = (gh) => JSON.parse(gh.files()['ai-initiatives/ai-initiatives.json']).initiatives
 const insights = async (page) => (await page.locator('.sidebar nav .nav-section', { has: page.locator('.nav-group', { hasText: /data insights/i }) }).locator('.nav-items button').allInnerTexts()).map((label) => label.replace(/^\W+/, '').trim())
-const homeRecords = (page) => page.locator('.home-head .home-records button').allInnerTexts()
+const homeRecords = (page) => page.locator('.home-actions .home-records button').allInnerTexts()
 // Admin → Pages & reports → Risks, improvements, AI initiatives → one kind.
 async function openSetup(page, kind) {
   await page.locator('.sidebar nav button', { hasText: /^\W*Pages & reports$/ }).click()
@@ -42,13 +42,13 @@ test('TC-REC-01: Risks, Improvements and AI Initiatives as pages — an Admin se
   // PIR-261: the preview PI Review Testing is retired: the three pages follow PI Review.
   await until(async () => (await insights(page)).includes('People'), 'the rights read from Git (the page People needs “Edit people”)')
   assert.deepEqual((await insights(page)).slice(-4), ['People', 'Risks', 'Improvements', 'AI Initiatives'])
-  await page.locator('.home-head').getByRole('button', { name: 'Record AI Initiative', exact: true }).waitFor()
+  await page.locator('.home-actions').getByRole('button', { name: 'Record AI Initiative', exact: true }).waitFor()
   assert.deepEqual(await homeRecords(page), ['Risk', 'Improvement', 'AI Initiative'], 'NAV-58: shown without "Record"')
 
   // REC-07, RCF-01, RCF-06: AI initiatives — Benefit required, Description hidden, in Fields of AI initiatives; saved
   // with the initiatives (ai-initiatives.json, schema 2), not in records-setup.json.
   let panel = await openSetup(page, 'AI initiatives')
-  assert.match(await text(panel), /RECORDING On FIELDS Set in Fields of AI initiatives.*Never — the built-in setup/)
+  assert.match(await text(panel), /Recording On Fields Set in Fields of AI initiatives.*Never — the built-in setup/)
   const fields = page.locator('.panel', { has: page.locator('.eyebrow', { hasText: /^SETTINGS · AI INITIATIVES · FIELDS$/ }) })
   await fields.getByRole('button', { name: 'Edit the fields of AI initiatives…' }).and(page.locator(':enabled')).click()
   let editor = page.getByRole('dialog', { name: 'Edit the fields of AI initiatives' })
@@ -91,7 +91,7 @@ test('TC-REC-01: Risks, Improvements and AI Initiatives as pages — an Admin se
   // REC-06, REC-07: Tia Member — no Record Improvement; the AI initiative form without Description, Benefit required.
   const member = await openFor(app, gh, tia.uniqueName)
   page = member.page
-  await page.locator('.home-head').getByRole('button', { name: 'Record AI Initiative', exact: true }).waitFor()
+  await page.locator('.home-actions').getByRole('button', { name: 'Record AI Initiative', exact: true }).waitFor()
   // Until records-setup.json is read every kind is on (LIM-468): wait for the setup from Git to apply.
   await until(async () => (await homeRecords(page)).join('|') === 'Risk|AI Initiative', 'the setup from Git applied on Home')
   assert.ok(!(await insights(page)).includes('Improvements'))

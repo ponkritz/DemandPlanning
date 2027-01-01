@@ -59,12 +59,15 @@ export function useDpMilestoneSprints(env: DpMilestoneEnv): DpMilestoneView {
     return () => { live = false }
   }, [canRead, timeWritingFetched])
   const loaded = m && canRead && sprints?.at === timeWritingFetched && !sprints.error ? sprints.iterations : null
-  const [today] = useState(utcToday)
+  // The day (UTC) moves on in a tab left open: looked at every minute.
+  const [today, setToday] = useState(utcToday)
+  useEffect(() => { const timer = window.setInterval(() => setToday(utcToday()), 60_000); return () => window.clearInterval(timer) }, [])
   const [wanted, setWanted] = useState(0)
   const want = useCallback(() => { setWanted((count) => count + 1); return () => setWanted((count) => count - 1) }, [])
   const needed = settings.on || wanted > 0
   // DMS-21: each release's Feature is matched once a day on this computer and kept; later plans of the day use it.
-  const matcher = useMemo(() => m?.dailyFeatureMatcher({ board, epicIds, threshold, today, stream }), [m, board, epicIds, threshold, today, stream])
+  const scope = `${config?.organization ?? ''}/${config?.project ?? ''}`.toLowerCase()
+  const matcher = useMemo(() => m?.dailyFeatureMatcher({ board, epicIds, threshold, today, stream, scope }), [m, board, epicIds, threshold, today, stream, scope])
   const plans = useMemo(() => m && matcher && loaded && needed ? m.dpMilestonePlan({ rows, board, featureOf: matcher.featureOf, iterations: loaded, settings, today, threshold }) : noPlans, [m, loaded, needed, rows, board, matcher, settings, today, threshold])
   useEffect(() => { if (plans !== noPlans) matcher?.save() }, [plans, matcher])
   const guard: MilestoneGuard = { ...env, on: settings.on, hasConfig: Boolean(config), dpLoaded: rows.length > 0 }
@@ -76,7 +79,7 @@ export function useDpMilestoneSprints(env: DpMilestoneEnv): DpMilestoneView {
     if (!m || !matcher || blocked || !loaded || !settings.on || m.jobRanToday(today, undefined, stream)) return
     const now = latest.current
     if (!now.config) return
-    m.startDpMilestoneSprintsJob({ config: now.config, pat: now.pat, rows, board, iterations: loaded, epicIds, threshold, from: settings.from, dpFetchedAt: now.dpFetchedAt, stream, today, plans, featureOf: matcher.featureOf, onChecked: () => m.markJobDay(today, undefined, stream), onRun: (run) => m.saveLastRun(run, latest.current.by, { stream }), onDone: (result) => latest.current.onDone(result), onStep: (audit) => latest.current.onStep(audit), filter: (step) => !tried.current.has(m.stepKey(step)), onPlanned: (steps) => { for (const step of steps) for (const key of m.triedKeys(step)) tried.current.add(key) } })
+    m.startDpMilestoneSprintsJob({ config: now.config, pat: now.pat, rows, board, iterations: loaded, epicIds, threshold, from: settings.from, dpFetchedAt: now.dpFetchedAt, stream, today, plans, featureOf: matcher.featureOf, onChecked: () => m.markJobDay(today, undefined, stream), onRun: (run) => m.saveLastRun(run, latest.current.by, { stream }), onDone: (result) => latest.current.onDone(result), onStep: (audit) => latest.current.onStep(audit), filter: (step) => !tried.current.has(m.stepKey(step)), onPlanned: (steps) => { for (const step of steps) for (const key of m.triedKeys(step)) tried.current.add(key) }, onStopped: (steps) => { for (const step of steps) for (const key of m.triedKeys(step)) tried.current.delete(key) } })
   }, [m, blocked, loaded, rows, board, epicIds, threshold, settings.from, settings.on, today, plans, matcher, stream])
   return useMemo(() => ({ plans, byRow: new Map(plans.flatMap((plan) => plan.rowIds.map((id) => [id, plan] as const))), on: settings.on, blocked, waiting, today, ready: Boolean(loaded) && needed, sprintsError: canRead && sprints?.at === timeWritingFetched ? sprints.error : '', want }), [plans, settings.on, blocked, waiting, today, loaded, needed, canRead, sprints, timeWritingFetched, want])
 }

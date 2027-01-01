@@ -35,7 +35,7 @@ function settle(placed: GridBox[], x: number, from: number, w: number, h: number
 // Compaction of panels with a wanted place (`key`: the row they sort by; x their column), in reading order.
 // CHT-51: the card band — the rows of the KPI cards that start at the top, one under the other — takes no chart that
 // wants a place below it (a chart dropped into it stays there).
-export function compact(items: Item[], order: string[] = [], floor = 0): Layout {
+export function compact(items: Item[], order: string[] = [], floor = 0, cols = gridColumns): Layout {
   const rank = (id: string) => { const at = order.indexOf(id); return at < 0 ? order.length : at }
   const sorted = [...items].sort((a, b) => a.key - b.key || a.x - b.x || rank(a.id) - rank(b.id))
   // The band: the cards from the top down while they touch it; a chart that starts at or below the bottom of one of
@@ -50,7 +50,7 @@ export function compact(items: Item[], order: string[] = [], floor = 0): Layout 
     // A card of the band pushed down by a wider neighbour first tries the next free place to the right in its row.
     const row = Math.max(floor, Math.ceil(item.key))
     if (item.card && item.key < band && box.y > row) {
-      for (let x = 0; x + item.w <= gridColumns; x += 1) {
+      for (let x = 0; x + item.w <= cols; x += 1) {
         const probe = { x, y: row, w: item.w, h: item.h }
         if (x >= item.x && !placed.some((other) => overlaps(other, probe))) { box = probe; break }
       }
@@ -98,7 +98,7 @@ export function packLayout(entries: GridEntry[], cols = gridColumns): Layout {
   })
   // CHT-51: KPI cards without a place first, in their own row(s) at the top; the arranged panels below them.
   const cards = Object.fromEntries(Object.entries(flow(sized.filter((entry) => !entry.box && entry.top).map((entry) => ({ id: entry.id, ...entry.size })), [], cols)).map(([id, box]) => [id, { ...box, card: true }]))
-  const layout = { ...cards, ...compact(placedItems, order, layoutRows(cards)) }
+  const layout = { ...cards, ...compact(placedItems, order, layoutRows(cards), cols) }
   const rest = flow(sized.filter((entry) => !entry.box && !entry.top).map((entry) => ({ id: entry.id, ...entry.size })), Object.values(layout), cols)
   if (cols === 1) {
     // A phone: one column in the reading order of the full grid.
@@ -119,7 +119,7 @@ export function movePanel(layout: Layout, id: string, x: number, y: number, cols
   const items = Object.entries(layout).map(([key, entry]) => key === id
     ? { id: key, x: Math.max(0, Math.min(cols - entry.w, Math.round(x))), key: Math.max(0, y) - 0.5, w: entry.w, h: entry.h, card: entry.card }
     : { id: key, x: entry.x, key: entry.y, w: entry.w, h: entry.h, card: entry.card })
-  return compact(items)
+  return compact(items, [], 0, cols)
 }
 // CHT-47: the keyboard's move (Shift + arrows): ← / → one column; ↑ / ↓ past the panel above or below it (gaps close
 // upward, so a panel moves down by going after the next one in its columns). Null for other keys; the same layout when
@@ -139,7 +139,7 @@ export function stepMove(layout: Layout, id: string, key: string, cols = gridCol
     return above ? movePanel(layout, id, box.x, above.y, cols) : layout
   }
   const below = others.filter((other) => other.y > box.y || (other.y === box.y && other.x > box.x)).sort((a, b) => a.y - b.y)[0]
-  return below ? compact(Object.entries(layout).map(([key2, entry]) => ({ id: key2, x: entry.x, key: key2 === id ? below.y + 0.5 : entry.y, w: entry.w, h: entry.h, card: entry.card }))) : layout
+  return below ? compact(Object.entries(layout).map(([key2, entry]) => ({ id: key2, x: entry.x, key: key2 === id ? below.y + 0.5 : entry.y, w: entry.w, h: entry.h, card: entry.card })), [], 0, cols) : layout
 }
 // CHT-43: a panel resized — the others below or beside it shift out of its way; gaps close upward.
 export function resizePanel(layout: Layout, id: string, size: GridSize, cols = gridColumns): Layout {
@@ -149,7 +149,7 @@ export function resizePanel(layout: Layout, id: string, size: GridSize, cols = g
   const items = Object.entries(layout).map(([key, entry]) => key === id
     ? { id: key, x: Math.max(0, Math.min(cols - w, entry.x)), key: entry.y - 0.5, w, h: size.h, card: entry.card }
     : { id: key, x: entry.x, key: entry.y, w: entry.w, h: entry.h, card: entry.card })
-  return compact(items)
+  return compact(items, [], 0, cols)
 }
 // The panels whose place or size differs between two layouts (what an owner's change writes).
 export const changedPanels = (before: Layout, after: Layout) => Object.keys(after).filter((id) => { const a = before[id], b = after[id]; return !a || a.x !== b.x || a.y !== b.y || a.w !== b.w || a.h !== b.h })

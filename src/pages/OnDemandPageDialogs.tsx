@@ -15,8 +15,8 @@ export function ConvertDialog({ page, file = onDemandPath(page.id), onCancel, on
   const count = `${page.rows.length} row${page.rows.length === 1 ? '' : 's'}`
   return <Modal eyebrow={eyebrowOf(page)} title="Convert to row files" onClose={() => { if (!busy) onCancel() }}>
     <form onSubmit={(event) => { event.preventDefault(); void convert() }}>
-      <p>Convert <strong>{page.name}</strong> with its <strong>{count}</strong> from the single file {file} to one file per row in {file.replace(/\.json$/, '')}/, as one commit? Keys, IDs, values, History, columns and charts stay as they are; rows without a key or ID get one now, as their next save would.</p>
-      <p>Afterwards two people can add and edit rows at the same time, and Edit takes the row’s lock. <strong>App versions before 10.0 cannot open the page any more</strong> (they say the file is not an On-Demand page): update every app first. This cannot be undone in the app.</p>
+      <p>Convert <strong>{page.name}</strong> with its <strong>{count}</strong> from {file} to one file per row in {file.replace(/\.json$/, '')}/? All data, History, columns and charts stay.</p>
+      <p>Then two people can edit rows at the same time. <strong>App versions before 10.0 cannot open the page any more</strong>: update every app first. This cannot be undone in the app.</p>
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions"><button type="button" className="ghost" disabled={busy} onClick={onCancel}>Cancel</button><button className="primary" disabled={busy}>{busy ? 'Converting…' : `Convert ${count}`}</button></div>
     </form>

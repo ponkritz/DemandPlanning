@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { capacityModel, absenceKind, loadStatus, normalizeCapacitySettings, defaultCapacitySettings, employedDays, oldCalculation } from '../src/capacity.ts'
+import { capacityModel, absenceKind, loadStatus, normalizeCapacitySettings, defaultCapacitySettings, employedDays } from '../src/capacity.ts'
 
 const item = (id, extra = {}) => ({ key: `org/project/${id}`, id, title: 'Release - Time Writing', workItemType: 'User Story', state: 'Active', assignedTo: '', areaPath: '', iterationPath: '', tags: '', url: '', organization: 'org', project: 'project', syncedAt: '', ...extra })
 // Two streams (Epics 1 and 2) plus the absence Epic 900 with a per-person PTO / Sick Feature.
@@ -49,7 +49,7 @@ test('status thresholds and settings normalisation', () => {
   assert.equal(loadStatus(79.9, defaultCapacitySettings), 'Has capacity'); assert.equal(loadStatus(80, defaultCapacitySettings), 'Balanced')
   assert.deepEqual(normalizeCapacitySettings(undefined), defaultCapacitySettings)
   assert.deepEqual(normalizeCapacitySettings({ absenceEpicId: '123', hoursPerDay: 7.5, overloadedAt: 110, availableBelow: 70 }), { absenceEpicId: 123, hoursPerDay: 7.5, overloadedAt: 110, availableBelow: 70, npraHoursPerMonth: 20, defaultJoinedOn: '2026-05-01' })
-  assert.deepEqual(normalizeCapacitySettings({ overloadedAt: 50, availableBelow: 90 }), defaultCapacitySettings, 'inverted thresholds fall back')
+  assert.deepEqual(normalizeCapacitySettings({ overloadedAt: 50, availableBelow: 90 }), { ...defaultCapacitySettings, availableBelow: 90 }, 'thresholds the wrong way round: only the one that does not fit falls back')
   assert.throws(() => capacityModel([], '2026-13'))
 })
 test('people without month tasks are absent from the model and no-bookings only applies to absence-only people', () => {
@@ -275,40 +275,41 @@ test('CAP-33: a person removed in Resources is left out of capacity, utilization
   assert.deepEqual(capacityModel(backlog, '2026-10', { ...settings, profiles: {} }).removed, [])
 })
 
-test('CAP-35/36: Old Calculation — every hour (absence, holidays, NPRA included) against working days × funded hours − Standard Hours; status from planned', () => {
+// The built-in profile v1 — Old Calculation: every hour against the funded hours less the Standard Hours.
+const v1 = (items, options) => { const model = capacityModel(items, '2026-10', { ...options, ...normalizeCapacitySettings({ ...options, defaultProfileId: 'old-calculation' }), profiles: options.profiles }); return model.people.filter((row) => row.name !== 'Unassigned').sort((a, b) => a.name.localeCompare(b.name)) }
+
+test('CAP-36, CAP-40: profile v1 — every hour (absence, holidays, NPRA included) against working days × funded hours − Standard Hours; status from planned', () => {
   const holiday = [item(60, { workItemType: 'Feature', parentId: 900, title: 'Holidays' }), item(61, { parentId: 60, title: 'Holidays - Time Writing' }), item(62, { workItemType: 'Task', parentId: 61, title: 'October 2026 | Diwali', originalEstimate: 8, completedWork: 8 })]
   const shared = { ...settings, sharedTime: [{ id: 60, kind: 'holiday', scope: 'everyone' }] }
-  const { rows, totals, standardHours } = oldCalculation(capacityModel([...backlog, ...holiday], '2026-10', shared))
-  assert.equal(standardHours, 32, 'the default Standard Hours')
+  const rows = v1([...backlog, ...holiday], shared)
   assert.deepEqual(rows.map((row) => row.name), ['Ana', 'Ben'])
   const [ana, ben] = rows
   // Ana: 22 days × 8 h − 32 h = 144; plan 100 + 20 + 8 holiday + 24 absence without an estimate (CAP-40: PTO 16 + sick 8
   // counted at their Completed Work); actual 120 + 40 + 16 PTO + 8 sick + 8 holiday.
-  assert.deepEqual(ana, { name: 'Ana', funded: 176, netCapacity: 144, planned: 152, plannedUtilization: 105.56, available: -8, status: 'Overloaded', actual: 192, actualUtilization: 133.33 })
-  assert.deepEqual([ben.planned, ben.actual, ben.available, ben.status], [68, 58, 76, 'Has capacity'])
-  assert.deepEqual([totals.funded, totals.netCapacity, totals.planned, totals.actual, totals.available, totals.plannedUtilization], [352, 288, 220, 250, 68, 76.39])
-  const over = oldCalculation(capacityModel([...backlog, item(70, { workItemType: 'Task', parentId: 20, title: 'October 2026 | Release 1', assignedTo: 'Ben', originalEstimate: 200 })], '2026-10', settings)).rows.find((row) => row.name === 'Ben')
-  assert.deepEqual([over.planned, over.available, over.status], [260, -116, 'Overloaded'])
+  assert.deepEqual([ana.funded, ana.available, ana.utilizedPlanned, ana.plannedUtilization, ana.status, ana.utilized, ana.utilization], [176, 144, 152, 105.56, 'Overloaded', 192, 133.33])
+  assert.deepEqual([ben.utilizedPlanned, ben.utilized, ben.available, ben.status], [68, 58, 144, 'Has capacity'])
+  const over = v1([...backlog, item(70, { workItemType: 'Task', parentId: 20, title: 'October 2026 | Release 1', assignedTo: 'Ben', originalEstimate: 200 })], settings).find((row) => row.name === 'Ben')
+  assert.deepEqual([over.utilizedPlanned, over.available, over.status], [260, 144, 'Overloaded'])
   // The breakup sets the total; an empty breakup is 0 h; never below 0.
   const breakup = normalizeCapacitySettings({ ...settings, standardHours: [{ label: ' Team meetings ', hours: 8 }, { label: 'Admin', hours: '16' }, { label: 'Bad', hours: -1 }] })
   assert.deepEqual(breakup.standardHours, [{ label: 'Team meetings', hours: 8 }, { label: 'Admin', hours: 16 }])
-  assert.equal(oldCalculation(capacityModel(backlog, '2026-10', breakup)).rows[0].netCapacity, 152)
-  assert.equal(oldCalculation(capacityModel(backlog, '2026-10', normalizeCapacitySettings({ ...settings, standardHours: [] }))).rows[0].netCapacity, 176)
-  assert.equal(oldCalculation(capacityModel(backlog, '2026-10', normalizeCapacitySettings({ ...settings, standardHours: [{ label: 'All', hours: 500 }] }))).rows[0].netCapacity, 0)
+  assert.equal(v1(backlog, breakup)[0].available, 152)
+  assert.equal(v1(backlog, normalizeCapacitySettings({ ...settings, standardHours: [] }))[0].available, 176)
+  assert.equal(v1(backlog, normalizeCapacitySettings({ ...settings, standardHours: [{ label: 'All', hours: 500 }] }))[0].available, 0)
 })
 
-test('CAP-37: Old Calculation — an unticked shared-time group (All, All-<Region>) leaves Planned and Actual Hours', () => {
+test('CAP-37: profile v1 — an unticked shared-time group (All, All-<Region>) leaves Planned and Actual Hours', () => {
   const holiday = [item(60, { workItemType: 'Feature', parentId: 900, title: 'Holidays' }), item(61, { parentId: 60, title: 'Holidays - Time Writing' }), item(62, { workItemType: 'Task', parentId: 61, title: 'October 2026 | Diwali', originalEstimate: 8, completedWork: 8 }),
     item(63, { workItemType: 'Feature', parentId: 1, title: 'PI Planning' }), item(64, { parentId: 63, title: 'PI - Time Writing' }), item(65, { workItemType: 'Task', parentId: 64, title: 'October 2026 | PI Planning', originalEstimate: 16, completedWork: 12 })]
   const base = { ...settings, profiles: { Ana: { region: 'India' }, Ben: { region: 'US' } }, sharedTime: [{ id: 60, kind: 'holiday', scope: 'India' }, { id: 63, kind: 'activity', scope: 'everyone' }] }
-  const row = (extra) => oldCalculation(capacityModel([...backlog, ...holiday], '2026-10', { ...base, ...normalizeCapacitySettings({ ...base, ...extra }), profiles: base.profiles })).rows
+  const row = (extra) => v1([...backlog, ...holiday], { ...base, ...extra })
   const all = row({})
   // Ana: own plan 120 + 24 absence without an estimate (CAP-40) + All 16 + All-India 8; actual 184 + 12 + 8. Ben (US): own 60 + All 16; actual 50 + 12.
-  assert.deepEqual(all.map((entry) => [entry.name, entry.planned, entry.actual]), [['Ana', 168, 204], ['Ben', 76, 62]])
+  assert.deepEqual(all.map((entry) => [entry.name, entry.utilizedPlanned, entry.utilized]), [['Ana', 168, 204], ['Ben', 76, 62]])
   const noIndia = row({ oldCalcExcludedScopes: ['India'] })
-  assert.deepEqual(noIndia.map((entry) => [entry.name, entry.planned, entry.actual]), [['Ana', 160, 196], ['Ben', 76, 62]])
+  assert.deepEqual(noIndia.map((entry) => [entry.name, entry.utilizedPlanned, entry.utilized]), [['Ana', 160, 196], ['Ben', 76, 62]])
   const none = row({ oldCalcExcludedScopes: ['everyone', 'India', 'Netherlands', 'US', 'Mars'] })
-  assert.deepEqual(none.map((entry) => [entry.name, entry.planned, entry.actual]), [['Ana', 144, 184], ['Ben', 60, 50]])
+  assert.deepEqual(none.map((entry) => [entry.name, entry.utilizedPlanned, entry.utilized]), [['Ana', 144, 184], ['Ben', 60, 50]])
   assert.deepEqual(normalizeCapacitySettings({ oldCalcExcludedScopes: ['US', 'Mars', 'everyone'] }).oldCalcExcludedScopes, ['everyone', 'US'])
   assert.equal('oldCalcExcludedScopes' in normalizeCapacitySettings({ oldCalcExcludedScopes: [] }), false)
 })
@@ -316,8 +317,8 @@ test('CAP-37: Old Calculation — an unticked shared-time group (All, All-<Regio
 test('CAP-56: my capacity is found under every name my work email carries; when I am not counted the reason is given (TC-CAP-28)', async () => {
   const { myNames } = await import('../src/myWork.ts')
   const { capacityGap } = await import('../src/capacity.ts')
-  const items = [{ assignedTo: 'Costa, Ana', assignedToEmail: 'ana@x.com' }, { assignedTo: 'Ana Costa (Philips)', assignedToEmail: 'ANA@x.com' }, { assignedTo: 'Ben', assignedToEmail: 'ben@x.com' }]
-  assert.deepEqual(myNames(items, { email: 'Ana@X.com', name: 'Ana Costa' }), ['Ana Costa', 'Costa, Ana', 'Ana Costa (Philips)'])
+  const items = [{ assignedTo: 'Costa, Ana', assignedToEmail: 'ana@x.com' }, { assignedTo: 'Ana Costa (Example)', assignedToEmail: 'ANA@x.com' }, { assignedTo: 'Ben', assignedToEmail: 'ben@x.com' }]
+  assert.deepEqual(myNames(items, { email: 'Ana@X.com', name: 'Ana Costa' }), ['Ana Costa', 'Costa, Ana', 'Ana Costa (Example)'])
   assert.deepEqual(myNames(items, { name: 'Ben' }), ['Ben'], 'no email: the name only')
   const empty = { people: [], removed: [], notCounted: [], outsideEmployment: [] }
   assert.equal(capacityGap({ ...empty, people: [{ name: 'Costa, Ana' }] }, ['Ana Costa', 'Costa, Ana']), undefined, 'counted under one of the names')

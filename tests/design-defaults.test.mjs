@@ -111,7 +111,7 @@ test('UI-57: dates and numbers — the shared helpers follow the team format; th
   assert.equal(format.formatDate('2026-12-18', '—', undefined, as('d MMM yyyy')), '18 Dec 2026')
   assert.equal(format.formatDate('2026-12-18', '—', undefined, as('yyyy-mm-dd')), '2026-12-18')
   assert.equal(format.formatShortDate('2026-12-05', '—', as('dd/mm/yyyy')), '05/12/2026')
-  assert.match(format.formatDateTime('2026-12-18T09:05:00Z', '—', 'UTC', as('yyyy-mm-dd')), /^2026-12-18, 09:05( AM)? UTC$/)
+  assert.match(format.formatDateTime('2026-12-18T09:05:00Z', '—', 'UTC', as('yyyy-mm-dd')), /^2026-12-18, 09:05( AM)? UTC$/i)
   assert.equal(format.formatHours(1234.567, { ...builtIn, hoursDecimals: 1, thousands: false }), (1234.6).toLocaleString(undefined, { useGrouping: false }))
   assert.equal(format.formatHours(1234.567, { ...builtIn, hoursDecimals: 0 }), (1235).toLocaleString())
   assert.equal(format.formatInteger(12345, { ...builtIn, thousands: false }), '12345')

@@ -49,7 +49,7 @@ function fakeDp(writes) {
   }
 }
 
-// dev.azure.com: the QMS-0025 project with the DP bulk Epic #100 and a QE assigned a Task; creates are kept and recorded.
+// dev.azure.com: the QMS-0025 project with the DP bulk Epic #100 and a person assigned a Task; creates are kept and recorded.
 const twRaw = (id, type, title, parent, extra = {}) => ({ id, rev: 1, fields: { 'System.TeamProject': 'Quality', 'System.WorkItemType': type, 'System.Title': title, 'System.State': 'Active', 'System.AreaPath': 'Quality\\DP', 'System.IterationPath': 'Quality\\PI 2026.4', ...(parent ? { 'System.Parent': parent } : {}), 'System.AssignedTo': { displayName: 'Rita Gomez', uniqueName: 'rita.gomez@example.com' }, ...extra } })
 const dated = (name, path, start, finish) => ({ name, path, attributes: { startDate: `${start}T00:00:00Z`, finishDate: `${finish}T00:00:00Z` } })
 const node = (path, children = [], attributes) => ({ name: path.split('\\').at(-1) || 'Quality', path: `\\Quality\\Iteration${path ? `\\${path}` : ''}`, ...(attributes ? { attributes } : {}), children })
@@ -121,7 +121,7 @@ async function openBulk(page) {
   await page.locator('.page-loading').waitFor({ state: 'detached' })
   const fetch = page.getByRole('button', { name: /^(Fetch|Refresh) from Azure$/ }).first()
   await fetch.click()
-  await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'All months' }).click()
+  await page.getByLabel('Period', { exact: true }).selectOption('all')
   const table = page.locator('.panel', { has: page.locator('h2', { hasText: /^Releases/ }) }).first()
   await table.locator('tbody tr', { hasText: 'Viewer' }).first().waitFor()
   await table.getByRole('button', { name: 'Select all shown', exact: true }).click()
@@ -135,9 +135,10 @@ const cellsOf = async (dialog) => {
   const headers = (await dialog.locator('thead th').allTextContents()).map((header) => header.trim())
   return async (name, column) => (await rowOf(dialog, name).locator('td').nth(headers.indexOf(column)).innerText()).replace(/\s+/g, ' ').trim()
 }
-// Picks the QE on every row that will be created (no QE page in this test) and waits for Create to be enabled.
-async function pickQes(dialog, count) {
-  for (const name of ['Viewer', 'Archive', 'Lab', 'Scanner']) await rowOf(dialog, name).getByRole('combobox').last().selectOption('rita.gomez@example.com')
+// DPF-06: names one person for all the Features, which every row takes, and waits for Create to be enabled.
+async function assignAll(dialog, count) {
+  await dialog.getByRole('combobox', { name: 'Assign all the Features to' }).fill('Rita Gomez')
+  assert.equal(await rowOf(dialog, 'Viewer').getByRole('combobox', { name: /^Assigned to for / }).inputValue(), 'rita.gomez@example.com')
   await dialog.getByRole('button', { name: `Create ${count} Features` }).and(dialog.locator(':enabled')).waitFor()
 }
 async function finished(page, made) {
@@ -207,7 +208,7 @@ test('TC-DPF-16: the Tool Owner maps the DP dates (saved to Git); DP Create Feat
     assert.ok(at && at.y >= box.y && at.y + at.height <= box.y + box.height, 'header and actions stay in view while the list scrolls')
   }
   await list.evaluate((element) => { element.querySelector('.e2e-filler')?.remove(); element.scrollTop = 0 })
-  await pickQes(dialog, 4)
+  await assignAll(dialog, 4)
   assert.match(await cell('Scanner', 'Result'), /no DRPE Date — Start date left empty/)
   assert.match(await cell('Lab', 'Result'), /Will be created .*no DDT Date — Target date left empty/)
   await shot(page, 'dp-bulk-dates-popup', page)
@@ -239,7 +240,7 @@ test('TC-DPF-16: the Tool Owner maps the DP dates (saved to Git); DP Create Feat
   assert.equal(await cell2('Archive', 'Time Writing Tasks'), `2: ${label(0)} – ${label(1)} from ${short(0)} (Start ${short(-1)} is before this month)`)
   assert.equal(await cell2('Lab', 'Time Writing Tasks'), `${label(0)} no Target date: first month only`)
   assert.equal(await cell2('Scanner', 'Time Writing Tasks'), `3: ${label(0)} – ${label(2)} from ${short(0)} (no Start date)`)
-  await pickQes(dialog, 4)
+  await assignAll(dialog, 4)
   assert.match(await text(dialog.locator('.dp-bulk-months')), /9 Time Writing Tasks in all\./)
   await shot(page, 'dp-bulk-dates-popup-ticked', page)
   await dialog.getByRole('button', { name: 'Create 4 Features' }).click()

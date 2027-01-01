@@ -26,5 +26,5 @@ and the change (diff or description). Read `CLAUDE.md` and `docs/DFMEA.md` first
 
 ## Report
 
-DF rows added / changed with their RPN before and after, the new summary count, and any risk you think needs a
+DF rows added / changed with their RPN before and after, and any risk you think needs a
 requirement or test that does not exist yet.

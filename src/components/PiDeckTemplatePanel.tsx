@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FileButton, Modal, Notice, Panel, SaveQueueStatus, SettingsSummary, TablePanel, WriteBlocked } from './ui'
 import { DataTable, type DataColumn } from './DataTable'
+import { askConfirm } from '../confirm'
 import { recordJob } from '../backgroundJobs'
 import { downloadPptx } from '../download'
 import { builtInDeckTemplate, checkDeckTemplate, deckPlaceholders, maxDeckTemplateBytes, meetingTemplateFile, type DeckPlaceholder, type SlideReport } from '../piMeetingPptx'
@@ -38,6 +39,7 @@ export function PiDeckTemplatePanel({ git, block, accent, fields }: { git?: Deck
   const [result, setResult] = useState<Stored & { round: number }>({ state: 'unknown', round: -1 })
   const [busy, setBusy] = useState(false)
   const [removing, setRemoving] = useState(false)
+  const [checking, setChecking] = useState(false)
   const [round, setRound] = useState(0)
   const connected = Boolean(git?.connected && !git.isSample), read = git?.readMeetingTemplate
   const stored: Stored = !connected ? { state: 'unknown' } : result.round === round ? result : { state: 'loading' }
@@ -56,19 +58,21 @@ export function PiDeckTemplatePanel({ git, block, accent, fields }: { git?: Deck
   // PIR-110: upload (or replace) — checked first (.pptx only, size cap, the safety checks, three slides); refused with the
   // reason, else saved to Storage; the warnings stay on the panel.
   async function upload(file: File | undefined) {
-    if (!file || !git || block) return
-    setBusy(true)
+    if (!file || !git || block || stored.state === 'loading') return
+    setBusy(true); setChecking(true)
     try {
       if (file.size > maxDeckTemplateBytes) throw new Error(`${file.name} is larger than ${maxDeckTemplateBytes / 1024 / 1024} MB.`)
       const bytes = new Uint8Array(await file.arrayBuffer())
       const check = await checkDeckTemplate(bytes, file.name, formFields)
       if (check.problems.length) throw new Error(`${file.name} is not saved: ${check.problems.join(' ')}`)
+      if (stored.state !== 'none' && !(await askConfirm({ eyebrow: 'PI REVIEW · SHARED IN GIT', title: 'Replace the meeting template?', body: `${file.name} replaces the template in Storage for everyone, at once. Meetings already saved keep their look.`, action: 'Replace template' }))) return
+      setChecking(false)
       const result = await git.writeMeetingTemplate(bytes, stored.state === 'present' ? 'Replace PI Review Meeting template' : 'PI Review Meeting template')
       if (result.keptNewer) { recordJob(jobKey, jobLabel, { text: 'Not replaced: a newer template saved by someone else is in Storage and is kept.', failed: true }); setRound((value) => value + 1); return }
       setStored({ state: 'present', size: bytes.length, warnings: check.warnings, report: check.report })
       recordJob(jobKey, jobLabel, { text: `${file.name} saved to Storage as ${meetingTemplateFile}.${check.warnings.length ? ` ${check.warnings.join(' ')}` : ''}` })
     } catch (failure) { recordJob(jobKey, jobLabel, { text: failure instanceof Error ? failure.message : String(failure), failed: true }) }
-    finally { setBusy(false) }
+    finally { setBusy(false); setChecking(false) }
   }
   async function remove() {
     if (!git || block) return
@@ -84,15 +88,15 @@ export function PiDeckTemplatePanel({ git, block, accent, fields }: { git?: Deck
   const templateText = !connected ? `Not read: Git storage is not connected (or sample data is loaded) — ${builtInUse}.`
     : stored.state === 'present' ? `In Storage (${kb(stored.size)}), ${meetingTemplateFile} in ${where}` : stored.state === 'none' ? `None: ${builtInUse}` : stored.state === 'error' ? `Could not be read: ${stored.error}` : <span role="status">Loading the template…</span>
   // PM-85: the visible reason says why the button is disabled — the missing right, or a save running.
-  const why = block || (busy ? 'Saving the template to Git — see Background jobs.' : '')
+  const why = block || (busy ? checking ? 'Checking the template…' : 'Saving the template to Git…' : connected && stored.state === 'loading' ? 'The template is still being read.' : '')
   const uploadLabel = stored.state === 'present' ? 'Replace template…' : 'Upload template…'
   return <>
     <Panel className="admin-section pir-deck-template" eyebrow="PI REVIEW" title="Meeting template (PowerPoint)"
       action={<FileButton label={uploadLabel} inputLabel="Upload a PI Review Meeting template (.pptx)" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" disabled={Boolean(why)} title={why || undefined} onFile={(file) => void upload(file)} />}
       info={<>
-      <p><strong>Download .pptx</strong> on PI Review builds the PI Review Meeting as a PowerPoint deck from this template; <strong>Conduct PI Meeting</strong> (and its copy in Git) and <strong>Open PI Meeting</strong> take the template’s look for the HTML deck too. Meetings already saved in Git keep the look they were built with. The first three slides of the .pptx are the layouts: <strong>slide 1 the Title</strong>, <strong>slide 2 the person divider</strong> (one per Assigned To), <strong>slide 3 the Feature slide</strong> (one per Feature). A template of more than three slides gives its <strong>last slide</strong> as the deck’s closing slide (copied as it is, its placeholders filled); the slides between are ignored. Type the placeholders of the table below into their text boxes; long text shrinks to fit its box; a box holding {'{Learnings}'} or {'{Struggles}'} without a fill of its own gets the Learnings or Struggles colour.</p>
-      <p>Every other slide (Agenda, Summary, the analytics slides, Themes …) is written as PowerPoint text and tables on the Feature slide’s layout (its background and title). Charts are not drawn in PowerPoint: their table carries the figures. Every slide but the title gets the slide number and the Org name — from {'{SlideNo}'} and {'{OrgName}'} on the slide, else the layout’s footer, else the corners.</p>
-      <p>The file is kept only in Storage, never in the app; a .pptm (macros), a file over {maxDeckTemplateBytes / 1024 / 1024} MB and one that is not safe to read are refused. Pictures, objects, video and audio linked from outside the file are removed from every deck (the panel names them after the upload), so opening a deck fetches nothing; hyperlinks in the text are kept. Without a template the built-in layout is used — Download built-in template gives it as a starting point.</p>
+      <p>Sets the look of the PI Review Meeting: <strong>Download .pptx</strong>, <strong>Conduct PI Meeting</strong> and <strong>Open PI Meeting</strong>. Meetings already saved keep theirs. Layouts: <strong>slide 1 the Title</strong>, <strong>slide 2 the person divider</strong>, <strong>slide 3 the Feature slide</strong>. With more slides, the <strong>last slide</strong> is the closing slide. Type the placeholders below into their text boxes.</p>
+      <p>The other slides use the Feature slide’s layout. Charts are written as tables.</p>
+      <p>The file is kept only in Storage. Refused: a .pptm (macros), a file over {maxDeckTemplateBytes / 1024 / 1024} MB, or one that is not safe to read. Linked pictures, objects and media are removed. Without a template the built-in layout is used.</p>
     </>}>
       <WriteBlocked reason={why} />
       {stored.state === 'present' && stored.warnings?.length ? <Notice tone="warning">{stored.warnings.join(' ')}</Notice> : null}
@@ -135,8 +139,8 @@ const checkColumns: DataColumn<SlideReport>[] = [
 ]
 export function TemplateCheckTable({ report }: { report: SlideReport[] }) {
   const empty = report.filter((row) => !row.paragraphs)
-  return <TablePanel title="Template check" count={`${report.length} template slides`} info="What the app read on each slide of the template it uses — the Title, the person divider, the Feature slide and the closing slide, numbered in the file's slide order: shapes, text boxes, table cells, paragraphs with text, the placeholders recognised and the unknown ones, and how the file is written (namespace prefixes, Strict Open XML, groups, AlternateContent, placeholders placed by the layout). It never shows the slides' own text, so a screenshot of it can be shared.">
-    {empty.length ? <Notice tone="warning">No text was found on {empty.map((row) => `the ${row.role} slide (slide ${row.slide})`).join(', ')}: it is drawn without text. Check that its text is typed into text boxes, tables or placeholders of that slide, save it as a PowerPoint Presentation (.pptx) and upload it again.</Notice> : null}
+  return <TablePanel title="Template check" count={`${report.length} template slides`} info="What the app read on each slide of the template.">
+    {empty.length ? <Notice tone="warning">No text was found on {empty.map((row) => `the ${row.role} slide (slide ${row.slide})`).join(', ')}. Type its text into text boxes, tables or placeholders, save as .pptx and upload it again.</Notice> : null}
     <DataTable id="pireview:deck-template-check" columns={checkColumns} rows={report} rowKey={(row) => `${row.role}-${row.slide}`} exportName="PI Review Meeting template check" empty="No template slides checked." />
   </TablePanel>
 }
@@ -148,7 +152,7 @@ const placeholderColumns: DataColumn<DeckPlaceholder>[] = [
   { id: 'filled', label: 'Filled with', value: (row) => row.filled },
 ]
 export function PlaceholderTable() {
-  return <TablePanel title="Template placeholders" count={`${deckPlaceholders.length} placeholders`} info="The placeholders of the PI Review Meeting template, typed into the text of its first three slides (and of its closing slide). The ones of “Every slide” work on all of them; an unknown placeholder is left as written and named after the upload.">
+  return <TablePanel title="Template placeholders" count={`${deckPlaceholders.length} placeholders`} info="Type these into the text of the first three slides and the closing slide.">
     <DataTable id="pireview:deck-placeholders" groupFilter={false} columns={placeholderColumns} rows={[...deckPlaceholders]} rowKey={(row) => row.name} exportName="PI Review Meeting template placeholders" empty="No placeholders." />
   </TablePanel>
 }

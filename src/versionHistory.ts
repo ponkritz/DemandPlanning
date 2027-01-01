@@ -1,6 +1,6 @@
 // DOC-15: the release notes of
 // this build (docs/RELEASE-NOTES.md, written by CI's release commit, CI-11) as rows — one per change of a version (versionReleases groups them by release), newest
-// first — for the Version history on the Documentation page. Pure: no DOM, Git or network.
+// first — for the Version history on the Tool Documentation page. Pure: no DOM, Git or network.
 
 export interface VersionChange {
   // The version without its "v" (e.g. "15.5.0"), or the range of the versions released without notes.
@@ -85,13 +85,13 @@ export function versionHistory(markdown: string): VersionChange[] {
 }
 
 // DOC-15: the changes grouped by version — one row per release with
-// its date, the kinds of its changes, the changes themselves and its pull request — in the file's order (0 = newest).
+// its date, the kinds of its changes, the changes themselves and all its pull requests — in the file's order (0 = newest).
 export interface VersionRelease { version: string; date: string; kinds: string[]; changes: VersionChange[]; pr?: number; prs: number[]; author?: string; order: number }
 export function versionReleases(changes: VersionChange[]): VersionRelease[] {
   const releases: VersionRelease[] = []
   for (const change of changes) {
-    let last = releases[releases.length - 1]
-    if (!last || last.version !== change.version) { last = { version: change.version, date: change.date, kinds: [], changes: [], prs: [], ...(change.author ? { author: change.author } : {}), order: releases.length }; releases.push(last) }
+    let last = releases.find((entry) => entry.version === change.version)
+    if (!last) { last = { version: change.version, date: change.date, kinds: [], changes: [], prs: [], ...(change.author ? { author: change.author } : {}), order: releases.length }; releases.push(last) }
     last.changes.push(change)
     for (const number of change.prs ?? (change.pr ? [change.pr] : [])) if (!last.prs.includes(number)) last.prs.push(number)
     if (last.prs.length) last.pr = last.prs[last.prs.length - 1]

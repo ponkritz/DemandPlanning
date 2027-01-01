@@ -38,7 +38,7 @@ export const tabEditors: Partial<Record<DesignTabKey, TabEditor>> = {
   popups: {
     title: 'Edit the pop-up sizes', preview: ['popups'], invalid: widthInvalid(popupSizes),
     summary: (value) => popupSizes.map((size) => [widthName[size], widthText(value[size])]),
-    fields: (draft, set) => <>{popupSizes.map((size) => widthFields(draft, set, size))}<small className="muted">A pop-up takes this share of the window, never less than “At least” and never more than “At most”; a screen narrower than that uses its whole width.</small></>,
+    fields: (draft, set) => <>{popupSizes.map((size) => widthFields(draft, set, size))}<small className="muted">Share of the window, between “At least” and “At most”.</small></>,
   },
   drawers: {
     title: 'Edit the drawer width', preview: ['drawers'], invalid: widthInvalid(['drawerWidth']),
@@ -100,7 +100,7 @@ export const tabEditors: Partial<Record<DesignTabKey, TabEditor>> = {
       <label>Decimals for hours<select value={draft.hoursDecimals} onChange={(event) => set({ hoursDecimals: Number(event.target.value) as TableDefaults['hoursDecimals'] })}><option value={0}>0 (1,235)</option><option value={1}>1 (1,234.6)</option><option value={2}>2 (1,234.57)</option></select></label>
       {flag(draft, set, 'thousands', 'Thousands separator', 'hours and counts grouped in thousands (1,234)')}
       <label>Number style<select value={draft.numberStyle} onChange={(event) => set({ numberStyle: event.target.value as NumberStyle })}>{numberStyles.map((entry) => <option key={entry} value={entry}>{numberLabel(entry)}</option>)}</select></label>
-      <small className="muted">Applies wherever the app formats dates and numbers with its shared helpers; exports, Git files and Azure DevOps keep their own formats (real dates and plain numbers in Excel and CSV, file names YYYY-MM-DD).</small>
+      <small className="muted">For the screen. Exports, Git files and Azure DevOps keep their own formats.</small>
     </>,
   },
 }

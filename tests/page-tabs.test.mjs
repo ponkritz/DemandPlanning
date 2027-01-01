@@ -109,12 +109,12 @@ test('PGB-36: Add insights offers the pages the viewer may change and says where
 
 test('PGB-39: Team Capacity’s rows as a data source, its builders, its file; a dashboard file keeps blocks over it (TC-PGB-30)', () => {
   const dataset = teamCapacityDataset([
-    { name: 'Alex Example', role: 'Developer', region: 'Europe', planStatus: 'Balanced', actualStatus: 'Capacity', grossHours: 160, ptoHours: 8, holidayHours: 8, sharedHours: 10, capacityHours: 134, plannedHours: 120, actualHours: 100, remainingHours: 14 },
-    { name: 'Sam Sample', planStatus: 'Capacity', actualStatus: 'No capacity', grossHours: 160, ptoHours: 0, holidayHours: 0, sharedHours: 0, capacityHours: 0, plannedHours: 0, actualHours: 0, remainingHours: 0 },
+    { name: 'Alex Example', role: 'Developer', region: 'Europe', planStatus: 'Balanced', actualStatus: 'Capacity', grossHours: 160, ptoHours: 8, leaveHours: 0, holidayHours: 8, sharedHours: 10, capacityHours: 134, plannedHours: 120, actualHours: 100, remainingHours: 14 },
+    { name: 'Sam Sample', planStatus: 'Capacity', actualStatus: 'No capacity', grossHours: 160, ptoHours: 0, leaveHours: 0, holidayHours: 0, sharedHours: 0, capacityHours: 0, plannedHours: 0, actualHours: 0, remainingHours: 0 },
   ], 'December 2026')
   assert.equal(dataset.key, 'builtin:teamcapacity')
   assert.deepEqual(dataset.page.columns.map((column) => column.name).slice(0, 6), ['Team member', 'Role', 'Region', 'Plan status', 'Actual status', 'Full capacity (h)'])
-  assert.deepEqual(dataset.page.rows[0].cells, { member: 'Alex Example', role: 'Developer', region: 'Europe', status: 'Balanced', actualStatus: 'Capacity', gross: '160', pto: '8', holiday: '8', deductions: '10', available: '134', planned: '120', gap: '14', actual: '100', planUtil: '89.55', actualUtil: '74.63' })
+  assert.deepEqual(dataset.page.rows[0].cells, { member: 'Alex Example', role: 'Developer', region: 'Europe', status: 'Balanced', actualStatus: 'Capacity', gross: '160', pto: '8', leave: '0', holiday: '8', deductions: '10', available: '134', planned: '120', gap: '14', actual: '100', planUtil: '89.55', actualUtil: '74.63' })
   assert.equal(dataset.page.rows[1].cells.planUtil, '', 'no utilization without capacity')
   assert.deepEqual(dataset.page.columns.find((column) => column.id === 'status').options, ['Balanced', 'Capacity'])
   assert.deepEqual(dataset.page.columns.find((column) => column.id === 'actualStatus').options, ['Capacity', 'No capacity'], 'CAP-84: the Actual status beside the Plan status')

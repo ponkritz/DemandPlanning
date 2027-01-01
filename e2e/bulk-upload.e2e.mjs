@@ -128,7 +128,7 @@ test('TC-OND-100: ⋯ → Upload Excel… — 2 rows added, 1 updated, 1 unchang
   const save = dialog.getByRole('button', { name: 'Save to Git', exact: true })
   assert.equal(await save.isDisabled(), true, 'no file yet')
   await dialog.getByLabel('Excel or CSV file').setInputFiles({ name: 'Supplier issues - filled.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(filled) })
-  const preview = dialog.getByRole('status', { name: 'Preview' })
+  const preview = dialog.getByRole('group', { name: 'Preview' })
   await preview.getByText('2 added · 1 updated · 1 unchanged · 1 with errors').waitFor()
   const shown = await text(preview)
   assert.match(shown, /Ignored column \(not a column of Supplier issues\): “Comment”/)
@@ -158,6 +158,46 @@ test('TC-OND-100: ⋯ → Upload Excel… — 2 rows added, 1 updated, 1 unchang
   await context.close()
 })
 
+test('TC-OND-215: the answer of a save is lost after Git took it — Save to Git again, and the same file chosen again, add no row twice', async () => {
+  const gh = repository()
+  const { page, context, errors } = await openPage(gh)
+  // The first write of the page reaches Git, but its answer does not reach the browser; then Git is out of reach.
+  let lost = 0, away = false
+  await context.route('https://api.github.com/**', async (route) => {
+    const request = route.request()
+    if (away) return route.abort('connectionreset')
+    if (lost || request.method() !== 'PUT' || !request.url().includes('supplier-issues.json')) return gh.route(route)
+    lost += 1; away = true
+    await gh.route({ request: () => request, fulfill: async () => undefined })
+    return route.abort('connectionreset')
+  })
+  const file = { name: 'more.csv', mimeType: 'text/csv', buffer: Buffer.from('Category,Cost\r\nScrap,11\r\nScrap,11\r\n') }
+  const upload = async () => {
+    const menu = await menuOf(page, 'page Supplier issues')
+    await menu.getByRole('menuitem', { name: 'Upload Excel…' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Upload Excel' })
+    await dialog.getByLabel('Excel or CSV file').setInputFiles(file)
+    return dialog
+  }
+  let dialog = await upload()
+  await dialog.getByText('2 added · 0 updated · 0 unchanged · 0 with errors').waitFor()
+  const save = dialog.getByRole('button', { name: 'Save to Git', exact: true })
+  await save.click()
+  await dialog.locator('.notice').last().waitFor()
+  away = false
+  assert.equal(lost, 1)
+  assert.equal(JSON.parse(gh.read('on-demand/supplier-issues.json')).rows.length, 5, 'Git has the rows')
+  await save.click()
+  await dialog.waitFor({ state: 'detached' })
+  assert.equal(JSON.parse(gh.read('on-demand/supplier-issues.json')).rows.length, 5, 'not added again')
+  dialog = await upload()
+  await dialog.getByText('0 added · 0 updated · 2 unchanged · 0 with errors').waitFor()
+  assert.match(await text(dialog), /Already added from a file of this name/)
+  assert.equal(await dialog.getByRole('button', { name: 'Save to Git', exact: true }).isDisabled(), true)
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
 // OND-136…OND-142 Start from a file (TC-OND-142, UAT; TC-OND-141): a Table (Build your own) page started from an .xlsx
 // file in ＋ Add page… — the columns with their suggested types, one changed, the rows previewed — an empty page's Start
 // from a file…, and a column the page does not have added from Upload Excel…. Synthetic data only.
@@ -174,7 +214,8 @@ test('TC-OND-142: ＋ Add page… with Table (Build your own) and Start from a f
   const own = add.getByRole('checkbox', { name: 'Table (Build your own)', exact: true })
   assert.equal(await own.isChecked(), true)
   const field = add.getByLabel('Start from a file', { exact: true })
-  await field.waitFor()
+  const chooseFile = add.getByRole('button', { name: 'Choose file…' })
+  await chooseFile.waitFor()
   // Only with Table (Build your own): gone with a Dashboard.
   await own.uncheck()
   await add.getByRole('checkbox', { name: 'Dashboard', exact: true }).check()
@@ -202,7 +243,7 @@ test('TC-OND-142: ＋ Add page… with Table (Build your own) and Start from a f
   assert.deepEqual(await Promise.all(['A', 'B', 'C', 'D', 'E', 'F'].map((letter) => typeOf(dialog, letter).inputValue())), ['text', 'dropdown', 'dropdown', 'date', 'text', 'text'])
   assert.match(await text(dialog), /2 options from the values: Line 1, Line 2/)
   assert.equal(await dialog.getByRole('checkbox', { name: 'Column A is required' }).isChecked(), false, 'Required starts unticked')
-  const preview = dialog.getByRole('status', { name: 'Preview' })
+  const preview = dialog.getByRole('group', { name: 'Preview' })
   await preview.getByText('6 added · 0 updated · 0 unchanged · 0 with errors').waitFor()
   // Cost holds "n/a": suggested Text; made a Number, that row has an error and is left out.
   await typeOf(dialog, 'E').selectOption('number')
@@ -258,7 +299,7 @@ test('TC-OND-141: Upload Excel… lists a column the page does not have, unticke
   const priority = columns.getByRole('checkbox', { name: 'Add “Priority” as a new column' })
   assert.equal(await priority.isChecked(), false, 'unticked by default')
   assert.equal(await columns.getByRole('combobox', { name: 'Type of Priority' }).inputValue(), 'dropdown')
-  const preview = dialog.getByRole('status', { name: 'Preview' })
+  const preview = dialog.getByRole('group', { name: 'Preview' })
   await preview.getByText('1 added · 0 updated · 3 unchanged · 0 with errors').waitFor()
   assert.match(await text(preview), /Ignored columns \(not a column of Supplier issues\): “Priority”, “Comment”/)
   await priority.check()
@@ -297,7 +338,7 @@ test('TC-OND-143: an empty Build-your-own page offers Start from a file… next 
   const header = Array.from({ length: 14 }, (_, i) => `Field ${i + 1}`)
   const csv = [header.join(','), header.map((_, i) => String(i)).join(','), header.map((_, i) => String(i * 2)).join(',')].join('\r\n')
   await dialog.getByLabel('Excel or CSV file').setInputFiles({ name: 'fields.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
-  await dialog.getByRole('status', { name: 'Preview' }).getByText('2 added · 0 updated · 0 unchanged · 0 with errors').waitFor()
+  await dialog.getByRole('group', { name: 'Preview' }).getByText('2 added · 0 updated · 0 unchanged · 0 with errors').waitFor()
   assert.equal(await page.locator('.modal.modal-full').count(), 1, 'more than 12 columns: full size')
   await dialog.getByRole('button', { name: 'Save to Git', exact: true }).click()
   await dialog.waitFor({ state: 'detached' })

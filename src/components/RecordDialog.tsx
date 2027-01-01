@@ -156,7 +156,7 @@ export function RecordFields({ kind, draft, onChange, lists, label, setup }: { k
 // onSaved: after a save of new records (the risks: the month is answered, RSK-11). onSeeAll (REC-03): opens the kind's
 // page — only for the people whose roles allow its menu area; absent, no link.
 // people (RCF-04): the team's display names for an Assigned To field.
-export function RecordDialog({ kind, store, name, email, items, fields, people = [], onClose, onSaved, onSeeAll }: { kind: AnyRecords; store: RecordsStore; name: string; email: string; items: readonly AzureWorkItem[]; fields?: FieldsSetup; people?: readonly string[]; onClose: () => void; onSaved?: () => void; onSeeAll?: () => void }) {
+export function RecordDialog({ kind, store, name, email, items, fields, people = [], onClose, onSaved, onSeeAll, onMySettings }: { kind: AnyRecords; store: RecordsStore; name: string; email: string; items: readonly AzureWorkItem[]; fields?: FieldsSetup; people?: readonly string[]; onClose: () => void; onSaved?: () => void; onSeeAll?: () => void; onMySettings?: () => void }) {
   const { spec } = kind, { one, many } = spec
   const area = spec.Many.toUpperCase()
   const { reload } = store
@@ -200,6 +200,12 @@ export function RecordDialog({ kind, store, name, email, items, fields, people =
   const unusable = Boolean(store.blocked) && !store.reading
   const formId = useId()
   const link = seeAll ? <button type="button" className="text-button" onClick={seeAll}>See all {many} →</button> : null
+  // REC-36: without the person's name nothing can be saved, so the form is not opened: this says what is needed first.
+  if (store.nameMissing) return <Modal eyebrow={`${area} · RECORD`} title="Your name is needed first" form={false} onClose={onClose}>
+    <p>{spec.a.charAt(0).toUpperCase() + spec.a.slice(1)} is stored with the name of who recorded it, and the app does not know yours yet.</p>
+    <ol><li>Read your work email from your token in <strong>My settings</strong>.</li><li>Fetch the Time Writing data.</li></ol>
+    <div className="modal-actions">{link}<button type="button" className="ghost" onClick={onClose}>Cancel</button>{onMySettings && <button type="button" className="primary" onClick={() => { onClose(); onMySettings() }}>Open My settings</button>}</div>
+  </Modal>
   return <>
     {/* REC-11: the Record form is a drawer from the right, as a page's ＋ button on Home (NAV-62, UI-STANDARDS §4a): the
         fields in its body, Save to Git and Cancel in its footer. ×, Escape and a click beside it ask first when something

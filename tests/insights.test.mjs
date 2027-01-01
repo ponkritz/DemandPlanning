@@ -22,7 +22,7 @@ test('month-end forecast projects the run rate and classifies people against pla
   assert.deepEqual([by.Ben.projected, by.Ben.status], [110, 'behind'])
   assert.deepEqual([by.Cy.projected, by.Cy.status], [183.33, 'over-capacity'], 'above the 160h capacity')
   assert.equal(by.Dee.status, 'no-data')
-  assert.deepEqual(forecast.counts, { ahead: 0, 'on-track': 1, behind: 1, 'over-capacity': 1, 'no-data': 1 })
+  assert.deepEqual(forecast.counts, { ahead: 0, 'on-track': 1, behind: 1, 'over-capacity': 1, 'no-data': 1, 'not-started': 0 })
   assert.equal(monthForecast([row('Ana', '2026-09', 160, 150)], '2026-09', '2026-10-16').people[0].projected, 150, 'a past month projects its actual')
 })
 

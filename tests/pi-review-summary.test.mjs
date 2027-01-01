@@ -179,7 +179,7 @@ test('TC-PIR-345: the Summary filters by Person and Review; the totals are those
 
 test('TC-PIS-27: Features closed in the PI per person — a Feature assigned to the person, its Closed Date on a day of the PI; none without the PI’s dates (PIS-19)', () => {
   const span = { start: '2026-09-21', end: '2026-12-20' }
-  const closed = (id, assignedTo, closedDate, type = 'Feature') => ({ ...feature(id, assignedTo), workItemType: type, ...(closedDate ? { closedDate } : {}) })
+  const closed = (id, assignedTo, closedDate, type = 'Feature') => ({ ...feature(id, assignedTo), state: 'Closed', workItemType: type, ...(closedDate ? { closedDate } : {}) })
   const features = [
     closed(801, 'Ana Costa', '2026-10-05T12:00:00Z'), // in the PI
     closed(802, 'Ana Costa', '2026-09-21T00:30:00Z'), // the PI's first day (UTC)
@@ -189,7 +189,8 @@ test('TC-PIS-27: Features closed in the PI per person — a Feature assigned to 
     closed(806, 'Ana Costa', undefined), // no Closed Date
     closed(807, 'Ana Costa', '2026-10-05T12:00:00Z', 'User Story'), // not a Feature
     { ...closed(808, 'Ana Costa', '2026-11-02T12:00:00Z'), closedDateFrom: 'state-change' }, // the fallback date counts
-    closed(901, 'Ben Okafor', '2026-11-01T12:00:00Z'), // another person
+    { ...closed(809, 'Ana Costa', '2026-10-05T12:00:00Z'), state: 'Active' }, // reopened: not closed
+    { ...closed(901, 'Ben Okafor', undefined), state: 'Resolved', changedDate: '2026-11-01T12:00:00Z' }, // another person: no Closed Date, its last change
     closed(902, '', '2026-11-01T12:00:00Z'), // nobody assigned
   ]
   const { rows } = piReviewSummaryOf({ features, pi, setup: builtInFormSetup(), now, entryOf: () => undefined, span })

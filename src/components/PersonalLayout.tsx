@@ -5,6 +5,16 @@ import { Modal, Notice, SaveQueueStatus } from './ui'
 
 export interface LayoutSection { id: string; label: string; node: ReactNode }
 
+// MYD-09, UI-STANDARDS §4: a shared default is saved only after a question that names what changes and for whom.
+export function DefaultForEveryone({ what, onSave }: { what: string; onSave: () => void }) {
+  const [asking, setAsking] = useState(false)
+  return <><button type="button" className="ghost" onClick={() => setAsking(true)}>Use as default for everyone</button>
+    {asking && <Modal title="Use your layout as the default for everyone?" eyebrow="SHARED DEFAULT" guard={false} onClose={() => setAsking(false)}>
+      <p>Saves {what} for every user who has not made a layout of their own. It replaces the shared default used now.</p>
+      <div className="modal-actions"><button type="button" className="ghost" onClick={() => setAsking(false)}>Cancel</button><button type="button" className="primary" onClick={() => { setAsking(false); onSave() }}>Save for everyone</button></div>
+    </Modal>}</>
+}
+
 // A page's sections in the person's own order, shown or hidden (MYD-06): "Customize" opens the list with
 // ✓ to show, ↑ ↓ to move, "Reset to default", and for admins "Use as default for everyone".
 export function CustomizableSections({ page, sections, views, canSetDefault }: { page: string; sections: LayoutSection[]; views: PersonalViewsStore; canSetDefault: boolean }) {
@@ -26,7 +36,7 @@ export function CustomizableSections({ page, sections, views, canSetDefault }: {
       </li>)}</ol>
       <div className="button-row">
         <button type="button" className="ghost" onClick={() => views.resetSections(page)}>Reset to default</button>
-        {canSetDefault && <button type="button" className="ghost" onClick={() => { setStatus('Saving…'); views.saveAsDefault().then((saved) => setStatus(saved.merged ? 'Saved as the default for everyone — merged with a change by someone else.' : 'Saved as the default for everyone.'), (failure: unknown) => setStatus(`Not saved: ${failure instanceof Error ? failure.message : String(failure)}`)) }}>Use as default for everyone</button>}
+        {canSetDefault && <DefaultForEveryone what="the order and the hidden sections of this page" onSave={() => { setStatus('Saving…'); views.saveAsDefault().then((saved) => setStatus(saved.merged ? 'Saved as the default for everyone — merged with a change by someone else.' : 'Saved as the default for everyone.'), (failure: unknown) => setStatus(`Not saved: ${failure instanceof Error ? failure.message : String(failure)}`)) }} />}
       </div>
       <small className="muted">{views.inGit ? 'Kept in Git for you, on every computer.' : 'Kept in this browser (connect Git storage and read your work email from your token in My settings to keep it everywhere).'}</small>
       {status && <Notice tone={status.startsWith('Not saved') ? 'warning' : 'info'}>{status}</Notice>}
@@ -44,13 +54,13 @@ export function MenuCustomizer({ pages, menu, onChange, onClose }: { pages: { id
   const flip = (list: string[], id: string) => list.includes(id) ? list.filter((entry) => entry !== id) : [...list, id]
   const groups = [...new Set(pages.map((page) => page.group))]
   return <Modal title="Customize menu" eyebrow="YOUR VIEWS" guard={false} onClose={onClose}>
-    <p className="muted">Pin the pages you use most to the top of the menu, and hide the ones you never use.</p>
+    <p className="muted">Pin the pages you use most: they come first in the menu and get a card on Home. Hide the ones you never use. Reset menu brings back the pins of your role.</p>
     <div className="menu-customizer"><table><thead><tr><th>Page</th><th>Pinned</th><th>In menu</th></tr></thead>
       {groups.map((group) => <tbody key={group}><tr className="menu-group"><th colSpan={3} scope="colgroup">{group}</th></tr>
         {pages.filter((page) => page.group === group).map((page) => <tr key={page.id} className={menu.hidden.includes(page.id) ? 'menu-hidden' : undefined}>
           <td>{page.label}{page.notSetUp && <small className="muted"> — not set up</small>}</td>
-          <td><input type="checkbox" aria-label={`Pin ${page.label}`} checked={menu.pinned.includes(page.id)} disabled={page.notSetUp && !menu.pinned.includes(page.id)} onChange={() => onChange({ pinned: flip(menu.pinned, page.id), hidden: menu.hidden.filter((entry) => entry !== page.id) })} /></td>
-          {page.pinOnly ? <td className="muted" aria-hidden="true">—</td> : <td><input type="checkbox" aria-label={`Show ${page.label} in the menu`} checked={!menu.hidden.includes(page.id)} onChange={() => onChange({ pinned: menu.pinned.filter((entry) => entry !== page.id), hidden: flip(menu.hidden, page.id) })} /></td>}</tr>)}
+          <td><input type="checkbox" aria-label={`Pin ${page.label}`} checked={menu.pinned.includes(page.id)} disabled={page.notSetUp && !menu.pinned.includes(page.id)} onChange={() => onChange({ pinned: flip(menu.pinned, page.id), hidden: menu.hidden.filter((entry) => entry !== page.id), own: true })} /></td>
+          {page.pinOnly ? <td className="muted" aria-hidden="true">—</td> : <td><input type="checkbox" aria-label={`Show ${page.label} in the menu`} checked={!menu.hidden.includes(page.id)} onChange={() => onChange({ pinned: menu.pinned.filter((entry) => entry !== page.id), hidden: flip(menu.hidden, page.id), own: true })} /></td>}</tr>)}
       </tbody>)}
     </table></div>
     <div className="modal-actions"><button type="button" className="ghost" onClick={() => onChange({ pinned: [], hidden: [] })}>Reset menu</button><button type="button" className="primary" onClick={onClose}>Done</button></div>

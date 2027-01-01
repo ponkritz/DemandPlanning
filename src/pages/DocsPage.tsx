@@ -16,7 +16,7 @@ const files = projectDocs.map((doc) => doc.file)
 const docGroups = docPhases.map((phase) => ({ label: phase, items: docEntries.filter((entry) => entry.phase === phase).map((entry) => ({ key: entry.file, label: entry.label })) })).filter((group) => group.items.length)
 const initialDoc = () => { try { const saved = pageMemory.getItem(docKey); return saved && (files.includes(saved) || saved === historyTab) ? saved : files[0] } catch { return files[0] } }
 
-// at (HLP-06): the section to show first — Ask the app's "Open in Documentation →" (a heading's anchor).
+// at (HLP-06): the section to show first — Ask the app's "Open in Tool Documentation →" (a heading's anchor).
 export function DocsPage({ at = '' }: { at?: string }) {
   const [file, setFileState] = useState(initialDoc)
   const history = file === historyTab

@@ -1,5 +1,6 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { loadSample, navigate, openPage, reloadWithSample, rolesFile, startApp, text } from './helpers.mjs'
 
 // Everything on My dashboard follows "Assigned to = Me" (MYD-37…MYD-40) against a mocked GitHub and the synthetic
@@ -156,4 +157,64 @@ test('TC-MYD-24, TC-MYD-25: a tab of my own with an Insight on it — kept after
   assert.deepEqual(quiet(ben.errors), [])
   await ben.context.close()
   assert.equal(puts.filter((path) => path === 'personal-views-defaults.json').length, 0, 'never written to the shared defaults')
+})
+
+test('TC-MYD-40: a tab with Completed work — my closed Features with their User Stories and descriptions, a summary, the period, the export, and a block of my own on the same period', async () => {
+  const { page, context, errors } = await open('ana.costa@example.com', {})
+  const content = page.locator('.content')
+  await page.getByRole('button', { name: '＋ Add tab…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Add a tab' })
+  await dialog.getByLabel('Tab name').fill('PPM')
+  await dialog.getByRole('checkbox', { name: /^Start with Completed work/ }).check()
+  await dialog.getByRole('button', { name: 'Add tab' }).click()
+  await dialog.waitFor({ state: 'detached' })
+  // (1) The summary and the hierarchy of this year.
+  const year = String(new Date().getUTCFullYear())
+  const table = content.locator('.table-panel', { has: page.locator('h2', { hasText: `Completed work · ${year}` }) })
+  await table.waitFor()
+  const features = Number(await content.locator('.metric-grid article', { hasText: 'Features closed' }).locator('strong').first().innerText())
+  assert.ok(features >= 1, 'a closed Feature of mine')
+  assert.equal(await table.getByRole('row').count() - 1, features, 'a row per Feature')
+  await content.locator('.table-panel', { has: page.locator('h2', { hasText: `Summary per Epic · ${year}` }) }).locator('tbody tr').first().waitFor()
+  await table.getByRole('button', { name: 'Expand all' }).click()
+  await table.getByText('SFV review of deliverables').first().waitFor()
+  assert.match(await text(table), /Feature DoD: IQOQ finished and checklist uploaded/, 'the description')
+  // (2) The export holds each User Story under its Feature, open or not.
+  await table.getByRole('button', { name: 'Collapse all' }).click()
+  await table.getByRole('button', { name: /^Export/ }).click()
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'CSV (.csv)' }).click()])
+  const lines = readFileSync(await download.path(), 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean)
+  assert.match(lines[0], /^Title,ID,Type,Feature,Description,Epic,State,Closed/)
+  assert.match(lines[1], /,Feature,/)
+  assert.match(lines[2], /,User Story,/)
+  // (3) A block of my own on the tab follows the tab's period; the choice is kept after a reload.
+  await page.getByRole('button', { name: '＋ Add block…' }).click()
+  const block = page.getByRole('dialog', { name: 'Add a block' })
+  await block.getByLabel('Title').fill('Closed items')
+  await block.getByRole('radio', { name: 'KPI tile', exact: true }).check()
+  const pick = block.getByLabel('Data source')
+  await pick.selectOption({ label: await pick.locator('option', { hasText: 'Azure DevOps work' }).first().textContent() })
+  await block.getByLabel('Period filter on').selectOption({ label: 'Closed' })
+  await block.getByRole('button', { name: 'Add block' }).click()
+  await block.waitFor({ state: 'detached' })
+  const closed = async () => Number((await tile(page, 'Closed items').locator('strong').first().innerText()).replace(/\D/g, ''))
+  assert.ok(await closed() >= features)
+  await content.getByLabel('Year', { exact: true }).selectOption(String(Number(year) - 3))
+  await content.getByText(`Nothing of yours was closed in ${Number(year) - 3}.`).waitFor()
+  assert.equal(await closed(), 0, 'the block counts the tab’s period')
+  await content.getByRole('group', { name: 'Period' }).getByRole('button', { name: 'Date range' }).or(content.getByRole('radio', { name: 'Date range' })).first().click()
+  await content.getByLabel('From', { exact: true }).fill(`${year}-01-01`)
+  await content.getByLabel('To', { exact: true }).fill(`${year}-12-31`)
+  await table.or(content.locator('.table-panel', { hasText: 'Completed work ·' })).first().locator('tbody tr').first().waitFor()
+  await reloadWithSample(page)
+  await navigate(page, 'My dashboard')
+  await content.getByLabel('From', { exact: true }).waitFor()
+  assert.equal(await content.getByLabel('From', { exact: true }).inputValue(), `${year}-01-01`)
+  // (4) ⋯ hides Completed work; the block stays.
+  await page.getByRole('button', { name: /Tab PPM/ }).click()
+  await page.getByRole('menuitem', { name: 'Hide Completed work' }).click()
+  await content.getByRole('heading', { name: /^Completed work ·/ }).waitFor({ state: 'detached' })
+  await tile(page, 'Closed items').waitFor()
+  assert.deepEqual(quiet(errors), [])
+  await context.close()
 })

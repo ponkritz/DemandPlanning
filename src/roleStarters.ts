@@ -68,7 +68,7 @@ export const startersFor = (file: StartersFile, mine: readonly Role[]) => file.v
 const appliedKey = 'demand-planning-starter-views-applied-v1'
 const scopeOf = (repository: string, email: string) => `${repository}|${email.trim().toLowerCase()}`
 function readApplied(storage: Pick<Storage, 'getItem'>): Record<string, string[]> {
-  try { const raw = JSON.parse(storage.getItem(appliedKey) ?? '{}') as unknown; return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, string[]> : {} } catch { return {} }
+  try { const raw = JSON.parse(storage.getItem(appliedKey) ?? '{}') as unknown; return raw && typeof raw === 'object' && !Array.isArray(raw) ? Object.fromEntries(Object.entries(raw).filter((entry): entry is [string, string[]] => Array.isArray(entry[1])).map(([key, list]) => [key, list.filter((id) => typeof id === 'string')])) : {} } catch { return {} }
 }
 export const appliedStarters = (repository: string, email: string, storage: Pick<Storage, 'getItem'> = localStorage) => readApplied(storage)[scopeOf(repository, email)] ?? []
 

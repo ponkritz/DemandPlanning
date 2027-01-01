@@ -56,7 +56,7 @@ test('every bundled document parses, and its in-app links point at existing sect
   const files = readdirSync(new URL('../docs/', import.meta.url)).filter((file) => file.endsWith('.md'))
   const parsed = Object.fromEntries(files.map((file) => [file, parseMarkdown(readFileSync(new URL(`../docs/${file}`, import.meta.url), 'utf8'))]))
   const bundled = readFileSync(new URL('../src/docs/index.ts', import.meta.url), 'utf8')
-  for (const file of files) assert.ok(bundled.includes(`docs/${file}?raw`), `${file} is shown on the Documentation page`)
+  for (const file of files) assert.ok(bundled.includes(`docs/${file}?raw`), `${file} is shown on the Tool Documentation page`)
   const texts = (blocks) => blocks.flatMap((block) => block.kind === 'list' ? block.items.flatMap((item) => [item.text, ...texts(item.children)]) : block.kind === 'table' ? [...block.header, ...block.rows.flat()] : 'text' in block ? [block.text] : [])
   for (const [file, blocks] of Object.entries(parsed)) {
     assert.ok(blocks.some((block) => block.kind === 'heading' && block.level === 1), `${file} has a title`)

@@ -6,7 +6,7 @@ import { emptyViews, parseViews, serializeViews, withDefaults } from '../src/per
 
 // MYD-14, MYD-23: My dashboard's personal layout — the built-in sections as default blocks, blocks of my own over the
 // registry's sources, kept as my own personal views entry; Reset gives the default back.
-const capacity = fieldsDataset(capacitySource, 'Capacity and utilization', 'as in Team overview', 'n', capacityFields, [])
+const capacity = fieldsDataset(capacitySource, 'Capacity and utilization', 'as in Team Capacity', 'n', capacityFields, [])
 const releases = fieldsDataset(releasesSource, 'Releases per stream', 'as in Pulse Check', 'n', releaseFields, [])
 const work = fieldsDataset(azureWorkSource, 'Azure DevOps work', 'k', 'n', azureWorkFields, [])
 const bar = { ...myBlankBlock(work, 'b1', 'bar'), title: 'Work by state', category: 'aw-state' }

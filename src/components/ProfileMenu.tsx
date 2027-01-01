@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 // NAV-48: the profile button at the top right — the person's initial; it opens their own things: My settings, the tile
-// or classic view, View as…, Search pages and settings, Customize menu and (desktop app only) zoom. Closes on Escape, on a choice
+// or classic view, View as…, Search the app, Customize menu and (desktop app only) zoom. Closes on Escape, on a choice
 // and on a click outside.
 export interface ProfileAction { key: string; label: string; icon: string; onClick: () => void; detail?: string }
 

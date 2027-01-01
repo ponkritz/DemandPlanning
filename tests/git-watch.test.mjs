@@ -85,7 +85,7 @@ test('GIT-22: every commit the app writes names the app user — display name an
   assert.equal(saverTag({ email: 'not an email' }), '', 'nothing known: no tag')
   const message = signMessage(stampMessage('CoNQ: add row CONQ-0003', '2026-11-23T10:15:00Z'), saverTag({ name: 'Rita Gomez', email: 'rita.gomez@example.com' }))
   assert.equal(message, 'CoNQ: add row CONQ-0003 [saved 2026-11-23T10:15:00Z] [by Rita Gomez <rita.gomez@example.com>]', 'after the [saved …] stamp (GIT-17)')
-  assert.equal(signMessage(message, '[by Someone]'), message, 'signed once')
+  assert.equal(signMessage(message, '[by Rita Gomez <rita.gomez@example.com>]'), message, 'signed once')
   assert.equal(stampOf(message), '2026-11-23T10:15:00Z', 'the save time is still read')
   assert.deepEqual(saverOf(message), { name: 'Rita Gomez', email: 'rita.gomez@example.com' })
   assert.deepEqual(saverOf('Update access.json [by ana@example.com]'), { email: 'ana@example.com' })

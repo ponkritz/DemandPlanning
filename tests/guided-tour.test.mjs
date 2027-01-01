@@ -84,7 +84,7 @@ test('TOUR-04, TOUR-10: fifteen steps in the Quick start’s order, each pointin
   // The pages the steps open, in order: Home, Time Writing, My Tasks [Board], My dashboard.
   assert.deepEqual(tourSteps.map((step) => step.page ?? null), ['home', null, null, null, null, null, 'activities', 'activities', 'activities', 'activities', 'activities', 'mywork', 'mywork', 'mywork', 'mydash'])
   // The elements the steps highlight, and the name they must start with where several match.
-  assert.deepEqual(tourSteps.map((step) => step.label ? `${step.target} | ${step.label}` : step.target), ['.home', '.sidebar nav', '.topbar .icon-refresh', '.topbar .setup-button', '.jobs-indicator', '.topbar .profile-button', '.write-blocked', '.topbar .month-picker', 'main .act-add-open', 'main .act-card table', 'main .act-save-top', 'main .chip | All', 'main .text-button | Edit', 'main button | Close ', 'main button.primary | ＋ Add block'])
+  assert.deepEqual(tourSteps.map((step) => step.label ? `${step.target} | ${step.label}` : step.target), ['.home', '.sidebar nav', '.topbar .icon-refresh', '.topbar .setup-button', '.jobs-indicator', '.topbar .profile-button', '.write-blocked', '.topbar .month-picker', 'main .act-add-open', 'main .act-hours', 'main .act-save-top', 'main .chip | All', 'main .text-button | Edit', 'main button | Close ', 'main button.primary | ＋ Add block'])
   // The texts name what the person looks for and clicks.
   const text = Object.fromEntries(tourSteps.map((step) => [step.id, step.text]))
   assert.match(text.refresh, /Click ↻ Refresh/)

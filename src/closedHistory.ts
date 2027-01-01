@@ -1,5 +1,5 @@
 import type { AzureWorkItem } from './domain'
-import type { AzureRequest } from './azureClient.ts'
+import { readAllUpdates, type AzureRequest } from './azureClient.ts'
 import { isFinishedState } from './workStates.ts'
 
 // Owner decision 10: when a finished item has no Closed Date (Resolved, or a process that does not set it), its close
@@ -14,7 +14,7 @@ export function closedDateFromUpdates(updates: HistoryUpdate[]): string | undefi
     const state = update.fields?.['System.State']
     if (!state || !isFinishedState(String(state.newValue ?? '')) || isFinishedState(String(state.oldValue ?? ''))) continue
     const when = update.fields?.['System.ChangedDate']?.newValue ?? update.fields?.['Microsoft.VSTS.Common.StateChangeDate']?.newValue
-    if (typeof when === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(when)) found = when
+    if (isDate(when)) found = when
   }
   return found
 }
@@ -63,9 +63,9 @@ export async function fillClosedDates(items: AzureWorkItem[], read: (operation: 
     if (!date && !known && reads < limit) {
       reads += 1
       try {
-        const page = await read('updates', { workItemId: item.id }) as { value?: HistoryUpdate[] }
-        const found = Array.isArray(page?.value)
-        date = found ? closedDateFromUpdates(page.value!) ?? '' : ''
+        const updates = await readAllUpdates<HistoryUpdate>((skip) => read('updates', { workItemId: item.id, ...(skip ? { skip } : {}) }))
+        const found = Boolean(updates)
+        date = updates ? closedDateFromUpdates(updates) ?? '' : ''
         // Kept only when it is a whole date; added last, so it is the newest entry of its record.
         if (date) { if (isDate(date)) { delete cache[key]; cache[key] = date; changed = true } }
         // Only a read that succeeded is remembered; a failed or unreadable answer is tried again at the next fetch.

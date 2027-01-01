@@ -39,13 +39,13 @@ export function PiFormSetupPanel({ store, block, by }: { store: PiFormStore; blo
   const [editing, setEditing] = useState(false)
   const setup = setupOf(store)
   return <Panel className="admin-section pir-setup" eyebrow="PI REVIEW" title="PI Review form" info={<>
-    <p>The fields of <strong>Review…</strong> (PI Review, My PI Review and the Close pop-up) and the heading each writes in the Feature’s Discussion comment. PI Review splits the comments by these headings — and still by the built-in ones and the team’s earlier formats, so older reviews keep their columns. A field you add is a column of its own in PI Review.</p>
-    <p><strong>Move to next PI</strong> keeps its behaviour: Yes / No, the PI it moves to ({piPlaceholder} in its heading) and the reason; it can be relabelled, not removed. {reviewedPiPlaceholder} in a heading is the reviewed PI (the PI chosen on the page; in the Close pop-up the Feature’s PI), e.g. “Learnings of {reviewedPiPlaceholder}” is written “Learnings of PI 26.4:” — or “Learnings:” when no PI is known. Shared in Git as {piFormFile}; without the file the built-in form is used.</p>
+    <p>The fields of <strong>Review…</strong> and the heading each writes in the Feature’s Discussion. Older reviews keep their columns. A field you add is a column in PI Review.</p>
+    <p><strong>Move to next PI</strong> can be renamed, not removed; {piPlaceholder} in its heading is the PI it moves to. {reviewedPiPlaceholder} is the reviewed PI: “Learnings of {reviewedPiPlaceholder}” is written “Learnings of PI 26.4:”. Shared in Git as {piFormFile}.</p>
   </>}>
     {store.error && <Notice tone="warning">{piFormFile} could not be used, so the form stays as it was{store.file ? '' : ' (the built-in form)'}: {store.error}</Notice>}
     <SettingsSummary rows={[
-      ['Form in use', store.file ? `Set up in Git (${piFormFile})` : 'The built-in form (no setup saved in Git yet)'],
-      ['Fields', `${setup.fields.length} of at most ${maxFormFields}`],
+      ['Form in use', store.file ? `Set up in Git (${piFormFile})` : readingForm(store) ? readingLine : 'The built-in form (no setup saved in Git yet)'],
+      ['Fields', readingForm(store) ? '…' : `${setup.fields.length} of at most ${maxFormFields}`],
       ...(store.file?.changedAt ? [['Last changed', `${formatDateTime(store.file.changedAt)}${store.file.changedBy ? ` by ${store.file.changedBy}` : ''}`] as [string, string]] : []),
     ]} />
     <div className="azure-table"><table aria-label="Fields of the PI Review form" className="pir-setup-table">
@@ -67,6 +67,9 @@ export function PiFormSetupPanel({ store, block, by }: { store: PiFormStore; blo
 // PIR-30: ⚙ in the page header of My PI Review and PI Review — opens PI Review → Setup → Review form; shown when that page is in
 // the viewer's menu, i.e. to the holders of "PI Review: set up the review form" (showsSetupGear; in View as those of the
 // viewed role). The icon of "open the setup of this page" (UI-STANDARDS §6): aria-label and title name the page.
+// While pi-review-form.json is being read, the built-in values are not shown as the ones in use.
+const readingForm = (store: Pick<PiFormStore, 'connected' | 'loaded' | 'file'>) => store.connected && !store.loaded && !store.file
+const readingLine = <span role="status">Reading the form from Git…</span>
 export function PiSetupGear() {
   const viewer = useReviewViewer()
   const open = viewer.env?.openFormSetup
@@ -121,7 +124,7 @@ function PiFormEditor({ setup, by, blocked, onSave, onClose }: { setup: PiFormSe
         <ColumnListEditor drafts={drafts} onChange={changeDrafts} types={piFieldTypes} words={fieldWords} max={maxFormFields}
           newDraft={() => ({ id: newFieldId(drafts.map((entry) => entry.id)), name: '', type: 'longtext', required: false, options: [], description: '', isNew: true })}
           lock={(entry) => entry.id === 'move' ? { name: true, type: true, remove: true, options: true, required: true, why: 'Move to next PI keeps its special behaviour (Yes / No, the PI it moves to, the reason): its heading, default and help can be changed.' } : isBuiltInField(entry.id) ? { type: true, why: 'A built-in field keeps its type.' } : undefined}
-          description={{ label: 'Help text', aria: (index) => `Field ${index + 1} help text`, max: 200, help: 'Shown under the field in the review form.' }}
+          description={{ label: 'Help text', aria: (index) => `Field ${index + 1} help text`, max: 200, help: 'Shown under ⓘ How to fill in on the review form.' }}
           extra={(entry, index) => { const extra = extras[entry.id] ?? { heading: '', defaultValue: '' }; const field = draft.fields.find((item) => item.id === entry.id); return <><div className="form-row pir-setup-extra">
             <label><span className="field-label">Heading in the comment<RequiredMark /></span><input aria-label={`Field ${index + 1} heading`} required maxLength={100} value={extra.heading} onChange={(event) => setExtra(entry.id, { heading: event.target.value })} /><small>{entry.id === 'move' ? `Written as “${extra.heading.replace(piPlaceholder, 'PI 26.5')} : Yes - reason”; ${piPlaceholder} is where the PI it moves to is written.` : `Written as “${headingText(extra.heading || '…', 'PI 26.4')}${entry.type === 'dropdown' ? ' : …' : ':'}” at the start of a line; PI Review reads the field by it. ${reviewedPiPlaceholder} (once at most) is where the reviewed PI is written.`}</small></label>
             {entry.type === 'dropdown' && <label>Default<select aria-label={`Field ${index + 1} default`} value={field?.defaultValue ?? ''} onChange={(event) => setExtra(entry.id, { defaultValue: event.target.value })}><option value="">None — the person chooses</option>{(field?.options ?? []).filter(Boolean).map((option) => <option key={option} value={option}>{option}</option>)}</select><small>Pre-selected in the form and its Preview (UI-STANDARDS §12).</small></label>}
@@ -138,7 +141,7 @@ function PiFormEditor({ setup, by, blocked, onSave, onClose }: { setup: PiFormSe
       <section className="pir-review-preview" aria-label="Comment preview">
         <h3>Comment preview</h3>
         <ReviewPreview heading={reviewHeadingOf('PI 26.4')} blocks={sampleComment(draft)} />
-        <small className="muted">A review written with this form, as it is posted to the Feature’s Discussion. Reviews written before keep their columns: PI Review reads the built-in headings too.</small>
+        <small className="muted">As it is posted to the Feature’s Discussion.</small>
       </section>
     </div>
     {tried && problems.length > 0 && <Notice tone="error">{problems.join(' ')}</Notice>}
@@ -156,10 +159,10 @@ export function ReviewStartPanel({ store }: { store: PiFormStore }) {
   const start = reviewStartOf(setupOf(store))
   const set = Boolean(setupOf(store).reviewStart)
   return <Panel className="admin-section pir-start" eyebrow="PI REVIEW" title="PI Review start date (locked)" info={<>
-    <p>The first day PI Review looks at. The PI list of <strong>PI Review</strong> and <strong>My PI Review</strong> leaves out the PIs that ended before it (by their dates in Azure DevOps; a PI without dates by its number), and a remembered PI before it falls back to the current PI. Comments in a Feature’s Discussion written before it are ignored: <strong>↻ Read all Discussions</strong> and a Feature’s Discussion keep only the later ones, and the latest review, the Reviewed status and the review form’s prefill use only those. The next PI is never suggested before it.</p>
+    <p>The first day PI Review looks at. Earlier PIs and comments are left out. The day starts at midnight UTC, the same for everyone.</p>
     <p>The date was fixed by the product owner on 14 Dec 2026 and cannot be changed in the app. It is kept in Git, in {piFormFile}; without a date there, {formatDate(defaultReviewStart)} applies.</p>
   </>}>
-    <SettingsSummary rows={[['PI Review starts from', `${formatDate(start)}${set ? '' : ' (the default)'}`, <Pill>Locked</Pill>]]} />
+    <SettingsSummary rows={[['PI Review starts from', readingForm(store) ? readingLine : `${formatDate(start)}${set ? '' : ' (the default)'}`, <Pill>Locked</Pill>]]} />
   </Panel>
 }
 
@@ -173,11 +176,11 @@ export function ReviewReminderPanel({ store, block, by }: { store: PiFormStore; 
   const days = reminderDaysOf(setupOf(store))
   const set = isReminderDays(setupOf(store).reminderDays)
   return <Panel className="admin-section pir-reminder-setup" eyebrow="PI REVIEW" title={teamReminderTitle} info={<>
-    <p>When a PI is about to close, everyone who still has Features to review on <strong>My PI Review</strong> for that PI is reminded: a pop-up each time they open the tool, and a notice at the top of every page, until all their reviews for the PI are written. The reminder starts this many calendar days before the PI’s end date in Azure DevOps (the end date itself included) and stops after the end date — or, when the PI has a PI Review meeting date (below), on the day before the meeting.</p>
+    <p>Reminds everyone who still has Features to review on <strong>My PI Review</strong>: a pop-up at each start and a notice on every page. It starts this many calendar days before the PI’s end date (included), and stops after it, or on the day before the PI Review meeting (below).</p>
     <p>Shared with everyone in Git, in {piFormFile}; without a number there, {reminderDaysDefault} days apply.</p>
   </>}>
     <SettingsSummary rows={[
-      ['From', `${days === 1 ? '1 day' : `${days} days`} before the PI ends${set ? '' : ' (the default)'}`],
+      ['From', readingForm(store) ? readingLine : `${days === 1 ? '1 day' : `${days} days`} before the PI ends${set ? '' : ' (the default)'}`],
       ['Until', 'the day before the PI Review meeting (the PI’s end date when the PI has no meeting date)'],
     ]} />
     <div className="button-row"><button type="button" className="ghost" disabled={Boolean(block)} title={block || undefined} onClick={() => setEditing(true)}>Edit reminder…</button><WriteBlocked reason={block} /></div>
@@ -244,7 +247,7 @@ export function ReviewMeetingPanel({ store, block, by }: { store: PiFormStore; b
   const setup = setupOf(store)
   const pis = useMeetingPis(store)
   return <Panel className="admin-section pir-meeting-dates" eyebrow="PI REVIEW" title="PI Review meeting dates" info={<>
-    <p>The day of each PI’s PI Review meeting. The review reminder goes on until the day before the meeting (also after the PI’s end date). From the day after the meeting, everyone whose own review of a Feature for that PI says <strong>Move to next PI: Yes</strong> is asked, when they open the tool, to move that Feature and its open User Stories to the PI the review names; nothing moves until they confirm.</p>
+    <p>The review reminder goes on until the day before the meeting. From the day after, everyone whose review says <strong>Move to next PI: Yes</strong> is asked to move the Feature and its open User Stories. Nothing moves until they confirm.</p>
     <p>Shared with everyone in Git, in {piFormFile}. A PI without a date: the reminder stops after the PI’s end date and nothing is offered to move.</p>
   </>}>
     {pis.length ? <SettingsSummary rows={pis.map((entry) => [entry.pi, meetingDateOf(setup, entry.key) ? formatDate(meetingDateOf(setup, entry.key)) : 'Not set'])} /> : <p className="muted">No PI is known yet: fetch the Time Writing connection to list the PIs.</p>}
@@ -285,7 +288,7 @@ function ReviewMeetingEditor({ pis, setup, blocked, onSave, onClose }: { pis: Me
 // (PIR-230…PIR-233), read-only: no button, no pop-up. The text is built from the pop-up's own values (completionRoles,
 // completionWorkingDays in piReviewCompletion.ts), so the panel cannot drift from the behaviour.
 export function CompletionReminderPanel() {
-  return <Panel className="admin-section pir-completion-setup" eyebrow="PI REVIEW" title={`Completion reminder — ${completionRoles.join(', ')}`} info={<p>A pop-up with the review completion of the PI (how many Features are reviewed and who has not reviewed yet). These rules are fixed in the app and changed only by a new version; the meeting date comes from PI Review meeting dates above.</p>}>
+  return <Panel className="admin-section pir-completion-setup" eyebrow="PI REVIEW" title={`Completion reminder — ${completionRoles.join(', ')}`} info={<p>Shows how many Features are reviewed and who has not reviewed yet. These rules are fixed in the app and changed only by a new version; the meeting date comes from PI Review meeting dates above.</p>}>
     <SettingsSummary rows={completionRuleRows()} />
   </Panel>
 }

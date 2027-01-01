@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { bulkBlock, bulkSummary, bulkTargets, applyTextToAll, bulkActionsOf, composeRow, failedJobs, nextPiFor, oldFormatStays, ownReviewIn, rowProblems, rowResultOf, rowStartOf, rowsWithText, rowTextFieldsOf, rowTextOf, runBulkReview, sameReviewText, samePiProblem, startBulkForm, withRowNone, withRowText } from '../src/piReviewBulk.ts'
 import { rateLimitWait } from '../src/azureClient.ts'
 import { commentText } from '../src/workItemEdit.ts'
@@ -339,4 +340,28 @@ test('PIR-134: My PI Review actions for 0, 1 and 2+ ticked — row actions or th
   const dialog = readFileSync(new URL('../src/pages/BulkReviewDialog.tsx', import.meta.url), 'utf8')
   assert.doesNotMatch(dialog, /Starts from|For all Features|Use the shared text|Keep each Feature/, 'PIR-130: no Starts from, no shared paragraphs')
   assert.doesNotMatch(dialog, /window\.confirm/, 'Apply to all… asks in a Modal')
+})
+
+test('PIR-376: a lead who writes for another person never posts twice — Retry finds the review whose answer was lost (TC-PIR-412)', async () => {
+  const before = grid({ 201: read([headed(61, mineValues)]), 202: read([]) }, true)
+  assert.deepEqual(before.targets.map((target) => [target.item.id, target.replace, target.known]).slice(0, 2), [[201, undefined, 61], [202, undefined, undefined]])
+  // The post of #202 landed as comment 70, its answer was lost; #201 still has only the review known before.
+  const { sent, writes } = fakeWrites({ own: { 201: 61, 202: 70 } })
+  const outcomes = await runBulkReview(before.targets.slice(0, 2).map((target) => jobOf(target)), writes)
+  assert.deepEqual(outcomes.map((entry) => entry.result), ['posted', 'failed'])
+  assert.deepEqual(sent.map((entry) => entry.id), [201])
+  assert.match(outcomes[1].reason, /it has your review of this PI now\)\. Nothing was posted/)
+  // The job looks for my own review also when another person is shown.
+  assert.match(readFileSync(new URL('../src/piReviewWriter.ts', import.meta.url), 'utf8'), /return ownReviewIn\(discussionOf\(item\.key\), reviewed, viewer, setup\)\?\.comment/)
+})
+
+test('PIR-377: a row that starts from another person’s review and is left as it was is not written (TC-PIR-413)', () => {
+  const setup = builtInFormSetup()
+  const writing = grid({ 202: read([headed(62, { ...mineValues, learnings: 'Ben’s learning' }, { author: 'Ben Okafor', authorEmail: 'ben.okafor@example.com' })]), 204: read([]) })
+  const row = writing.rows.find((entry) => entry.target.item.id === 202)
+  assert.equal(row.start.from, 'other')
+  assert.equal(rowResultOf(row, setup, '', writing.initial.reviewedPi).kind, 'unchanged')
+  assert.equal(rowResultOf({ ...row, values: { ...row.values, texts: { ...row.values.texts, learnings: 'My own' } } }, setup, '', writing.initial.reviewedPi).kind, 'post')
+  // A Feature without a review is still written.
+  assert.equal(rowResultOf(writing.rows.find((entry) => entry.start.from === 'none'), setup, '', writing.initial.reviewedPi).kind, 'post')
 })

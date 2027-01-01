@@ -13,15 +13,19 @@ export interface ConfirmQuestion {
   action: string
   /** A removal or another change that cannot be undone: the action is a danger-button. */
   danger?: boolean
+  /** A second action that cannot be undone, between Cancel and the main action (askChoice). */
+  other?: string
 }
-export interface PendingConfirm extends ConfirmQuestion { id: number; answer: (yes: boolean) => void }
+export interface PendingConfirm extends ConfirmQuestion { id: number; answer: (yes: boolean | 'other') => void }
 
 let queue: PendingConfirm[] = []
 let asked = 0
 const listeners = new Set<(first: PendingConfirm | null) => void>()
 const tell = () => { for (const listener of listeners) listener(queue[0] ?? null) }
 
-export function askConfirm(question: ConfirmQuestion): Promise<boolean> {
+export const askConfirm = async (question: ConfirmQuestion): Promise<boolean> => (await askChoice(question)) === true
+// 'other': the person took the second action.
+export function askChoice(question: ConfirmQuestion): Promise<boolean | 'other'> {
   return new Promise((resolve) => {
     const entry: PendingConfirm = { ...question, id: ++asked, answer: (yes) => { queue = queue.filter((item) => item !== entry); tell(); resolve(yes) } }
     queue = [...queue, entry]

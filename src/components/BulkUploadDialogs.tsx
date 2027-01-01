@@ -24,7 +24,7 @@ export function TemplateDialog({ eyebrow, page, shown, mayExport, onCancel }: { 
         <div className="pgb-kind"><label className="check"><input type="radio" name="bulk-template" disabled={!mayExport || !shown.length} checked={filled} onChange={() => setFilled(true)} aria-describedby="bulk-template-rows" />With the {fmt(shown.length)} row{shown.length === 1 ? '' : 's'} shown</label><small id="bulk-template-rows">{!mayExport ? 'Your role cannot export tables: only the empty template is available.' : shown.length ? 'The rows the table shows now (its search and Show hidden rows apply), each with its Row ID: change values to update them, add rows below without a Row ID.' : 'The table shows no rows.'}</small></div>
         <div className="pgb-kind"><label className="check"><input type="radio" name="bulk-template" checked={!filled} onChange={() => setFilled(false)} aria-describedby="bulk-template-empty" />Empty template</label><small id="bulk-template-empty">Only the header row: every row you fill is added as a new row.</small></div>
       </fieldset>
-      <p className="muted">One sheet, {page.name}, with the page’s columns in order and drop-down lists, date and number checks from the column types; required columns are highlighted. Keep the first column, <strong>{rowIdHeader}</strong>, as it is: it finds the row to update. In a Multi-select cell separate several values with {multiSeparator}. Upload the filled file with ⋯ → Upload Excel….</p>
+      <p className="muted">One sheet, {page.name}, with the page’s columns, lists and checks. Do not change the first column, <strong>{rowIdHeader}</strong>: it finds the row. Separate several values with {multiSeparator}. Then upload with ⋯ → Upload Excel….</p>
       <div className="modal-actions"><button type="button" className="ghost" onClick={onCancel}>Cancel</button><button className="primary">Download template</button></div>
     </form>
   </Modal>
@@ -38,8 +38,8 @@ export function PlanPreview({ plan, fileName, page, start = false }: { plan: Upl
   // The rows with errors first (they need a look), then the others, each in file order.
   const shown = [...plan.lines.filter((line) => line.outcome === 'error'), ...plan.lines.filter((line) => line.outcome !== 'error')].slice(0, previewRowCount)
   const outcome = { add: 'Add', update: 'Update', unchanged: 'Unchanged', error: 'Error', locked: 'Skipped' } as const
-  return <div className="replace-preview bulk-preview" role="status" aria-label="Preview">
-    <p><strong>{planSummary(plan)}</strong> <span className="muted">— {uploadName(fileName)}, sheet “{plan.sheet}”</span></p>
+  return <div className="replace-preview bulk-preview" role="group" aria-label="Preview">
+    <p role="status"><strong>{planSummary(plan)}</strong> <span className="muted">— {uploadName(fileName)}, sheet “{plan.sheet}”</span></p>
     {plan.refused && <Notice tone="error">{plan.refused}</Notice>}
     {plan.header.ignored.length > 0 && <p className="muted">Ignored column{plan.header.ignored.length === 1 ? '' : 's'} (not a column of {page.name}): {plan.header.ignored.map((name) => `“${name}”`).join(', ')}.</p>}
     {plan.header.duplicates.length > 0 && <p className="muted">Named twice, read from its first place: {plan.header.duplicates.map((name) => `“${name}”`).join(', ')}.</p>}
@@ -84,7 +84,7 @@ export function UploadDialog({ eyebrow, page, locked, rowFiles, setupReason, onS
   // The plan follows the page as it is now (a save by someone else, a row lock taken meanwhile).
   const planned = useMemo(() => {
     if (!read) return null
-    try { return planWithColumns(page, read.sheet, headerRow(read.sheet), columnsProblem ? [] : chosen, { locked }) } catch (failure) { return failure instanceof Error ? failure.message : String(failure) }
+    try { return planWithColumns(page, read.sheet, headerRow(read.sheet), columnsProblem ? [] : chosen, { locked, fileName: read.name }) } catch (failure) { return failure instanceof Error ? failure.message : String(failure) }
   }, [read, page, locked, chosen, columnsProblem])
   const plan = typeof planned === 'string' ? null : planned
   async function choose(file: File | undefined) {
@@ -115,12 +115,12 @@ export function UploadDialog({ eyebrow, page, locked, rowFiles, setupReason, onS
       <RequiredLegend />
       <label><span className="field-label">Excel or CSV file<RequiredMark /></span>
         <input type="file" autoFocus accept={uploadAccept} aria-label="Excel or CSV file" aria-required="true" disabled={busy} onChange={(event) => void choose(event.target.files?.[0])} />
-        <small>The template from ⋯ → Download Excel template…, filled in. Rows with a {rowIdHeader} update that row; rows without one are added. At most {maxUploadBytes / 1024 / 1024} MB and {fmt(maxUploadRows)} rows; one upload adds or updates up to {fmt(maxUploadChanges)} rows.</small>
+        <small>The filled template. Rows with a {rowIdHeader} are updated; others are added. At most {maxUploadBytes / 1024 / 1024} MB and {fmt(maxUploadRows)} rows, with up to {fmt(maxUploadChanges)} changes.</small>
       </label>
       {reading && <p className="muted" role="status">Reading {reading}…</p>}
       {read && choices.length > 0 && <fieldset className="bulk-new-columns" aria-label={`Columns not on ${page.name}`}><legend>Columns not on {page.name}</legend>
         <WriteBlocked reason={setupReason ? `${setupReason} Without it these columns are ignored.` : ''} />
-        {!setupReason && <small className="muted">Tick a column to add it to {page.name} with its values, in the same save; unticked columns are ignored. Change types, options and order later with Set up columns…</small>}
+        {!setupReason && <small className="muted">Ticked columns are added with their values. Change them later with Set up columns…</small>}
         {choices.map((draft) => {
           const values = unknown.find((column) => column.index === draft.index)?.values ?? []
           return <div key={draft.index} className="bulk-new-column">

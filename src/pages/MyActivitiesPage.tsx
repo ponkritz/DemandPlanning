@@ -1,9 +1,10 @@
 import { usePageCommand } from '../pageCommands'
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { isRunning, runInBackground, subscribeJobs } from '../backgroundJobs'
 import { HierarchyCreationError, addTask, addUserStory, betweenSuffix, todaysIterationPairs, ensureAbsenceStoryMonthTask, ensureMonthTask, ensureStoryMonthTask, futureIterationPairs, readAzureIterations, updateAzureTimeWritingEffort, type AzureIteration } from '../azureDevOps'
 import { azureInsights, isTimeWritingStory, timeWritingMonth } from '../azureInsights'
 import { capacityContext, capacityGap, capacityModel } from '../capacity'
+import type { CountedDay } from '../holidayCalendar'
 import { holidayEditBlock, holidayEffort, holidayHoursOf, holidaysFor, type HolidayEntry } from '../regionalHolidays'
 import { closeChosen, closeTree, monthKeyNow, type CloseRow, type closeSelection } from '../closeList'
 import { CloseItemsDialog } from '../components/CloseItemsDialog'
@@ -17,12 +18,16 @@ import { DataTable, type DataColumn } from '../components/DataTable'
 import { useWriteBlock } from '../useCan'
 import { absenceRuleText, capacityParts, capacityText, personMonths, totals } from '../dashboard'
 import type { AzureWorkItem } from '../domain'
+import { rulesOf } from '../bucketRules'
 import { setupHours, type FeatureSetups } from '../featureSetup'
 import { formatDate, formatHours, monthName } from '../format'
 import { endOfUtcDay, utcToday } from '../businessTime'
-import { absenceLast, inLeaveBlock, absenceRowLabel, absenceStoryType, assignablePeople, byFeatureNumber, isMine, isPending, leaveTaskCandidates, myNames, monthTaskCandidates, monthTaskLinks, sharedTimeAbove, addActivityChoices, type MonthTaskCandidate } from '../myWork'
+import { absenceLast, inLeaveBlock, absenceRowLabel, absenceStoryType, assignablePeople, byFeatureNumber, isMine, ownsTask, isPending, leaveTaskCandidates, myNames, monthTaskCandidates, monthTaskLinks, sharedTimeAbove, addActivityChoices, type MonthTaskCandidate } from '../myWork'
 import { actualsLockDate, actualsLocked as isActualsLocked, planLockDate, planningLocked as isPlanningLocked } from '../planningLock'
 import type { AzureWorkspace } from '../useAzureWorkspace'
+import type { Access } from '../useAccess'
+import type { GitStorage } from '../useGitStorage'
+import type { CalendarKind } from '../components/CalendarDialog'
 import type { MyWork } from '../useMyWork'
 import { useNow } from '../useNow'
 import type { PageProps } from './types'
@@ -61,12 +66,17 @@ type Row = {
   shared?: boolean
 }
 // ACT-18: a closed month Task is read-only here.
+// ＋ Add on a Task that appeared meanwhile: no hours of it were seen, so hours someone entered are not overwritten.
+const unseenHours = {}
 const closedTask = (row: { task?: AzureWorkItem }) => Boolean(row.task && !isPending(row.task))
 const adhocTask = (task: AzureWorkItem) => task.tags.split(';').some((tag) => tag.trim().toLowerCase() === 'ad-hoc')
 
 // scope: the month and person shown, as the app names them (ACT-48). The app mounts the page anew for each scope, so
 // nothing typed carries over, and a running save holds its rows only in the scope it was started for.
-export function MyActivitiesPage({ azure, store, my, month, scope, assign, featureSetup, onOpen }: { azure: AzureWorkspace; store: PageProps['store']; my: MyWork; month: string; scope: string; assign?: { me: string; canChoose: boolean }; featureSetup?: FeatureSetups | null; onOpen: (page: 'mywork' | 'bulk') => void }) {
+// CAP-153: loaded when one of the two calendars is opened.
+const CalendarDialog = lazy(() => import('../components/CalendarDialog').then((module) => ({ default: module.CalendarDialog })))
+
+export function MyActivitiesPage({ azure, store, my, month, scope, assign, featureSetup, settingsWait = '', setupNote = '', viewingAs = '', git, access, onOpen }: { git: GitStorage; access: Access; settingsWait?: string; setupNote?: string; viewingAs?: string; azure: AzureWorkspace; store: PageProps['store']; my: MyWork; month: string; scope: string; assign?: { me: string; canChoose: boolean }; featureSetup?: FeatureSetups | null; onOpen: (page: 'mywork' | 'bulk') => void }) {
   // SET-32: ⚙ Settings for this page (page actions, last), for the people who may change one of its settings.
   const settingsGear = usePageSettingsGear()
   // SET-46: the item ⚙ of a tile / panel whose figure a shared setting drives (null without the right, SET-53).
@@ -90,10 +100,11 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
   const [iterations, setIterations] = useState<AzureIteration[] | null>(null)
   const [sprint, setSprint] = useState('')
   const storyPairs = iterations ? [...todaysIterationPairs(iterations), ...futureIterationPairs(iterations)] : [] // NAV-59: between Sprints, the last ended Sprint first
+  const [sprintError, setSprintError] = useState('')
   useEffect(() => {
     if ((addKind !== 'story' && addKind !== 'work') || iterations || !azure.config || !azure.pat.trim() || azure.isSample) return
     let live = true
-    readAzureIterations(azure.config, azure.pat).then((list) => { if (!live) return; setIterations(list); const current = todaysIterationPairs(list); if (current.length === 1) setSprint(current[0].sprint.path) }, () => { if (live) setIterations([]) })
+    readAzureIterations(azure.config, azure.pat).then((list) => { if (!live) return; setIterations(list); const current = todaysIterationPairs(list); if (current.length === 1) setSprint(current[0].sprint.path) }, (failure) => { if (live) { setIterations([]); setSprintError(failure instanceof Error ? failure.message : 'the Sprints could not be read') } })
     return () => { live = false }
   }, [addKind, iterations, azure.config, azure.pat, azure.isSample])
   // Suggestions by the Feature's state (ACT-09): Active, New or both.
@@ -104,6 +115,7 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
   const [closing, setClosing] = useState<Record<string, boolean>>({})
   // ACT-20: Add a new activity is a pop-up opened from the top of the page, next to "Activities of".
   const [addOpen, setAddOpen] = useState(false)
+  const [calendar, setCalendar] = useState<CalendarKind | null>(null)
   const [message, setMessage] = useState<{ tone: 'success' | 'error' | 'info'; text: string } | null>(null)
   // CAP-76: the holiday whose hours are being changed, and the hours typed.
   const [holidayEdit, setHolidayEdit] = useState<{ entry: HolidayEntry; text: string } | null>(null)
@@ -115,24 +127,24 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
   const savingWhy = saving ? 'A save is running: what you change now is kept and saved with the next Save.' : ''
   const label = monthName(month)
   const locks = capacityContext(store.state)
-  const absenceEpicId = locks.absenceEpicId
+  const absenceEpicId = locks.absenceEpicId, rules = rulesOf(locks)
   const planLocked = isPlanningLocked(locks, month, now), actualLocked = isActualsLocked(locks, month, now)
   // ACT-14: the person whose activities are shown — me, or someone chosen at the top right. Work added for someone
   // else is assigned to them, and only by people allowed to create work for others (as in Bulk actions).
-  const self = !my.chosenName || Boolean(my.me.email) || !(assign?.me || azure.creatorEmail).trim()
+  const self = !viewingAs && (!my.chosenName || Boolean(my.me.email) || !(assign?.me || azure.creatorEmail).trim())
   const otherEmail = self ? '' : assignablePeople(azure.items).find((person) => person.name === my.me.name)?.email ?? ''
   const assignee = (self ? assign?.me || azure.creatorEmail : assign?.canChoose ? otherEmail : '').trim().toLowerCase()
-  const blocked = azure.isSample ? 'Synthetic sample data is loaded: nothing is saved to Azure DevOps.' : !azure.config || !azure.pat.trim() ? 'Connect the Time Writing connection (with its PAT) to save to Azure DevOps.' : !self && !assign?.canChoose ? `You are viewing ${my.me.name}'s activities: saving for another person needs the right to create work for others.` : !self && !assignee ? `No work email is known for ${my.me.name}, so nothing can be assigned to them.` : !assignee ? 'Read your work email from your token (My settings) so new tasks are assigned to you.' : ''
+  const blocked = viewingAs ? `Read only while viewing as ${viewingAs}: nothing is saved. Exit View as to save.` : azure.isSample ? 'Synthetic sample data is loaded: nothing is saved to Azure DevOps.' : settingsWait ? settingsWait : !azure.config || !azure.pat.trim() ? 'Connect the Time Writing connection (with its PAT) to save to Azure DevOps.' : !self && !assign?.canChoose ? `You are viewing ${my.me.name}'s activities: saving for another person needs the right to create work for others.` : !self && !assignee ? `No work email is known for ${my.me.name}, so nothing can be assigned to them.` : !assignee ? 'Read your work email from your token (My settings) so new tasks are assigned to you.' : ''
 
   // The parent chain of an item, nearest first.
   const byId = new Map(azure.items.map((item) => [item.id, item]))
   const chainOf = (item: AzureWorkItem) => { const chain: AzureWorkItem[] = []; for (let next = item.parentId == null ? undefined : byId.get(item.parentId); next && chain.length < 6; next = next.parentId == null ? undefined : byId.get(next.parentId)) chain.push(next); return chain }
   const featureOf = (item: AzureWorkItem) => item.workItemType === 'Feature' ? item : chainOf(item).find((entry) => entry.workItemType === 'Feature')
   const epicOf = (item: AzureWorkItem) => item.workItemType === 'Epic' ? item : chainOf(item).find((entry) => entry.workItemType === 'Epic')
-  const kindOf = (item: AzureWorkItem): Row['kind'] => epicOf(item)?.id !== absenceEpicId ? 'work' : [item, ...chainOf(item)].some((entry) => entry.workItemType === 'User Story' && absenceStoryType(entry) === 'Training') || absenceStoryType(item) === 'Training' ? 'training' : 'leave'
+  const kindOf = (item: AzureWorkItem): Row['kind'] => epicOf(item)?.id !== absenceEpicId ? 'work' : [item, ...chainOf(item)].some((entry) => entry.workItemType === 'User Story' && absenceStoryType(entry, rules) === 'Training') || absenceStoryType(item, rules) === 'Training' ? 'training' : 'leave'
 
   // This month's tasks of mine, then the Features still without one (work ticked, leave and training not).
-  const mine = my.known ? azure.items.filter((item) => item.workItemType === 'Task' && item.state.trim().toLowerCase() !== 'removed' && isMine(item, my.me) && timeWritingMonth(item.title) === month) : []
+  const mine = my.known ? azure.items.filter((item) => item.workItemType === 'Task' && item.state.trim().toLowerCase() !== 'removed' && ownsTask(item, featureOf(item), my.me) && timeWritingMonth(item.title) === month) : []
   // ACT-21: every list on the page in order of Feature number.
   const byFeature = byFeatureNumber<Row>(azure.items)
   // ACT-29: the Feature comes from the Task's parent chain through its User Story (shown in its own column).
@@ -141,7 +153,7 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
   const holidayOf = (task: AzureWorkItem) => { const rule = sharedTimeAbove(task, chainOf(task), locks); return rule?.kind === 'holiday' ? rule.scope : undefined }
   const existing: Row[] = mine.map((task): Row => {
     const { feature, story } = monthTaskLinks(azure.items, task), holiday = holidayOf(task), kind = holiday ? 'leave' : kindOf(task)
-    const absence = holiday ? { label: 'Public holiday', detail: `For ${holiday === 'everyone' ? 'everyone' : `everyone in ${holiday}`}: not one of your holidays (another region), so its hours are not changed here` } : kind === 'work' ? undefined : absenceRowLabel(story, task, kind === 'training')
+    const absence = holiday ? { label: 'Public holiday', detail: `For ${holiday === 'everyone' ? 'everyone' : `everyone in ${holiday}`}: not one of your holidays (another region), so its hours are not changed here` } : kind === 'work' ? undefined : absenceRowLabel(story, task, kind === 'training', rules)
     return { key: `task:${task.id}`, title: feature?.title ?? task.title, stream: epicOf(task)?.title ?? 'No stream', kind, task, link: feature ?? task, ...(story ? { story } : {}), ...(absence ? { absence } : {}), ...(holiday ? { holiday } : {}) }
   }).sort(byFeature)
   const work = my.known ? monthTaskCandidates(azure.items, my.me, label, absenceEpicId, locks) : []
@@ -158,7 +170,9 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
   const conflicts = work.filter((row) => row.status === 'conflict')
   // Nothing is chosen for the person (ACT-03): Features without a task are only suggested; Add puts one in the list.
   const isTicked = (row: Row) => ticked[row.key] ?? false
-  const valueOf = (row: Row, field: keyof Hours) => hours[row.key]?.[field] ?? (row.task ? hoursText(field === 'planned' ? row.task.originalEstimate : row.task.completedWork) : '')
+  // BKL-28: the Epic setup's default planned hours are shown in the row of a Task to add, as Save writes them.
+  const defaultHours = (feature: AzureWorkItem | undefined) => feature ? hoursText(setupHours(featureSetup, epicOf(feature)?.id, absenceEpicId)) : ''
+  const valueOf = (row: Row, field: keyof Hours) => hours[row.key]?.[field] ?? (row.task ? hoursText(field === 'planned' ? row.task.originalEstimate : row.task.completedWork) : field === 'planned' && row.candidate && !row.candidate.leave ? defaultHours(row.candidate.feature) : '')
   const setValue = (row: Row, field: keyof Hours, text: string) => setHours((current) => ({ ...current, [row.key]: { ...current[row.key], [field]: text } }))
   // ACT-39: the unsaved rows — the one rule behind the Save count, the row colour and "Unsaved" in the row.
   const changedExisting = existing.filter((row) => isChanged(hours[row.key], row.task!))
@@ -169,6 +183,8 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
   // Save adds new Tasks (create) and writes hours; Close sets the State; the add form creates.
   const write = useWriteBlock()
   const saveWhy = (chosenNew.length ? write.why('azure.write') : '') || write.why('work.hours')
+  // After the actuals lock a new month Task would change the figures of a closed month.
+  const monthClosed = actualLocked ? `The actuals of ${label} are locked: no Time Writing Task can be added.` : ''
   const createWhy = write.why('azure.write'), closeWhy = write.why('work.state')
   usePageCommand('activity', my.known && !saving && !createWhy, () => setAddOpen(true))
 
@@ -181,7 +197,7 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
   const daysLeft = Math.ceil((endOfUtcDay(deadline).getTime() - now.getTime()) / 86400000)
   // KPI cards (ACT-11): the figures of Monthly Time Writing for the person (their month Tasks), their capacity as on
   // My dashboard, and the monthly update.
-  const kpiItems = my.known ? azure.items.filter((item) => item.workItemType !== 'Task' || isMine(item, my.me)) : []
+  const kpiItems = my.known ? azure.items.filter((item) => item.workItemType !== 'Task' || ownsTask(item, featureOf(item), my.me)) : []
   // CAP-64: Planned and Actual leave out leave and holidays (taken off the capacity instead).
   const kpi = azureInsights(kpiItems, month, utcToday(), locks)
   // ACT-53: the ad-hoc part of the saved Planned and Actual hours of the KPI cards (leave and holidays left out, CAP-64)
@@ -207,6 +223,7 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
   // everyone in its scope). Those rows are shown only: their hours are read-only, never saved, closed or counted here.
   const holidayEntries = new Map((holidays?.holidays ?? []).map((entry) => [entry.id, entry]))
   const scopeText = (scope: string) => scope === 'everyone' ? 'everyone' : `everyone in ${scope}`
+  const dayList = (days: CountedDay[]) => days.map((day) => `${formatDate(day.date)} ${day.name} (${formatHours(day.hours)} h)`).join(', ')
   const ownHolidayIds = new Set(existing.map((row) => row.task!.id))
   const sharedHolidays: Row[] = (holidays?.holidays ?? []).filter((entry) => !ownHolidayIds.has(entry.id)).flatMap((entry): Row[] => {
     const task = azure.items.find((item) => item.id === entry.id)
@@ -214,7 +231,7 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
     const { feature, story } = monthTaskLinks(azure.items, task)
     return [{ key: `holiday:${entry.id}`, title: feature?.title ?? entry.name, stream: epicOf(task)?.title ?? 'No stream', kind: 'leave', task, link: feature ?? task, ...(story ? { story } : {}), absence: { label: 'Public holiday', detail: `${entry.name} · for ${scopeText(entry.scope)}` }, holiday: String(entry.scope), holidayEntry: entry, shared: true }]
   })
-  const withHoliday = (row: Row): Row => { const entry = row.holiday && row.task ? holidayEntries.get(row.task.id) : undefined; return entry ? { ...row, holidayEntry: entry, absence: { label: 'Public holiday', detail: `${entry.name} · for ${scopeText(entry.scope)}` } } : row }
+  const withHoliday = (row: Row): Row => { const entry = row.holiday && row.task ? holidayEntries.get(row.task.id) : undefined; return entry ? { ...row, holidayEntry: entry, absence: { label: 'Public holiday', detail: `${entry.name} · for ${scopeText(entry.scope)}` } } : row.holiday && holidays?.days.concat(holidays.missed).some((day) => day.scope === row.holiday) ? { ...row, absence: { label: 'Public holiday', detail: 'Your hours come from the holiday calendar' } } : row }
   function saveHolidayHours() {
     if (!holidayEdit || !holidayCheck || holidayCheck.hours == null) return
     const entry = holidayEdit.entry, why = holidayWhy(entry)
@@ -224,7 +241,7 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
     const started = runInBackground('activities:save', `Holiday “${entry.name}” to ${hoursText} h`, async (progress) => {
       progress(`Saving the hours of #${entry.id}…`)
       // SPD-09: only the holiday's Task is written; the Task read back is merged, nothing is fetched again.
-      try { const updated = await updateAzureTimeWritingEffort(config, pat, entry.id, effort.plan, effort.actual); azure.applyWorkItems([updated], 'Update Azure effort', `Holiday hours of #${updated.id} set to ${hoursText} h.`) }
+      try { const updated = await updateAzureTimeWritingEffort(config, pat, entry.id, effort.plan, effort.actual, false, undefined, undefined, azure.items.find((item) => item.id === entry.id)); azure.applyWorkItems([updated], 'Update Azure effort', `Holiday hours of #${updated.id} set to ${hoursText} h.`) }
       catch (failure) { const text = `The hours of ${entry.name} (#${entry.id}) were not saved: ${failure instanceof Error ? failure.message : 'update failed'}`; setMessage({ tone: 'error', text }); progress('Refreshing your work…'); await azure.refresh(); return { text, failed: true } }
       const text = `${entry.name} (#${entry.id}) is now ${hoursText} h for ${entry.scope === 'everyone' ? 'everyone' : entry.scope} in ${label}${effort.plan == null ? ' (Completed Work; planning is locked)' : ''}.`
       setMessage({ tone: 'success', text })
@@ -267,11 +284,12 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
   // An Epic chosen for another kind that this kind does not list (the absence Epic, ACT-32) counts as no Epic chosen.
   const streamId = epicIds.has(Number(stream)) ? stream : ''
   const features = streamId ? choices.features.filter((item) => epicOf(item)?.id === Number(streamId)) : choices.features
+  const noEpicWhy = epics.length ? '' : 'No Active Epic is in the fetched data: a Feature goes under one.'
   const chosenFeature = features.find((item) => item.id === Number(featureId))
   const absenceFeature = chosenFeature != null && epicOf(chosenFeature)?.id === absenceEpicId
   // My month Task already under the chosen Feature: its hours are shown and what is entered replaces them.
   const existingTask = chosenFeature ? mine.find((task) => featureOf(task)?.id === chosenFeature.id) : undefined
-  const newValue = (field: keyof Hours) => newHours[field] ?? (existingTask ? hoursText(field === 'planned' ? existingTask.originalEstimate : existingTask.completedWork) : '')
+  const newValue = (field: keyof Hours) => newHours[field] ?? (existingTask ? hoursText(field === 'planned' ? existingTask.originalEstimate : existingTask.completedWork) : field === 'planned' ? defaultHours(chosenFeature) : '')
 
   // MON-25: any change of a locked field is refused, also an emptied one (hoursProblem).
   const checkHours = (entries: (Hours & { adding?: boolean })[]) => hoursProblem(entries, { planLocked, actualLocked, label })
@@ -279,6 +297,7 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
 
   function saveAll() {
     if (blocked) { setMessage({ tone: 'info', text: blocked }); return }
+    if (chosenNew.length && monthClosed) { setMessage({ tone: 'error', text: monthClosed }); return }
     // MON-26: a row to add is a new Task — after the planning lock its Planned hours are taken (tagged ad-hoc).
     const problem = checkHours([...changedExisting.map((row) => ({ planned: hours[row.key]?.planned !== hoursText(row.task!.originalEstimate) ? hours[row.key]?.planned : undefined, actual: hours[row.key]?.actual !== hoursText(row.task!.completedWork) ? hours[row.key]?.actual : undefined })), ...chosenNew.map((row) => ({ planned: hours[row.key]?.planned?.trim() || undefined, actual: hours[row.key]?.actual?.trim() || undefined, adding: true }))])
     if (problem) { setMessage({ tone: 'error', text: problem }); return }
@@ -301,9 +320,9 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
             // BKL-28: the Epic setup's default hours on a new Task, unless planned hours are typed. MON-26: also after the
             // planning lock — the new Task is tagged ad-hoc and its hours go in the create request itself (one write).
             const effort = effortOf(edits[row.key] ?? {})
-            const plan = effort.plan ?? setupHours(featureSetup, epicOf(candidate.feature)?.id)
+            const plan = effort.plan ?? (candidate.leave || edits[row.key]?.planned !== undefined ? undefined : setupHours(featureSetup, epicOf(candidate.feature)?.id, absenceEpicId))
             const result = candidate.story ? await ensureStoryMonthTask(config, pat, candidate.story.id, assignee, label, undefined, planLocked, plan, undefined, effort.actual)
-              : candidate.leave && candidate.kind ? await ensureAbsenceStoryMonthTask(config, pat, candidate.feature.id, candidate.kind, candidate.storyTitle, absenceStoryType, assignee, label, undefined, planLocked, undefined, { originalEstimate: effort.plan, completedWork: effort.actual })
+              : candidate.leave && candidate.kind ? await ensureAbsenceStoryMonthTask(config, pat, candidate.feature.id, candidate.kind, candidate.storyTitle, (story) => absenceStoryType(story, rules), assignee, label, undefined, planLocked, undefined, { originalEstimate: effort.plan, completedWork: effort.actual })
               : await ensureMonthTask(config, pat, candidate.feature.id, assignee, label, undefined, planLocked, plan, undefined, effort.actual)
             // The Task exists from here on: it counts as added also when its hours are then not written.
             taskId = result.task.id; created += 1
@@ -311,11 +330,11 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
             if (result.iterationNote && !notes.includes(result.iterationNote)) notes.push(result.iterationNote)
             if (effort.plan != null || effort.actual != null) {
               // A new Task was created with its hours; one that existed meanwhile takes them through the writer (locks checked).
-              const updated = result.status === 'exists' ? await updateAzureTimeWritingEffort(config, pat, result.task.id, effort.plan, effort.actual) : result.task
+              const updated = result.status === 'exists' ? await updateAzureTimeWritingEffort(config, pat, result.task.id, effort.plan, effort.actual, false, undefined, undefined, unseenHours) : result.task
               written = true
               // BKL-41: typed hours make the new Task and its Time Writing story Active (the Epic setup's default hours do not).
               const activation = await activateAfterHours(config, pat, [...azure.items, result.story], updated)
-              notes.push(...activation.notes, ...activation.failed)
+              notes.push(...activation.notes, ...activation.failed); unconfirmed += activation.failed.length
             }
             createdKeys.push(row.key); savedKeys.push(row.key)
           } catch (failure) {
@@ -346,8 +365,9 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
         // refresh when an activity was added, another item was set to Active or renamed with a save, or a write failed.
         if (fetchAfterSave({ created: chosen.length, others, failed: failed.length + unconfirmed })) { progress('Refreshing your work…'); await azure.refresh() }
         const text = `${created} activit${created === 1 ? 'y' : 'ies'} added, ${saved} updated for ${label}.${notes.map((note) => ` ${note}`).join('')}${failed.length ? ` ${failed.length} failed — ${failed.join(' · ')}` : ''}`
-        setMessage({ tone: failed.length ? 'error' : 'success', text })
-        return { text, failed: failed.length > 0 }
+        const problems = failed.length + unconfirmed > 0
+        setMessage({ tone: problems ? 'error' : 'success', text })
+        return { text, failed: problems }
       } finally { endRowSave() }
     })
     if (!started) setMessage({ tone: 'info', text: 'Your activities are already being saved (see the top bar).' })
@@ -460,29 +480,38 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
   function saveNew() {
     if (blocked) { setMessage({ tone: 'info', text: blocked }); return }
     if (!chosenFeature) return
+    if (!existingTask && monthClosed) { setMessage({ tone: 'error', text: monthClosed }); return }
     // Only what differs from the existing task is sent (an unchanged planned value is not a change after the plan lock).
-    const changedOnly = (field: keyof Hours) => { const value = newValue(field); if (!existingTask) return value.trim() || undefined; return value === hoursText(field === 'planned' ? existingTask.originalEstimate : existingTask.completedWork) ? undefined : value }
+    const changedOnly = (field: keyof Hours) => { const value = newValue(field); if (!existingTask) return newHours[field]?.trim() || undefined; return value === hoursText(field === 'planned' ? existingTask.originalEstimate : existingTask.completedWork) ? undefined : value }
     const entryToSave: Hours = { planned: changedOnly('planned'), actual: changedOnly('actual') }
     // MON-26: without a Task of the month the Planned hours go to the new Task (tagged ad-hoc after the planning lock).
     const problem = checkHours([{ ...entryToSave, adding: !existingTask }])
     if (problem) { setMessage({ tone: 'error', text: problem }); return }
     const config = azure.config!, pat = azure.pat, feature = chosenFeature, entry = entryToSave, lockedKeys = existingTask ? [`task:${existingTask.id}`] : []
+    // The setup's default hours, unless hours were typed or the field was emptied.
+    const plan = effortOf(entry).plan ?? (newHours.planned !== undefined ? undefined : setupHours(featureSetup, epicOf(feature)?.id, absenceEpicId))
     const started = runInBackground('activities:save', `Add ${feature.title} for ${label}`, async (progress) => {
       // ACT-41: the row of the month Task this writes to (when the person already has one) is read-only meanwhile.
       beginRowSave(lockedKeys, [], scope)
+      let made: number | undefined
       try {
         progress('Adding the month task…')
         const effort = effortOf(entry)
         // MON-26: a new Task gets its hours (typed, else the setup's default) when it is created, also after the planning lock.
-        const result = await ensureMonthTask(config, pat, feature.id, assignee, label, undefined, planLocked, effort.plan ?? setupHours(featureSetup, epicOf(feature)?.id), undefined, effort.actual)
-        if (result.status === 'exists' && (effort.plan != null || effort.actual != null)) await updateAzureTimeWritingEffort(config, pat, result.task.id, effort.plan, effort.actual)
+        const result = await ensureMonthTask(config, pat, feature.id, assignee, label, undefined, planLocked, plan, undefined, effort.actual)
+        made = result.task.id
+        if (result.status === 'exists' && (effort.plan != null || effort.actual != null)) await updateAzureTimeWritingEffort(config, pat, result.task.id, effort.plan, effort.actual, false, undefined, undefined, existingTask?.id === result.task.id ? existingTask : unseenHours)
         setNewHours({}); setFeatureId('')
         await azure.refresh()
         const text = result.status === 'exists' ? `${feature.title} already had its ${label} task; its hours were updated.` : `${feature.title} added for ${label}.${result.iterationNote ? ` ${result.iterationNote}` : ''}`
         setMessage({ tone: 'success', text })
         return { text }
       } catch (failure) {
-        const text = failure instanceof Error ? failure.message : 'The activity could not be added.'
+        const reason = failure instanceof Error ? failure.message : 'the activity could not be added'
+        const added = made ?? (failure instanceof HierarchyCreationError ? failure.createdItems.find((item) => item.workItemType === 'Task')?.id : undefined)
+        // The Task is there but its hours are not: said so, and the list is read again so it shows.
+        const text = added != null && !existingTask ? `${feature.title}: Task #${added} added, its hours not saved: ${reason}` : reason
+        if (added != null) { progress('Refreshing your work…'); await azure.refresh() }
         setMessage({ tone: 'error', text })
         return { text, failed: true }
       } finally { endRowSave() }
@@ -510,7 +539,7 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
   const adhocMark = (row: Row) => row.task ? adhocTask(row.task) : planLocked
   const kindPill = (row: Row) => <>{row.kind === 'work' ? null : <span className={`act-kind act-${row.kind}`}>{row.absence?.label ?? (row.kind === 'training' ? 'Training' : 'Leave')}</span>}
     {adhocMark(row) && <span className="act-kind act-adhoc" title={row.task ? 'Tagged ad-hoc: created after the month’s planning lock; its Original Estimate is locked' : 'Tagged ad-hoc when saved: planning for the month has locked; its planned hours become its Original Estimate'}>Ad-hoc</span>}</>
-  const hourInput = (row: Row, field: keyof Hours, disabled: boolean) => <input className="act-hours" aria-label={`${field === 'planned' ? 'Planned' : 'Actual'} hours for ${row.title}`} inputMode="decimal" placeholder="0" disabled={disabled || rowSave.keys.has(row.key)} value={valueOf(row, field)} onChange={(event) => setValue(row, field, event.target.value)} />
+  const hourInput = (row: Row, field: keyof Hours, disabled: boolean) => <input className="act-hours" aria-label={`${field === 'planned' ? 'Planned' : 'Actual'} hours for ${row.title}`} inputMode="decimal" placeholder="—" disabled={disabled || rowSave.keys.has(row.key)} value={valueOf(row, field)} onChange={(event) => setValue(row, field, event.target.value)} />
   // ACT-33: the leave and
   // public holiday rows — this month's leave and holiday Tasks and the Leave rows to add — go after the divider, whatever
   // the sort (the sort orders the rows within each part). Training stays with the work rows: its Tasks of the month and
@@ -535,6 +564,8 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
   // ACT-39, ACT-41: the mark of an unsaved row in words — "Unsaved", or "Saving…" while the running save holds the row
   // (the reason its fields are read-only); the row keeps its colour until that save ends.
   const rowMarked = (row: Row) => pendingKeys.has(row.key) || rowSave.marked.has(row.key)
+  // CAP-153: the Leave Calendar writes the same leave Tasks, so leave hours typed or ticked here are saved or discarded first.
+  const leaveWhy = [...existing.filter(inLeaveBlock), ...leaveRows].some(rowMarked) ? 'Save or discard the leave hours you changed here first.' : ''
   const rowState = (row: Row) => rowSave.keys.has(row.key) ? <> · <b className="act-row-state">Saving…</b></> : pendingKeys.has(row.key) ? <> · <b className="act-row-state">Unsaved</b></> : null
   const rowClass = (row: Row) => trainingKeys.has(row.key) ? `act-training-row${isTicked(row) ? '' : ' act-off'}` : !absenceKeys.has(row.key) ? '' : `act-absence${leaveKeys.has(row.key) ? ` act-leave-row${isTicked(row) ? '' : ' act-off'}` : ''}`
   const activityColumns: DataColumn<Row>[] = [
@@ -560,7 +591,7 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
           <strong id="act-bar-title" className="act-bar-title">Your activities for {label}</strong>
           {/* ACT-20: an action of the list, not a heading of the page. */}
           <button type="button" className="ghost act-add-open" disabled={saving || Boolean(createWhy)} title={createWhy || savingWhy || undefined} onClick={() => setAddOpen(true)}>＋ Add a new activity</button>
-          <label className="act-close-mode" title="Tick Features in the list to close your open Tasks and User Stories under them (and the Feature when nothing else is open); their month Tasks become read-only"><input type="checkbox" checked={closeMode === 'features'} disabled={saving} onChange={(event) => { setCloseMode(event.target.checked ? 'features' : false); setClosing({}) }} />Close Features</label>
+          <label className="act-close-mode" title="Close your open items under the ticked Features. Their month Tasks become read-only"><input type="checkbox" checked={closeMode === 'features'} disabled={saving} onChange={(event) => { setCloseMode(event.target.checked ? 'features' : false); setClosing({}) }} />Close Features</label>
           <label className="act-close-mode" title="Tick this month's Tasks in the list to close them when the work is done; their hours become read-only"><input type="checkbox" checked={closeMode === 'tasks'} disabled={saving} onChange={(event) => { setCloseMode(event.target.checked ? 'tasks' : false); setClosing({}) }} />Close Tasks</label>
           {closeMode ? <button type="button" className="act-primary act-save-top" disabled={!closingRows.length || saving || Boolean(closeWhy)} title={closeWhy || savingWhy || undefined} onClick={closeMode === 'tasks' ? closeTasks : closeFeatures}>{closingRows.length ? `Close ${closingRows.length} ${closeMode === 'tasks' ? 'Task' : 'Feature'}${closingRows.length === 1 ? '' : 's'}` : `Tick ${closeMode === 'tasks' ? 'Tasks' : 'Features'} to close`}</button>
             : <button type="button" className="act-primary act-save-top" disabled={!pendingCount || saving || Boolean(saveWhy)} title={saveWhy || savingWhy || undefined} onClick={saveAll}>{saving ? 'Saving…' : pendingCount ? `Save ${pendingCount} activit${pendingCount === 1 ? 'y' : 'ies'}` : 'Nothing to save'}</button>}
@@ -602,7 +633,12 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
         {/* ACT-34: the title and the actions of the list are the page's top row (see bar); the card keeps its heading
             for screen readers, so it is still named and reached as "Your activities for …". */}
         <h3 id="act-copy" className="sr-only">Your activities for {label}</h3>
-        <p className="act-sub">Record your activities for {label}: your tasks with their hours. Add one from the suggestions (they appear here until you save) or with ＋ Add a new activity; enter or change hours and save once.</p>
+        <div className="act-intro"><p className="act-sub">Record your activities for {label}. Add activities, enter hours, save once.</p>
+          {/* CAP-153: the two calendars, each in a pop-up. */}
+          <button type="button" className="ghost" disabled={saving || Boolean(leaveWhy)} title={leaveWhy || savingWhy || undefined} onClick={() => setCalendar('leave')}>Leave Calendar</button>
+          <button type="button" className="ghost" onClick={() => setCalendar('holidays')}>Holiday Calendar</button>
+          <WriteBlocked reason={leaveWhy && `Leave Calendar: ${leaveWhy}`} />
+        </div>
         {/* ACT-29: the shared table, so the User Story ID and Task ID columns can be hidden with Column options (kept per person) and exported. */}
         {/* ACT-31, ACT-33: work and training rows first (the Training rows to add among them, unticked); then the divider
             "Leave and holidays" and every leave and public holiday row of the month in the same table (so their hours sit
@@ -617,7 +653,10 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
                   you" is gone, its ⚙ (SET-46), its line and its total are here. */}
               <strong className="act-absence-title">Leave and holidays</strong>{gear('holidays')}
               {leaveRows.length > 0 && <> <button type="button" className="text-button act-leave-toggle" aria-expanded={leaveOpen} onClick={() => setLeaveOpen(!leaveOpen)}>{leaveOpen ? '▾' : '▸'} Leave to add ({leaveRows.length})</button> <small>— tick only what you take in {label}</small></>}
-              {holidays && <p className="act-sub act-leave-note">{holidays.holidays.length ? <>Public holidays{holidays.region ? ` · ${holidays.region}` : ''}: {formatHours(holidays.hours)} h, added for everyone{holidays.region ? ` in ${holidays.region}` : ''} and already taken off your capacity — <strong>do not add them as leave.</strong></> : `No public holidays ${holidays.region ? `for ${holidays.region} ` : ''}in ${label}.`}</p>}
+              {holidays && <p className="act-sub act-leave-note">{holidays.holidays.length || holidays.days.length ? <>Public holidays{holidays.region ? ` · ${holidays.region}` : ''}: {formatHours(holidays.hours)} h, added for everyone{holidays.region ? ` in ${holidays.region}` : ''} and already taken off your capacity — <strong>do not add them as leave.</strong></> : `No public holidays ${holidays.region ? `for ${holidays.region} ` : ''}in ${label}.`}</p>}
+              {/* CAP-135: the days of the holiday calendar that count for this person, and those that do not. */}
+              {holidays && holidays.days.length > 0 && <p className="act-sub">From the holiday calendar: {dayList(holidays.days)}.</p>}
+              {holidays && holidays.missed.length > 0 && <p className="act-sub">Not taken off, before your first or after your last day: {dayList(holidays.missed)}.</p>}
             </td></tr>,
             ...drawn.filter((row) => absenceKeys.has(row.key) && !leaveKeys.has(row.key)).flatMap(line),
             ...(leaveOpen ? drawn.filter((row) => leaveKeys.has(row.key)).flatMap(line) : [])] : []),
@@ -631,21 +670,22 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
           </Metrics>
         </div>
         {holidays && !holidays.region && <Notice tone="warning">Your region is not set in Admin → People &amp; access → People, so only the holidays for everyone are counted for you{holidays.others ? ` (${holidays.others} regional holiday${holidays.others === 1 ? '' : 's'} this month are not)` : ''}. Ask an Admin to set it.</Notice>}
+        {setupNote && <Notice tone="warning">{setupNote}</Notice>}
         {conflicts.length > 0 && <p className="act-sub">{conflicts.length} Feature{conflicts.length === 1 ? ' has' : 's have'} more than one possible story: <button type="button" className="act-link" onClick={() => onOpen('bulk')}>choose in Sprint check</button>.</p>}
       </section>
       {toAdd.some((row) => row.kind === 'work' && !isTicked(row)) && <section className="act-card act-block" aria-labelledby="act-suggest">
             <h3 id="act-suggest">Suggested missing items <small className="muted">({suggestions.length})</small></h3>
-            <p className="act-sub">Your open Features without a {label} task. Nothing is added until you choose Add and then Save.</p>
+            <p className="act-sub">Your open Features without a {label} task. {monthClosed || 'Nothing is added until you choose Add and then Save.'}</p>
             <div className="act-suggest-bar">
               <div className="ovw-chips" role="group" aria-label="Feature state">{(['active', 'new', 'both'] as const).map((value) => <button key={value} type="button" aria-pressed={suggestState === value} className={suggestState === value ? 'active' : ''} onClick={() => setSuggestState(value)}>{value === 'both' ? 'Both' : value === 'active' ? 'Active' : 'New'}</button>)}</div>
-              <button type="button" className="act-ghost" disabled={!suggestions.length} onClick={() => setTicked((current) => ({ ...current, ...Object.fromEntries(suggestions.map((row) => [row.key, true])) }))}>Add all ({suggestions.length})</button>
+              <button type="button" className="act-ghost" disabled={!suggestions.length || Boolean(monthClosed)} title={monthClosed || undefined} onClick={() => setTicked((current) => ({ ...current, ...Object.fromEntries(suggestions.map((row) => [row.key, true])) }))}>Add all ({suggestions.length})</button>
             </div>
-            {suggestions.length ? <div className="act-suggest-list">{suggestions.map((row) => <div className="act-suggest" key={row.key}><div><strong>{idLink(row.link)}{row.title}</strong><small>{row.stream} · {row.candidate!.feature.state}{row.candidate!.status === 'needs-story' ? ' · new story and task' : ' · new task'}</small></div><button type="button" className="act-ghost" onClick={() => setTicked((current) => ({ ...current, [row.key]: true }))}>Add</button></div>)}</div> : <p className="act-sub">No {suggestState === 'new' ? 'New' : 'Active'} Features to suggest.</p>}
+            {suggestions.length ? <div className="act-suggest-list">{suggestions.map((row) => <div className="act-suggest" key={row.key}><div><strong>{idLink(row.link)}{row.title}</strong><small>{row.stream} · {row.candidate!.feature.state}{row.candidate!.status === 'needs-story' ? ' · new story and task' : ' · new task'}</small></div><button type="button" className="act-ghost" disabled={Boolean(monthClosed)} title={monthClosed || undefined} onClick={() => setTicked((current) => ({ ...current, [row.key]: true }))}>Add</button></div>)}</div> : <p className="act-sub">No {suggestState === 'new' ? 'New' : 'Active'} Features to suggest.</p>}
       </section>}
       </div>
 
       {holidayEdit && <Modal title={`Hours of ${holidayEdit.entry.name}`} eyebrow={`TIME WRITING · HOLIDAY · ${label.toUpperCase()}`} form onClose={() => setHolidayEdit(null)}>
-        <p>This holiday is added for {holidayEdit.entry.scope === 'everyone' ? 'everyone' : `everyone in ${holidayEdit.entry.scope}`}: the new hours change their capacity for {label}, not only yours. Use it for a half day or a corrected holiday; your own leave is added as leave.</p>
+        <p>This holiday is added for {holidayEdit.entry.scope === 'everyone' ? 'everyone' : `everyone in ${holidayEdit.entry.scope}`}: the new hours change their capacity for {label}, not only yours. Add your own leave as leave.</p>
         <label>Hours (h)<input type="number" min="0" max="1000" step="0.25" aria-label={`Hours of ${holidayEdit.entry.name}`} value={holidayEdit.text} autoFocus onChange={(event) => setHolidayEdit({ ...holidayEdit, text: event.target.value })} /></label>
         <small className="muted">Now {formatHours(holidayEdit.entry.hours)} h · #{holidayEdit.entry.id} in Azure DevOps{planLocked ? ` · planning of ${label} is locked, so only Completed Work changes` : ''}</small>
         {holidayCheck?.problem && <p className="field-error" role="alert">{holidayCheck.problem}</p>}
@@ -661,7 +701,7 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
             <label className={addKind === 'work' ? 'active' : undefined}><input type="radio" name="act-add-kind" checked={addKind === 'work'} onChange={() => setAddKind('work')} />Task</label>
             <label className={addKind === 'feature' ? 'active' : undefined}><input type="radio" name="act-add-kind" checked={addKind === 'feature'} onChange={() => setAddKind('feature')} />Feature</label>
           </div>
-          <p className="act-sub">{addKind === 'feature' ? <>Creates a Feature with the same form and rules as New Feature on every page: the Epic's Feature setup, the Epic's Area Path, the current PI (changeable), its User Stories in the Sprint, and your {label} Time Writing story and Task.</> : addKind === 'work' ? <>Adds a Task (not a Time Writing task) under one of the Feature's User Stories by the same rules as a User Story: assigned to you, in the story's Area Path and the Sprint you choose (the current one preselected) — with a description and, if you write one, a first comment in its Discussion.</> : addKind === 'task' ? <>Adds your {label} Time Writing task under a Feature — in your Time Writing user story there, which is created when you have none — so you can book hours on it.</> : <>Adds a User Story under a Feature by the same rules as New User Story everywhere: assigned to you, in the Feature's Area Path and the Sprint you choose (the current one preselected) — with a description and, if you write one, a first comment in its Discussion.</>}</p>
+          <p className="act-sub">{addKind === 'feature' ? <>Creates a Feature with its User Stories, and your {label} Time Writing story and Task.</> : addKind === 'work' ? <>Adds a Task, not a Time Writing task, under a User Story. It is assigned to you.</> : addKind === 'task' ? <>Adds your {label} Time Writing task under a Feature, so you can book hours on it.</> : <>Adds a User Story under a Feature. It is assigned to you.</>}</p>
           <div className="act-form">
             {addKind !== 'feature' && <RequiredLegend />}
             {addKind !== 'feature' && <label>Epic<select value={streamId} onChange={(event) => { setStream(event.target.value); setFeatureId('') }}><option value="">All Epics</option>{epics.map((epic) => <option key={epic.id} value={epic.id}>#{epic.id} {epic.title}</option>)}</select>{chosenEpic && <span className="act-open">{idLink(chosenEpic)} {chosenEpic.title} ↗</span>}</label>}
@@ -669,25 +709,26 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
               options={features.map((feature) => ({ value: String(feature.id), label: `#${feature.id} ${feature.title}`, hint: epicOf(feature)?.title }))}
               onChange={(id) => { setFeatureId(id); const own = epicOf(features.find((feature) => feature.id === Number(id))!); if (own) setStream(String(own.id)) }} />{chosenFeature && <span className="act-open">{idLink(chosenFeature)} {chosenFeature.title} ↗</span>}</div>}
             {addKind === 'feature' ? <>
-              <p className="act-hint">The New Feature form opens with {self ? 'you' : my.me.name} as the assignee and {label} as the Time Writing month. It applies the Epic's Feature setup (title fields, DoD, User Stories, Time Writing story and Task), else the built-in rules.</p>
-              <button type="button" className="act-primary" disabled={Boolean(blocked) || !azure.config || Boolean(createWhy)} title={blocked || createWhy || undefined} onClick={() => { setAddOpen(false); setFeatureOpen(true) }}>Open New Feature</button>
+              <p className="act-hint">The New Feature form opens with {self ? 'you' : my.me.name} as the assignee and {label} as the Time Writing month. It uses the Epic's Feature setup.</p>
+              <button type="button" className="act-primary" disabled={Boolean(blocked) || !azure.config || Boolean(createWhy) || Boolean(noEpicWhy)} title={blocked || createWhy || noEpicWhy || undefined} onClick={() => { setAddOpen(false); setFeatureOpen(true) }}>Open New Feature</button>{noEpicWhy && <WriteBlocked reason={noEpicWhy} />}
             </> : addKind === 'story' || addKind === 'work' ? <>
               {addKind === 'work' && <label><span className="field-label">User Story<RequiredMark /></span><select required value={storyId} onChange={(event) => setStoryId(event.target.value)} disabled={!chosenFeature}><option value="">{!chosenFeature ? 'Choose a Feature first' : taskStories.length ? 'Choose a User Story' : 'No open User Story under this Feature'}</option>{taskStories.map((item) => <option key={item.id} value={item.id}>#{item.id} {item.title}</option>)}</select></label>}
-              {absenceFeature && addKind === 'story' && <p className="act-hint act-absence-hint">Under {epicOf(chosenFeature)?.title ?? 'the Team Holidays and Training Epic'} a User Story's hours count as leave unless it is training: say the type in its title — PTO, Sick Leave, Unplanned Leave or Training.</p>}
+              {absenceFeature && addKind === 'story' && <p className="act-hint act-absence-hint">Under {epicOf(chosenFeature)?.title ?? 'the Team Holidays and Training Epic'} hours count as leave, except training. Put the type in the title: PTO, Sick Leave, Unplanned Leave or Training.</p>}
               <label><span className="field-label">Title<RequiredMark /></span><input required value={story.title} maxLength={255} placeholder={addKind === 'work' ? 'What needs to be done' : 'What the story is about'} onChange={(event) => setStory((current) => ({ ...current, title: event.target.value }))} /></label>
               <label>Description<textarea value={story.description} rows={4} placeholder="What needs to be done, and why" onChange={(event) => setStory((current) => ({ ...current, description: event.target.value }))} /></label>
               <label><span className="field-label">Sprint<RequiredMark /></span><select required value={sprint} onChange={(event) => setSprint(event.target.value)} disabled={!storyPairs.length}><option value="">{iterations == null ? (blocked ? 'Not available' : 'Loading the schedule…') : storyPairs.length ? 'Choose a Sprint' : 'No current or future Sprint'}</option>{storyPairs.map((pair) => <option key={pair.sprint.path} value={pair.sprint.path}>{pair.pi.name} → {pair.sprint.name}{betweenSuffix(pair)}</option>)}</select></label>
+              {sprintError && <Notice tone="error">The Sprints could not be read: {sprintError} <button type="button" className="text-button" onClick={() => { setSprintError(''); setIterations(null) }}>↻ Reload</button></Notice>}
               <label>Comment <small className="muted">(added to its Discussion)</small><textarea value={story.comment} rows={3} onChange={(event) => setStory((current) => ({ ...current, comment: event.target.value }))} /></label>
               {addKind === 'work' ? <button type="button" className="act-primary" disabled={!chosenStory || !story.title.trim() || !sprint || saving || Boolean(createWhy)} title={createWhy || undefined} onClick={saveWorkTask}>Add Task</button>
                 : <button type="button" className="act-primary" disabled={!chosenFeature || !story.title.trim() || !sprint || saving || Boolean(createWhy)} title={createWhy || undefined} onClick={saveStory}>Add User Story</button>}
             </> : <>
             <label>Reporting period<input value={label} readOnly /></label>
             <div className="act-pair">
-              <label>Planned hours<input inputMode="decimal" placeholder="0" disabled={Boolean(existingTask) && (planLocked || adhocTask(existingTask!))} value={newValue('planned')} onChange={(event) => setNewHours((current) => ({ ...current, planned: event.target.value }))} /></label>
-              <label>Actual hours<input inputMode="decimal" placeholder="0" disabled={actualLocked} value={newValue('actual')} onChange={(event) => setNewHours((current) => ({ ...current, actual: event.target.value }))} /></label>
+              <label>Planned hours<input inputMode="decimal" placeholder="—" disabled={Boolean(existingTask) && (planLocked || adhocTask(existingTask!))} value={newValue('planned')} onChange={(event) => setNewHours((current) => ({ ...current, planned: event.target.value }))} /></label>
+              <label>Actual hours<input inputMode="decimal" placeholder="—" disabled={actualLocked} value={newValue('actual')} onChange={(event) => setNewHours((current) => ({ ...current, actual: event.target.value }))} /></label>
             </div>
-            {existingTask && <p className="act-hint">You already have this task for {label} (#{existingTask.id}). Its hours are shown above; what you save replaces them — nothing is added up, and no second task is created.</p>}
-            {planLocked && <p className="act-hint">{existingTask ? `Planning for ${label} is locked: the planned hours of your task cannot be changed.` : `Planning for ${label} is locked: the new task is tagged ad-hoc and gets these planned hours as its Original Estimate when it is created; after that they are locked.`}</p>}
+            {existingTask && <p className="act-hint">You already have this task for {label} (#{existingTask.id}). What you save replaces its hours above.</p>}
+            {planLocked && <p className="act-hint">{existingTask ? `Planning for ${label} is locked: the planned hours of your task cannot be changed.` : `Planning for ${label} is locked: the task is tagged ad-hoc and its planned hours are locked once created.`}</p>}
             <button type="button" className="act-primary" disabled={!chosenFeature || saving || Boolean(createWhy)} title={createWhy || undefined} onClick={saveNew}>Save activity</button>
             </>}
             {addKind !== 'feature' && <p className="act-sub">Feature not listed? <button type="button" className="act-link" onClick={() => setAddKind('feature')}>Create a new Feature</button></p>}
@@ -695,7 +736,8 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
         </section>
       </Modal>}
     </div></>}
-    {closeAsk && <CloseItemsDialog title={`Close ${closeAsk.features.length === 1 ? `${closeAsk.kind} #${closeAsk.features[0].id}` : `${closeAsk.features.length} ${closeAsk.kind}s`}`} intro={closeAsk.kind === 'Task' ? 'The ticked Tasks are listed. Closed Time Writing Tasks become read-only: their hours can no longer be changed here.' : 'Everything still open under the Feature is listed. Tick what to close; it is closed in Azure DevOps children first, and closed Time Writing Tasks become read-only.'} rows={closeAsk.rows} onConfirm={(selection) => runClose(selection, closeAsk.features, closeAsk.kind)} onClose={() => setCloseAsk(null)} />}
+    {calendar && <Suspense fallback={null}><CalendarDialog kind={calendar} store={store} azure={azure} git={git} my={my} month={month} access={access} settingsWait={settingsWait} onClose={() => setCalendar(null)} /></Suspense>}
+    {closeAsk && <CloseItemsDialog title={`Close ${closeAsk.features.length === 1 ? `${closeAsk.kind} #${closeAsk.features[0].id}` : `${closeAsk.features.length} ${closeAsk.kind}s`}`} intro={closeAsk.kind === 'Task' ? 'The ticked Tasks are listed. Closed Time Writing Tasks become read-only: their hours can no longer be changed here.' : 'Tick what to close. Closed Time Writing Tasks become read-only.'} rows={closeAsk.rows} onConfirm={(selection) => runClose(selection, closeAsk.features, closeAsk.kind)} onClose={() => setCloseAsk(null)} />}
     {featureOpen && azure.config && (chosenEpic ?? epics[0]) && <FeatureEditor mode={{ parent: (chosenEpic ?? epics[0])! }} month={label} items={azure.items} config={azure.config} savedPat={azure.pat} me={assignee} canChoose={self && Boolean(assign?.canChoose)} featureSetup={featureSetup} onSavePat={azure.rememberPat} onCreated={azure.featureCreated} onClose={() => setFeatureOpen(false)}
       onDone={(done) => { setFeatureOpen(false); setMessage({ tone: 'success', text: `Feature #${done.feature.id} “${done.feature.title}”: ${done.text}` }); void azure.refresh() }}
       onPartial={(text) => { setFeatureOpen(false); setMessage({ tone: 'error', text }); void azure.refresh() }} />}

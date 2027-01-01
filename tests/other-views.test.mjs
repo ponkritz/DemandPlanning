@@ -120,12 +120,19 @@ test('CON-122, CON-123: an admin assigns a view to a person — into their file,
   assert.match(assignBlocked({ admin: false, viewingAs: false, git: { connected: true, readOnly: false }, isSample: false }), /Only admins/)
   assert.match(assignBlocked({ admin: true, viewingAs: false, git: { connected: true, readOnly: true }, isSample: false }), /read-only/)
   assert.equal(assignBlocked({ admin: true, viewingAs: false, git: { connected: true, readOnly: false }, isSample: false }), '')
-  // In Git: the person's file first, then the list.
+  // In Git: the person's file and the list in one commit.
   const gh = fakeGitHub({ files: { 'other-views/unassigned.json': serializeUnassigned(list) } })
   const done = await assignOtherViewInGit(config, 't', 'audit-y', 'ben@example.com', 'admin@example.com', gh.fetch, new Date('2026-11-25T10:00:00.000Z'))
   assert.deepEqual(done.paths, ['other-views/ben@example.com.json', 'other-views/unassigned.json'])
   assert.deepEqual((await readOwnOtherViews(config, 't', 'ben@example.com', gh.fetch)).views.map((entry) => [entry.id, entry.createdBy, entry.assignedAt]), [['audit-y', 'ben@example.com', '2026-11-25T10:00:00.000Z']])
   assert.deepEqual((await readUnassigned(config, 't', gh.fetch)).views.map((entry) => entry.id), ['supplier-x'])
+  assert.deepEqual(gh.writes.map((entry) => [...entry.paths].sort()), [['other-views/ben@example.com.json', 'other-views/unassigned.json']])
+  // Two admins give the same view to two people at once (M02-021): one wins, the other is refused with nothing written.
+  const race = fakeGitHub({ files: { 'other-views/unassigned.json': serializeUnassigned(list) }, delay: 1 })
+  const both = await Promise.allSettled(['ben@example.com', 'cleo@example.com'].map((email) => assignOtherViewInGit(config, 't', 'supplier-x', email, 'admin@example.com', race.fetch)))
+  assert.deepEqual(both.map((entry) => entry.status).sort(), ['fulfilled', 'rejected'])
+  assert.match(both.find((entry) => entry.status === 'rejected').reason.message, /no longer unassigned/)
+  assert.equal(['ben@example.com', 'cleo@example.com'].filter((email) => race.read(`other-views/${email}.json`)).length, 1)
   // The person's own save keeps the assigned view and adds theirs.
   await saveOwnOtherViewsInGit(config, 't', 'ben@example.com', [kept], [], 'save', gh.fetch)
   assert.deepEqual((await readOwnOtherViews(config, 't', 'ben@example.com', gh.fetch)).views.map((entry) => entry.id), ['audit-y', 'kept-z'])

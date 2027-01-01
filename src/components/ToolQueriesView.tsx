@@ -17,8 +17,8 @@ export type QuerySource = { name: string; items: AzureWorkItem[]; columns?: Quer
 export function ToolListTable({ tools, single = false }: { tools: QuerySource; single?: boolean }) {
   return <TablePanel title="Tool List [TFS]" detail={tools.name} count={plural(tools.items.length, 'row')}
     info={single
-      ? <p>The Tool Validations query's rows with every column the query selects, in its order; hide some with Column options. Its tools are the master list's source; the Current Month Status on the Master list marks those with a document in the month as Supported.</p>
-      : <p>The Tools query's rows (one per tool) with every column the query selects, in its order; hide some with Column options. These tools are the master list's source (with their ID, Source as Used by, State as Validated and Type) and the only tools counted as Completed or Supported (the Master list's Current Month Status).</p>}>
+      ? <p>The rows of the Tool Validations query, with all its columns.</p>
+      : <p>The rows of the Tools query, one per tool. Only these tools are counted.</p>}>
     <QueryView name={tools.name} items={tools.items} columns={tools.columns} orderBy={tools.orderBy} unresolved={tools.unresolved} summary={false} queryOnly />
   </TablePanel>
 }
@@ -36,9 +36,9 @@ export function ValidationDocumentsTable({ report, documents, parentTitles }: { 
   const reasons = [...new Set(notRead.map((entry) => entry.note))]
   return <TablePanel title="Validation Documents [TFS]" detail={documents.name} count={`${plural(documents.items.length, 'document')}${outside ? ` · ${outside} not in Tool List (Azure) · not counted` : ''}`}
     info={<>
-      <p>Every document of the Signed documents query, with every column the query selects, in its order (hide some with Column options), after <strong>Tool</strong> — the name of the document's Parent —, <strong>Parent ID</strong> and <strong>Tool List (Azure)</strong>.</p>
-      <p><strong>Tool</strong>: for a Parent in the Tools query, the tool's name and version; for a Parent that is not (e.g. a retired tool), its title read from Azure DevOps by its ID when ↻ fetches the two queries — read only, with this server's PAT — and kept with the fetched documents.</p>
-      <p><strong>{notInToolList}</strong>: {plural(outside, 'document')} whose Parent is no tool of the Tools query, or that have no Parent ({report.unlinkedSigned.length} with a Quality signature in {monthName(report.month)}). They are listed here, <strong>not counted</strong> as Completed or Supported, and never added to the master list.</p>
+      <p>The documents of the Signed documents query, with their tool.</p>
+      <p><strong>Tool</strong>: the name and version of the Parent in the Tools query. A Parent that is not there (e.g. a retired tool) shows its Azure DevOps title.</p>
+      <p><strong>{notInToolList}</strong>: {plural(outside, 'document')} without a Parent in the Tools query ({report.unlinkedSigned.length} with a Quality signature in {monthName(report.month)}). Listed here, <strong>not counted</strong>.</p>
       {reasons.length > 0 && <p>{plural(notRead.length, 'Parent name')} not read — shown as #ID: {reasons.join(' ')}</p>}
     </>}>
     <QueryView name={documents.name} items={documents.items} columns={documents.columns} orderBy={documents.orderBy} unresolved={documents.unresolved} summary={false} queryOnly lead={lead} />

@@ -16,7 +16,7 @@ export function PageGitNotice({ page, changes, unsaved, fullReload, onLoad }: { 
   if (!changes.length) return null
   const load = async () => {
     setAsking(false); setBusy(true); setError('')
-    try { await onLoad() } catch (failure) { setError(`The newer data was not loaded: ${failure instanceof Error ? failure.message : String(failure)}`) } finally { setBusy(false) }
+    try { await onLoad() } catch (failure) { setError(`Not loaded: ${failure instanceof Error ? failure.message : String(failure)}`) } finally { setBusy(false) }
   }
   return <Notice tone="warning" className="git-update-banner page-git-notice">
     <p><strong>Newer data in Git</strong> for {page}: {changes.map((change, index) => <span key={change.path}>{index ? '; ' : ''}{change.label} — {whoSaved(change)}</span>)}.{fullReload ? ' Loading it reloads the app.' : ''}{unsaved.length ? ' Loading it drops what you have not saved here.' : ''}</p>

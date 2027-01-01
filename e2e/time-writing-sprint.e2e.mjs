@@ -155,7 +155,7 @@ test('TC-BKL-50: Sprint check moves my open Time Writing items at the project ro
   assert.deepEqual(moved.map((patch) => patch.id).sort(), [201, 202, 203])
   for (const patch of moved) {
     assert.equal(patch.host, 'dev.azure.com')
-    assert.deepEqual(patch.body, [{ op: 'add', path: '/fields/System.IterationPath', value: currentSprint }], 'the Iteration Path only; the state stays')
+    assert.deepEqual(patch.body, [{ op: 'test', path: '/rev', value: 1 }, { op: 'add', path: '/fields/System.IterationPath', value: currentSprint }], 'the Iteration Path only; the state stays')
   }
   await jobs.getByRole('button', { name: 'Close', exact: true }).click()
   await panel.getByText('No Time Writing item of yours is left at the project root.').waitFor()

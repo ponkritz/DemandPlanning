@@ -94,7 +94,7 @@ test('TVL-21: 20,000 documents are read once into maps — linear, a month is a 
 // Two connections of the Tool Validations stream, told apart by name, by the setting or by the query's columns.
 const toolsProfile = { id: 'tv', reason: 'Tool Validations', role: 'release-source', query: "SELECT [System.Id] FROM WorkItems WHERE [System.WorkItemType] = 'Tool'" }
 const docsProfile = { id: 'tvd', reason: 'Tool Validations Signed documents', role: 'release-source', query: "SELECT [System.Id], [System.Parent], [Custom.ApproverName1] FROM WorkItems WHERE [System.WorkItemType] = 'Document'" }
-const source = (connectionId, items, columns) => ({ connectionId, name: connectionId, role: 'release-source', organization: 'o', project: 'p', query: 'q', fetchedAt: '2026-11-20T00:00:00Z', items, columns })
+const source = (connectionId, items, columns) => ({ connectionId, name: connectionId, role: 'release-source', organization: '', project: '', query: '', fetchedAt: '2026-11-20T00:00:00Z', items, columns })
 const twoState = (settings) => ({ azureSources: [source('tv', tools(), toolColumns), source('tvd', documents(), docColumns)], ...(settings ? { releaseSourceSettings: settings } : {}) })
 const toolStream = defaultStreams.find((stream) => stream.rule === 'tool')
 

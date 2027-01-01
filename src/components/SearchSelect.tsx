@@ -28,6 +28,8 @@ export function SearchSelect({ value, options, onChange, label, placeholder, emp
   const shown = typedOption ? [...matches, typedOption] : matches
   const chosen = options.find((option) => option.value === value)
   const choose = (next: string) => { onChange(next); setOpen(false); setQuery('') }
+  // A value that is no longer offered stays visible, never an empty box.
+  const chosenLabel = chosen?.label ?? (value ? `${value} (not available)` : '')
   // own: the lines are the suggestions and, last, the `own` line.
   const lines = shown.length + (free ? 1 : 0)
   const show = (index: number) => setActive(Math.max(free ? -1 : 0, Math.min(lines - 1, index)))
@@ -37,14 +39,14 @@ export function SearchSelect({ value, options, onChange, label, placeholder, emp
     if (event.key === 'ArrowDown') { event.preventDefault(); if (!open) start(); else show(active + 1) }
     else if (event.key === 'ArrowUp') { event.preventDefault(); show(active - 1) }
     else if (event.key === 'Enter' && open && free) { event.preventDefault(); if (active >= 0) pick(active); else setOpen(false) }
-    else if (event.key === 'Enter' && open && shown.length) { event.preventDefault(); choose(shown[active].value) }
+    else if (event.key === 'Enter' && open && shown.length) { event.preventDefault(); choose(shown[Math.min(active, shown.length - 1)].value) }
     // own: Escape closes the list only (a second Escape acts on the pop-up around the field).
     else if (event.key === 'Escape') { if (free && open) event.preventDefault(); setOpen(false); setQuery('') }
   }
   const marked = open && active >= 0 && active < lines ? `${listId}-${active}` : undefined
   return <span className="person-picker search-select">
     <input ref={input} type="text" role="combobox" aria-label={label} aria-expanded={open} aria-controls={listId} aria-autocomplete="list" aria-describedby={describedBy || undefined} aria-activedescendant={free ? marked : open && shown.length ? `${listId}-${active}` : undefined}
-      value={free ? value : open ? query : chosen?.label ?? ''} placeholder={free ? placeholder : open ? 'Type to search…' : placeholder} maxLength={maxLength} required={required} disabled={disabled} title={title}
+      value={free ? value : open ? query : chosenLabel} placeholder={free ? placeholder : open ? chosenLabel || 'Type to search…' : placeholder} maxLength={maxLength} required={required} disabled={disabled} title={title}
       onFocus={start} onClick={() => { if (!open) start() }} onBlur={() => { setOpen(false); setQuery('') }}
       onChange={(event) => { if (free) { onChange(event.target.value); setNarrowed(true); setActive(-1) } else { setQuery(event.target.value); setActive(0) } setOpen(true) }} onKeyDown={keyDown} />
     <span className="search-select-caret" aria-hidden="true">▾</span>

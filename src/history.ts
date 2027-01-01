@@ -31,6 +31,7 @@ export interface HistoryFile {
 export interface SkippedRow { row: number; reason: string }
 
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/
+export const isMonth = (value: string) => monthPattern.test(value)
 const text = (value: unknown) => typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : typeof value === 'number' && Number.isFinite(value) ? String(value) : ''
 const hoursOf = (value: string) => { const cleaned = value.trim().replace(',', '.'); if (!/^-?\d+(\.\d+)?$/.test(cleaned)) return undefined; const number = Number(cleaned); return Number.isFinite(number) && number >= 0 && number <= 1000 ? Math.round(number * 100) / 100 : undefined }
 const placeholder = (value: string) => !value || /^(#n\/a|n\/a|tbd|0|-|none|all)$/i.test(value)
@@ -65,13 +66,22 @@ const columns = {
 type Column = keyof typeof columns
 
 // The month of a cell: a date (2026-05-01, 2026-05-01 00:00, 01-05-2026, 01/05/2026) or "2026-05".
-export function monthOfCell(value: string) {
+// monthFirst: the sheet writes its dates month first (monthFirstOf).
+export function monthOfCell(value: string, monthFirst = false) {
   const textValue = value.trim()
   let match = /^(\d{4})-(\d{1,2})(?:-\d{1,2})?(?:[ T].*)?$/.exec(textValue)
   if (match) { const month = `${match[1]}-${match[2].padStart(2, '0')}`; return monthPattern.test(month) ? month : undefined }
   match = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/.exec(textValue)
-  if (match) { const month = `${match[3]}-${match[2].padStart(2, '0')}`; return monthPattern.test(month) ? month : undefined }
+  if (match) { const month = `${match[3]}-${match[monthFirst ? 1 : 2].padStart(2, '0')}`; return monthPattern.test(month) ? month : undefined }
   return undefined
+}
+
+// How a column writes its dates with slashes, dots or hyphens: month first when a second part is above 12 and no first
+// part is; day first otherwise. unclear: no date of the column decides it (every part is 12 or below).
+export function monthFirstOf(cells: string[]): { monthFirst: boolean; unclear: boolean } {
+  const parts = cells.flatMap((cell) => { const match = /^(\d{1,2})[./-](\d{1,2})[./-]\d{4}$/.exec(cell.trim()); return match ? [[Number(match[1]), Number(match[2])]] : [] })
+  const dayFirst = parts.some(([first]) => first > 12), monthFirst = !dayFirst && parts.some(([, second]) => second > 12)
+  return { monthFirst, unclear: !dayFirst && !monthFirst && parts.some(([first, second]) => first !== second) }
 }
 
 // The sheet to read: "TransformedData" when the workbook has one, else the first sheet with a person, a month and an
@@ -97,7 +107,7 @@ export function idOfCell(value: string): { id?: number; unreadable?: boolean } {
   const id = Number(match[1])
   return id > 0 ? { id } : {}
 }
-export interface UnreadableId { row: number; column: 'Epic No' | 'Feature No'; value: string }
+export interface UnreadableId { row: number; column: 'Epic No' | 'Feature No' | 'Expected' | 'Actual'; value: string }
 
 // The rows of the sheet before the cut-off month; every row not taken is listed with its reason (spreadsheet row number).
 export function parseHistorySheet(rows: string[][], cutoff = defaultCutoff) {
@@ -106,27 +116,30 @@ export function parseHistorySheet(rows: string[][], cutoff = defaultCutoff) {
   const at = headerIndex(rows[headerAt])
   if (at.planned == null && at.actual == null) throw new Error('No Expected or Actual hours column was found.')
   const cell = (row: string[], name: Column) => at[name] == null ? '' : text(row[at[name]!])
+  const dates = monthFirstOf(rows.slice(headerAt + 1).map((row) => cell(row ?? [], 'month')))
   const taken: HistoryRow[] = [], skipped: SkippedRow[] = [], unreadable: UnreadableId[] = []
   for (let index = headerAt + 1; index < rows.length; index++) {
     const row = rows[index] ?? []
     if (!row.some((value) => text(value))) continue
     const number = index + 1
-    const person = cell(row, 'person'), month = monthOfCell(cell(row, 'month'))
+    const person = cell(row, 'person'), month = monthOfCell(cell(row, 'month'), dates.monthFirst)
     const planned = hoursOf(cell(row, 'planned')), actual = hoursOf(cell(row, 'actual'))
     if (!groupOf(person) && placeholder(person)) { skipped.push({ row: number, reason: 'no person' }); continue }
     if (!groupOf(person) && /^all\b/i.test(person)) { skipped.push({ row: number, reason: `unknown group "${person}" (use All, All-BLR, All-NL or All-US)` }); continue }
     if (!month) { skipped.push({ row: number, reason: 'no month (Month(Date) is not a date)' }); continue }
     if (month >= cutoff) { skipped.push({ row: number, reason: `${month}: from the cut-off on, Azure DevOps counts` }); continue }
-    if (!planned && !actual) { skipped.push({ row: number, reason: 'no hours' }); continue }
+    // Hours that are written but are no number from 0 to 1000 ("8h", "-3") are named, never dropped in silence.
+    const bad = ([['Expected', 'planned', planned], ['Actual', 'actual', actual]] as const).filter(([, name, hours]) => hours === undefined && !placeholder(cell(row, name)))
+    for (const [column, name] of bad) unreadable.push({ row: number, column, value: cell(row, name).slice(0, 60) })
+    if (!planned && !actual) { skipped.push({ row: number, reason: bad.length ? 'hours are not a number from 0 to 1000' : 'no hours' }); continue }
     const epicCell = idOfCell(cell(row, 'epic')), featureCell = idOfCell(cell(row, 'feature'))
     if (epicCell.unreadable) unreadable.push({ row: number, column: 'Epic No', value: cell(row, 'epic').slice(0, 60) })
     if (featureCell.unreadable) unreadable.push({ row: number, column: 'Feature No', value: cell(row, 'feature').slice(0, 60) })
     const epic = epicCell.id ?? 0, feature = featureCell.id ?? 0
     const stream = cell(row, 'stream'), activity = cell(row, 'activity'), type = cell(row, 'type'), tag = tagOfCell(cell(row, 'tag'))
     taken.push({ person, month, ...(Number.isInteger(feature) && feature > 0 ? { featureId: feature } : {}), ...(Number.isInteger(epic) && epic > 0 ? { epicId: epic } : {}), stream: placeholder(stream) ? '' : stream, activity: placeholder(activity) ? '' : activity, ...(placeholder(type) ? {} : { type }), ...(tag && !placeholder(tag) ? { tag } : {}), ...(planned ? { planned } : {}), ...(actual ? { actual } : {}) })
-    if (taken.length > maxHistoryRows) throw new Error(`More than ${maxHistoryRows} rows: split the history or remove rows outside the months to import.`)
   }
-  return { rows: taken, skipped, unreadable, header: headerAt + 1 }
+  return { rows: taken, skipped, unreadable, header: headerAt + 1, monthFirst: dates.monthFirst, unclearDates: dates.unclear }
 }
 
 // Matching an Excel name ("Evelyn Simons") to a name the reports know ("Simons, Evelyn" from Azure DevOps): the same
@@ -155,6 +168,8 @@ export function streamsWithoutEpic(rows: HistoryRow[]) {
 }
 
 export function buildHistoryFile(input: { rows: HistoryRow[]; cutoff: string; source: string; sheet: string; importedBy: string; streamEpics: Record<string, number>; people: Record<string, string> }, importedAt = new Date().toISOString()): HistoryFile {
+  if (!isMonth(input.cutoff)) throw new Error('Choose a valid cut-off month.')
+  if (input.rows.length > maxHistoryRows) throw new Error(`More than ${maxHistoryRows} rows before the cut-off month: choose an earlier cut-off or split the history.`)
   return { schema: 1, kind, cutoff: input.cutoff, source: input.source, sheet: input.sheet, importedAt, importedBy: input.importedBy, rows: input.rows, streamEpics: input.streamEpics, people: input.people }
 }
 export const serializeHistory = (file: HistoryFile) => `${JSON.stringify(file)}\n`
@@ -205,14 +220,16 @@ export function withHistory(items: AzureWorkItem[], file: HistoryFile | null): H
     if (month && month < file.cutoff) { leftTasks++; leftHours += item.completedWork ?? 0; continue }
     kept.push(item)
   }
-  const real = new Map(items.filter((item) => item.workItemType === 'Epic').map((item) => [item.id, item]))
-  const realFeatures = new Map(items.filter((item) => item.workItemType === 'Feature').map((item) => [item.id, item]))
+  const present = (item: AzureWorkItem) => item.state.trim().toLowerCase() !== 'removed'
+  const real = new Map(items.filter((item) => item.workItemType === 'Epic' && present(item)).map((item) => [item.id, item]))
+  const realFeatures = new Map(items.filter((item) => item.workItemType === 'Feature' && present(item)).map((item) => [item.id, item]))
   const base = { organization: 'history', project: 'history', state: 'Closed', areaPath: '', iterationPath: '', tags: 'History import', url: '', syncedAt: file.importedAt }
   const added: AzureWorkItem[] = []
   let next = -1
   const epics = new Map<string, number>(), features = new Map<string, number>()
   const epicFor = (row: HistoryRow) => {
-    const id = row.epicId ?? file.streamEpics[row.stream || '(no stream)']
+    // The row's Epic No, else (none, or one that is not in the data) the Epic chosen for its stream.
+    const mapped = file.streamEpics[row.stream || '(no stream)'], id = row.epicId && real.has(row.epicId) ? row.epicId : mapped && real.has(mapped) ? mapped : row.epicId ?? mapped
     if (id && real.has(id)) return id
     const name = id ? `epic:${id}` : `stream:${row.stream || '(no stream)'}`
     let epicId = epics.get(name)

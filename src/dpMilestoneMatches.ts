@@ -10,7 +10,7 @@ import { dpBoardCandidates, dpBoardMatch, type BoardMatch, type DpBoardCandidate
 export const dpMilestoneMatchesKey = 'demand-planning-dp-milestone-matches-v1'
 // f: the matched Feature's ID; t: the other Features tied with it (DMS-03); neither: no Feature matched.
 interface Kept { f?: number; t?: number[] }
-interface Stored { day: string; threshold: number; epics: string; features: number; matches: Record<string, Kept> }
+interface Stored { day: string; threshold: number; epics: string; features: number; last: number; scope: string; matches: Record<string, Kept> }
 type Store = Pick<Storage, 'getItem' | 'setItem'>
 const localStore = (): Store | null => { try { return typeof localStorage === 'undefined' ? null : localStorage } catch { return null } }
 const ids = (value: unknown): value is number[] => Array.isArray(value) && value.every((id) => Number.isSafeInteger(id) && id > 0)
@@ -26,27 +26,34 @@ function read(storage: Store | null, stream: string): Stored | null {
       const { f, t } = value as Kept
       matches[key] = { ...(Number.isSafeInteger(f) && f! > 0 ? { f } : {}), ...(ids(t) && t.length ? { t } : {}) }
     }
-    return { day: raw.day, threshold: raw.threshold, epics: raw.epics, features: raw.features, matches }
+    return { day: raw.day, threshold: raw.threshold, epics: raw.epics, features: raw.features, last: Number(raw.last) || 0, scope: String(raw.scope ?? ''), matches }
   } catch { return null }
 }
 
 // The matcher for one plan: kept matches of today are used while the Feature they name is still a Feature on the board
 // (not Removed); a release without one — new today, its Feature gone, or no Feature matched while Features were added
-// to the board since — is matched now. save() keeps the result; it writes only when something was matched now.
-export function dailyFeatureMatcher({ board, epicIds, threshold, today, storage = localStore(), stream = 'DP' }: { board: AzureWorkItem[]; epicIds: readonly number[]; threshold: number; today: string; storage?: Store | null; stream?: string }) {
+// to the board since that match it — is matched now. save() keeps the result; it writes only when something was matched now.
+export function dailyFeatureMatcher({ board, epicIds, threshold, today, storage = localStore(), stream = 'DP', scope = '' }: { board: AzureWorkItem[]; epicIds: readonly number[]; threshold: number; today: string; storage?: Store | null; stream?: string; scope?: string }) {
   const epics = [...epicIds].sort((a, b) => a - b).join(',')
   const byId = new Map(board.map((item) => [item.id, item]))
   const isFeature = (id: number | undefined) => { const item = id == null ? undefined : byId.get(id); return item?.workItemType === 'Feature' && item.state.trim().toLowerCase() !== 'removed' ? item : undefined }
-  const features = board.filter((item) => item.workItemType === 'Feature').length
+  const featureIds = board.filter((item) => item.workItemType === 'Feature').map((item) => item.id)
+  const features = featureIds.length, last = featureIds.reduce((most, id) => Math.max(most, id), 0)
   const stored = read(storage, stream)
-  const valid = stored && stored.day === today && stored.threshold === threshold && stored.epics === epics ? stored : null
+  const valid = stored && stored.day === today && stored.threshold === threshold && stored.epics === epics && stored.scope === scope ? stored : null
+  // DMS-03: a Feature added since the matches were kept can tie with a kept one or be the first match. Only the new
+  // Features are searched for that (fast); more Features than the new ones explain — some came back — ends the kept matches.
+  const added = valid ? new Set(featureIds.filter((id) => id > valid.last)) : new Set<number>()
+  const known = valid ? features - valid.features <= added.size : false
+  let news: DpBoardCandidates | undefined
+  const newHit = (row: AzureWorkItem) => added.size > 0 && Boolean(dpBoardMatch(row, news ??= dpBoardCandidates(board.filter((item) => item.workItemType !== 'Feature' || added.has(item.id)), epicIds), threshold).feature)
   const matches: Record<string, Kept> = Object.create(null)
   let candidates: DpBoardCandidates | undefined, matchedNow = 0
   const featureOf = (key: string, rows: AzureWorkItem[]): BoardMatch => {
     const kept = valid?.matches[key]
     if (kept) {
       const feature = isFeature(kept.f), ties = (kept.t ?? []).map(isFeature)
-      const usable = kept.f == null ? valid!.features === features : feature && ties.every(Boolean)
+      const usable = known && (kept.f == null || (feature && ties.every(Boolean))) && !newHit(rows[0])
       if (usable) {
         matches[key] = kept
         return feature ? { feature: { item: feature, score: 100 }, ...(ties.length ? { featureTies: ties.map((item) => ({ item: item!, score: 100 })) } : {}) } : {}
@@ -58,8 +65,8 @@ export function dailyFeatureMatcher({ board, epicIds, threshold, today, storage 
     return match
   }
   const save = () => {
-    if (!matchedNow && valid) return true
-    try { storage?.setItem(keyOf(dpMilestoneMatchesKey, stream), JSON.stringify({ day: today, threshold, epics, features, matches })); return true } catch { return false }
+    if (!matchedNow && valid && valid.last === last && valid.features === features) return true
+    try { storage?.setItem(keyOf(dpMilestoneMatchesKey, stream), JSON.stringify({ day: today, threshold, epics, features, last, scope, matches })); return true } catch { return false }
   }
   return { featureOf, save, matchedNow: () => matchedNow }
 }

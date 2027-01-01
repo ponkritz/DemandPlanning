@@ -38,7 +38,7 @@ export function CleanupConnections({ candidates, git, azure, blocked, whereOf, l
   }
   return <Modal eyebrow="SETTINGS · SHARED SETUP" title="Clean up duplicate and unused connections" onClose={() => { if (!busy) onClose() }}>
     <form className="cleanup-connections" onSubmit={(event) => { event.preventDefault(); void run() }}>
-      <p>These connections are in the shared setup in Git ({repository}) but <strong>no stream reads them</strong>. Removing one removes it for everyone at their next start; a backup of its definition (never a PAT) is kept in Git and <strong>Removed connections</strong> can restore it.</p>
+      <p><strong>No stream reads these</strong> shared connections ({repository}). Removing one removes it for everyone. Git keeps a backup: <strong>Removed connections</strong> can restore it.</p>
       <div className="button-row"><button type="button" className="text-button" disabled={busy} onClick={() => setChosen(candidates.map((entry) => entry.profile.id))}>Select all</button><button type="button" className="text-button" disabled={busy || !chosen.length} onClick={() => setChosen([])}>Clear</button></div>
       <ul className="cleanup-list" data-guard="off">{candidates.map((candidate) => <li key={candidate.profile.id}><label className="check">
         <input type="checkbox" disabled={busy} checked={chosen.includes(candidate.profile.id)} onChange={(event) => toggle(candidate.profile.id, event.target.checked)} />
@@ -49,7 +49,7 @@ export function CleanupConnections({ candidates, git, azure, blocked, whereOf, l
           <div><dt>Last fetch</dt><dd>{lastFetch(candidate.profile) || 'Not fetched here'}</dd></div>
           <div><dt>Query</dt><dd>{candidate.profile.query ? <details><summary>Show the query</summary><pre className="query-text">{candidate.profile.query}</pre></details> : '—'}</dd></div>
         </dl></li>)}</ul>
-      <p className="muted">Before removing, you can keep a copy on this computer: <button type="button" className="text-button" disabled={!chosen.length} onClick={backup}>Download backup (JSON)</button> — the ticked connections' definitions (server, project, query, names; never a PAT). Removing also keeps a backup in Git.</p>
+      <p className="muted">Before removing, you can keep a copy on this computer: <button type="button" className="text-button" disabled={!chosen.length} onClick={backup}>Download backup (JSON)</button> — the ticked connections' definitions (server, project, query, names; never a PAT). Git keeps a backup too.</p>
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions"><WriteBlocked reason={why} /><button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button><button className="danger-button" disabled={Boolean(why)}>{busy ? 'Removing…' : `Remove ${chosen.length || ''} for everyone`.replace('  ', ' ')}</button></div>
     </form>

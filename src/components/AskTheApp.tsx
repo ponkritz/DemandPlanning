@@ -1,5 +1,5 @@
 import { actionGroups, matchActions, type ActionGroup, type AskSources } from '../askActions'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { adminActions, type Guidance, type HelpContext } from '../askHelp'
 import { pageMeta } from '../pages/registry'
 import { Drawer, EmptyState } from './ui'
@@ -17,7 +17,7 @@ export interface AskNav {
   launch: Record<NonNullable<import('../settingsTabs').AdminCommand['launch']>, () => void>
   canOpen: (target: AskTarget) => boolean
   open: (target: AskTarget) => void
-  // Absent when the person cannot open the Documentation page.
+  // Absent when the person cannot open the Tool Documentation page.
   openDoc?: (file: string, anchor: string) => void
 }
 interface Turn { id: number; question: string; reply: AskAnswer | { kind: 'actions' } }
@@ -36,7 +36,7 @@ const askSources = (): AskSource[] => {
 const pending = import.meta.glob(['../../docs/changes/*.md', '!../../docs/changes/README.md'], { eager: true, query: '?raw', import: 'default' }) as Record<string, string>
 const changes = [...Object.values(pending), projectDocs.find(doc => doc.file === 'RELEASE-NOTES.md')?.source ?? '']
 let cachedIndex: ReturnType<typeof buildIndex> | undefined
-export function AskTheApp({ nav, onClose, sources, currentKey }: { nav: AskNav; onClose: () => void; sources: () => AskSources; currentKey: string }) {
+export function AskTheApp({ nav, onClose, sources, currentKey, first = '' }: { first?: string; nav: AskNav; onClose: () => void; sources: () => AskSources; currentKey: string }) {
   const groups = actionGroups(sources())
   const [question, setQuestion] = useState('')
   const [turns, setTurns] = useState<Turn[]>([])
@@ -51,12 +51,15 @@ export function AskTheApp({ nav, onClose, sources, currentKey }: { nav: AskNav; 
     setQuestion('')
     input.current?.focus()
   }
+  // NAV-115: the question typed in Search the app is asked at once.
+  const started = useRef(false)
+  useEffect(() => { if (first && !started.current) { started.current = true; ask(first) } })
   const go = (target: AskTarget) => { if (nav.canOpen(target)) { onClose(); nav.open(target) } }
   const openDoc = nav.openDoc
   const hit = (entry: AskHit, key: string) => entry.concept ? <ConceptCard key={key} entry={entry} concept={entry.concept} nav={nav} go={go} onClose={onClose} /> : <PassageCard key={key} entry={entry} nav={nav} go={go} onClose={onClose} />
   return <Drawer eyebrow="HELP · DOCUMENTS OF THIS BUILD" title="Ask the app" onClose={onClose} guard={false} className="ask-drawer">
     <form className="ask-form" onSubmit={(event) => { event.preventDefault(); ask() }}>
-      <label><span className="field-label">Your question</span><input ref={input} type="text" autoFocus autoComplete="off" maxLength={300} value={question} placeholder="How do I add a broadcast?" onChange={(event) => setQuestion(event.target.value)} /></label>
+      <label><span className="field-label">Your question</span><input ref={input} type="text" autoFocus autoComplete="off" maxLength={300} value={question} placeholder="How do I add a reminder?" onChange={(event) => setQuestion(event.target.value)} /></label>
       <div className="button-row"><button type="submit" className="primary">Ask</button></div>
     </form>
     <p className="muted">Offline help · {pageMeta(nav.context.page).label}. Your questions stay on this device.</p>
@@ -84,7 +87,7 @@ export function AskTheApp({ nav, onClose, sources, currentKey }: { nav: AskNav; 
             <button type="button" className="text-button" onClick={() => ask('App actions')}>App actions</button>
           </article>
         </>}
-        {turn.reply.kind === 'none' && <EmptyState title="Nothing in the documents of this build matches your question." detail={openDoc ? 'Try other words, e.g. the name of the page or the button, or read the User guide and find the words on the Documentation page (Ctrl F).' : 'Try other words, e.g. the name of the page or the button.'} />}
+        {turn.reply.kind === 'none' && <EmptyState title="Nothing in the documents of this build matches your question." detail={openDoc ? 'Try other words, e.g. the name of the page or the button, or read the User guide and find the words on the Tool Documentation page (Ctrl F).' : 'Try other words, e.g. the name of the page or the button.'} />}
         {turn.reply.kind === 'none' && openDoc && <div className="button-row ask-links"><button type="button" className="text-button" onClick={() => { onClose(); openDoc('USER-GUIDE.md', '') }}>Open the User guide →</button></div>}
       </section>)}
     </div>
@@ -185,7 +188,7 @@ function PassageCard({ entry, nav, go, onClose }: { entry: AskHit; nav: AskNav; 
     {(longer || places.length > 0 || openDoc) && <div className="button-row ask-links">
       {longer && <button type="button" className="text-button" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show all'}</button>}
       {places.map(target => <TargetActions key={target.label} target={target} nav={nav} go={go} onClose={onClose} />)}
-      {openDoc && <button type="button" className="text-button" onClick={() => { onClose(); openDoc(entry.passage.file, entry.passage.anchor) }}>Open in Documentation →</button>}
+      {openDoc && <button type="button" className="text-button" onClick={() => { onClose(); openDoc(entry.passage.file, entry.passage.anchor) }}>Open in Tool Documentation →</button>}
     </div>}
   </article>
 }

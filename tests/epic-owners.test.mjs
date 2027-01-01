@@ -112,7 +112,7 @@ test('PIR-70: who may post a Feature’s review — assignee, lead, the Product 
   } finally { globalThis.fetch = original; delete globalThis.window; guardEpicOwners(() => ''); guardAzureWrites(() => false) }
 })
 
-test('PIR-69: the Product Owner filter — the options, what it keeps, Team overview streams (TC-PIR-66)', () => {
+test('PIR-69: the Product Owner filter — the options, what it keeps, Team Capacity streams (TC-PIR-66)', () => {
   assert.deepEqual(ownerOptions(setup), [['ben.okafor@example.com', 'Ben Okafor'], ['rita.gomez@example.com', 'Rita Gomez'], [noOwnerKey, 'No Product Owner']])
   assert.deepEqual(ownerOptions(file([])), [], 'no Product Owner set: no filter')
   assert.equal(keepsOwner([], [undefined]), true, 'nothing chosen keeps every row')

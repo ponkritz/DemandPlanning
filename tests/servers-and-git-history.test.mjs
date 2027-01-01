@@ -69,13 +69,13 @@ const commit = (digit, message, author) => ({ sha: sha(digit), commit: { message
 
 test('GIT-67: a change shows its app user and email, else the commit’s own author; the app’s stamps are left out of the text (TC-GIT-62)', () => {
   const rows = gitChanges([
-    commit('a', 'Broadcast added [saved 2026-12-01T09:00:00Z] [by Ana Costa <ana@example.com>]\n\nmore', { name: 'token-owner', email: 'token@example.com' }),
+    commit('a', 'Reminder added [saved 2026-12-01T09:00:00Z] [by Ana Costa <ana@example.com>]\n\nmore', { name: 'token-owner', email: 'token@example.com' }),
     commit('b', 'Edited in GitHub', { name: 'Ben Ode', email: 'ben@example.com' }),
     commit('c', 'Name only [by Ana Costa]', { name: 'token-owner', email: 'token@example.com' }),
     { sha: 'nonsense' }, null,
   ])
   assert.deepEqual(rows.map((row) => [row.text, row.owner, row.email, row.inApp]), [
-    ['Broadcast added', 'Ana Costa', 'ana@example.com', true], ['Edited in GitHub', 'Ben Ode', 'ben@example.com', false],
+    ['Reminder added', 'Ana Costa', 'ana@example.com', true], ['Edited in GitHub', 'Ben Ode', 'ben@example.com', false],
     ['Name only', 'Ana Costa', '', true],
   ], 'never the token owner’s email next to another person’s name')
   assert.equal(rows[0].date, '2026-12-01T09:00:00Z')
@@ -100,6 +100,8 @@ test('GIT-67: read only, 100 at a time, everything or one file beside the planni
 test('DOC-15, CI-11: the release entry names the author, never an email; the Version history reads it (TC-DOC-13)', () => {
   assert.equal(byAuthor('Ana *Costa* <ana@example.com>'), ' by Ana Costa ana example.com', 'markdown signs and @ are left out')
   assert.equal(byAuthor(''), '')
+  assert.equal(byAuthor('ponkritz'), ' by Krithikha', 'the person, not the GitHub account')
+  assert.doesNotMatch(readFileSync(new URL('../docs/RELEASE-NOTES.md', import.meta.url), 'utf8'), /^PR #\d+ by ponkritz/m)
   const notes = withEntry('# Release notes\n\n## v1.0.0 — 2026-12-01\n\n- Old.\n\nPR #3.\n', '1.1.0', '2026-12-02', [
     { body: '- One.', pr: '4', author: 'Ana Costa' }, { body: '- Two.', pr: '5', author: 'Ben J. Ode' }, { body: '- Three.', pr: '6', author: 'Ana Costa' }])
   assert.match(notes, /PR #4 by Ana Costa\.\n\n- Two\.\n\nPR #5 by Ben J\. Ode\./)
@@ -108,6 +110,7 @@ test('DOC-15, CI-11: the release entry names the author, never an email; the Ver
   assert.ok(!newest.author.includes('@'), 'the author is a name, never an email address')
   const direct = versionReleases(versionHistory(withEntry('# Release notes\n', '1.0.0', '2026-12-01', [{ body: '- Pushed.', author: 'Ana Costa' }])))[0]
   assert.deepEqual([direct.author, direct.pr, direct.changes.length], ['Ana Costa', undefined, 1])
+  assert.equal(versionReleases([{ version: '1.0.0', kind: 'A', line: 'x' }, { version: '0.9.0', kind: 'A', line: 'y' }, { version: '1.0.0', kind: 'B', line: 'z' }]).length, 2, 'one row per version, also when its entries are apart')
   const all = versionReleases(versionHistory(read('docs/RELEASE-NOTES.md')))
   assert.ok(all.some((row) => row.prs.length > 0), 'release notes keep their named pull requests')
   assert.doesNotMatch(read('scripts/release-changes.mjs'), /%ae|%ce/, 'no email is written to the notes')

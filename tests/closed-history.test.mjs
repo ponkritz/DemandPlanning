@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import { finishedStates, isFinishedState } from '../src/workStates.ts'
 import { boundedHistory, closedDateFromUpdates, fillClosedDates, isDate, maxHistoryEntries } from '../src/closedHistory.ts'
 import { mapAzureWorkItem } from '../src/azureRead.ts'
+import { readAllUpdates } from '../src/azureClient.ts'
 
 const require = createRequire(import.meta.url)
 const { azureReadRequest } = require('../electron/azure-devops.cjs')
@@ -46,11 +47,18 @@ test('Owner decision 10: history is read only for finished items without a date,
   assert.equal(again.find((entry) => entry.id === 3).closedDate, '2026-10-03T00:00:00Z')
 })
 
-test('Owner decision 10: the desktop proxy reads a work item\'s history with one GET, nothing else (TC-FET-11)', () => {
+test('Owner decision 10: the desktop proxy reads a work item\'s history with one GET, nothing else (TC-FET-11)', async () => {
   const request = azureReadRequest({ ...config, pat: 'pat', operation: 'updates', workItemId: 42 })
   assert.match(request.url, /\/_apis\/wit\/workItems\/42\/updates\?api-version=7\.1&\$top=200$/)
   assert.equal(request.options.method, 'GET')
   assert.throws(() => azureReadRequest({ ...config, pat: 'pat', operation: 'updates', workItemId: 0 }), /Invalid work item/)
+  // The next page of a long history.
+  assert.match(azureReadRequest({ ...config, pat: 'pat', operation: 'updates', workItemId: 42, skip: 200 }).url, /&\$top=200&\$skip=200$/)
+  assert.throws(() => azureReadRequest({ ...config, pat: 'pat', operation: 'updates', workItemId: 42, skip: -1 }), /Invalid page/)
+  const skips = []
+  const all = await readAllUpdates(async (skip) => { skips.push(skip); return { value: Array.from({ length: skip < 400 ? 200 : 5 }, (_, at) => skip + at) } })
+  assert.deepEqual([skips, all.length], [[0, 200, 400], 405])
+  assert.equal(await readAllUpdates(async () => ({})), undefined, 'an unreadable answer is not an empty history')
 })
 
 // FET-24 (TC-FET-13, TC-FET-14): the two history records of this computer — the dates found and the versions read
@@ -145,13 +153,13 @@ test('FET-24: a record stored with more than 5,000 entries is cut to the newest 
   assert.equal(nextNone[0], 'org/quality/10202'); assert.equal(nextNone.at(-1), 'org/quality/10001')
 })
 
-test('FET-24: a found date that is not a whole ISO date is used for the item but not kept (TC-FET-14)', async () => {
+test('FET-24: a found date that is not a whole ISO date is not used (TC-FET-14)', async () => {
   const storage = store(), { reads, read } = reader(() => finish('2026-10-03T08:00:00Z and more'))
   const out = await fillClosedDates([done(1)], read, { storage })
-  assert.deepEqual([out[0].closedDate, out[0].closedDateFrom], ['2026-10-03T08:00:00Z and more', 'history'])
-  assert.equal(storage.has(dateKey), false); assert.equal(storage.has(noneKey), false)
+  assert.deepEqual([out[0].closedDate, out[0].closedDateFrom], [undefined, undefined])
+  assert.equal(storage.has(dateKey), false, 'no date is kept')
   await fillClosedDates([done(1)], read, { storage })
-  assert.deepEqual(reads, [1, 1], 'read again at the next fetch')
+  assert.deepEqual(reads, [1], 'read once per version of the item')
 })
 
 test('FET-24: a no-date entry replaced by the item\'s next version moves to the end of its record (TC-FET-14)', async () => {

@@ -1,4 +1,5 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { PrintAllContext } from '../printAll'
 import type { Insight, OnDemandPage } from '../onDemand'
 import { formatShown } from '../onDemandInsights'
 import { cellWhere, columnLabel, drawnColumns, fieldHeading, groupKeys, pivotCap, pivotData, pivotExport, pivotLines, pivotRows, type PivotColumn, type PivotNode } from '../pivotTable'
@@ -22,7 +23,8 @@ import { RowsBehind } from './InsightCharts'
 export function NestedPivot({ page, insight, currency = '', drill = true, exportName, limit = tableLimit }: { page: OnDemandPage; insight: Insight; currency?: string; drill?: boolean; exportName?: string; limit?: number }) {
   const data = useMemo(() => pivotData(page, insight, currency), [page, insight, currency])
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
-  const [all, setAll] = useState(false)
+  const printing = useContext(PrintAllContext)
+  const [all, setAll] = useState(printing)
   const [drilled, setDrilled] = useState<{ node: PivotNode | null; column: PivotColumn } | null>(null)
   const groups = groupKeys(data.rows)
   const outer = data.rows.length
@@ -67,7 +69,7 @@ export function NestedPivot({ page, insight, currency = '', drill = true, export
       </tbody>
     </table></div>
     {cap.capped && <p className="od-insight-warning" role="status">Only the first {cap.lines} line{cap.lines === 1 ? '' : 's'}{cap.columns < data.columns.length ? ` and ${cap.columns} of ${data.columns.length} columns` : ''} are shown (at most 2,000 numbers at once). Collapse groups, narrow the filters or use Export for the whole table.</p>}
-    {(outer > limit) && <button type="button" className="text-button" onClick={() => setAll(!all)}>{all ? `Show the first ${limit}` : `Show all (+${outer - limit} more)`}</button>}
+    {!printing && (outer > limit) && <button type="button" className="text-button" onClick={() => setAll(!all)}>{all ? `Show the first ${limit}` : `Show all (+${outer - limit} more)`}</button>}
     {data.counted.multi && insight.measure !== 'average' && <p className="muted od-pivot-note">A row with several values of a Multi-select counts in each of them; the subtotals and totals take each row once.</p>}
     {drilled && <RowsBehind page={page} insight={insight} rows={pivotRows(page, insight, data, drilled.node?.path ?? [], drilled.column.path)} where={cellWhere(drilled.node, drilled.column)} currency={data.currency} onClose={() => setDrilled(null)} />}
   </div>

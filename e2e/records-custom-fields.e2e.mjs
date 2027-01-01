@@ -179,7 +179,7 @@ test('TC-RCF-12: a manager adds a Fixed dropdown, an Adaptive dropdown and a Dat
   assert.deepEqual(heads.slice(0, 2), ['risk category', 'severity'])
   assert.ok(heads.indexOf('supplier') > heads.indexOf('status') && heads.indexOf('review by') === heads.indexOf('supplier') + 1, heads.join(', '))
   await table.getByRole('button', { name: 'Severity: All' }).click()
-  await table.getByRole('listbox', { name: 'Severity' }).getByRole('checkbox', { name: 'High' }).check()
+  await table.getByRole('group', { name: 'Severity' }).getByRole('checkbox', { name: 'High' }).check()
   await page.keyboard.press('Escape')
   await table.locator('.record-count', { hasText: /^1 of 2 risks/ }).waitFor()
   assert.equal(await table.locator('tbody tr', { hasText: 'Calibration slot missed' }).count(), 0)

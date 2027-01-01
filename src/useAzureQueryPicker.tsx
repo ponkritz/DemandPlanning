@@ -12,7 +12,7 @@ import { RequiredMark } from './components/ui'
 export interface QueryPickerOptions { connections: QueryConnection[]; servers: string[]; profiles: AzureConnectionProfileSummary[]; viewingAs?: boolean }
 export function useAzureQueryPicker({ connections, servers, profiles, viewingAs = false }: QueryPickerOptions, { nameLabel = 'Name', nameHelp = 'How the data source is listed in the block pop-up (at most 80 characters).', radioName = 'dsh-query-how', onEdit = () => undefined }: { nameLabel?: string; nameHelp?: string; radioName?: string; onEdit?: () => void } = {}) {
   const [how, setHow] = useState<'pick' | 'url'>(connections.length ? 'pick' : 'url')
-  const [connection, setConnection] = useState(0)
+  const [connection, setConnection] = useState(connections.length === 1 ? 0 : -1)
   const [listed, setListed] = useState<{ key: string; entries?: SavedQueryEntry[]; error?: string } | null>(null)
   const [picked, setPicked] = useState('')
   const [url, setUrl] = useState('')
@@ -20,7 +20,7 @@ export function useAzureQueryPicker({ connections, servers, profiles, viewingAs 
   const chosen = connections[connection]
   const listKey = chosen ? `${serverKeyOf(chosen.server)}|${chosen.project}` : ''
   const pat = chosen ? patForServer(chosen.server, profiles) : ''
-  const listReason = chosen ? queryReadReason(chosen, pat, viewingAs) : 'The app has no Azure DevOps connection yet: paste the query’s address instead.'
+  const listReason = chosen ? queryReadReason(chosen, pat, viewingAs) : connections.length ? 'Choose a connection first.' : 'The app has no Azure DevOps connection yet: paste the query’s address instead.'
   const entries = listed?.key === listKey ? listed.entries : undefined
   const listError = listed?.key === listKey ? listed.error : undefined
   const parsed = how === 'url' && url.trim() ? queryFromUrl(url, servers) : null
@@ -30,7 +30,7 @@ export function useAzureQueryPicker({ connections, servers, profiles, viewingAs 
     try { setListed({ key: listKey, entries: await listSavedQueries(chosen, pat) }) } catch (failure) { setListed({ key: listKey, error: queryFailure(failure, pat).replace('the query', 'the saved queries') }) }
   }
   const target = how === 'pick' ? (chosen && picked ? { server: chosen.server, project: chosen.project, queryId: picked } : null) : parsed && typeof parsed !== 'string' ? parsed : null
-  const missing = !target ? (how === 'pick' ? 'Choose a saved query.' : typeof parsed === 'string' ? parsed : 'Paste the query’s address.') : !name.trim() ? `Enter a ${nameLabel === 'Name' ? 'name for the data source' : nameLabel.toLowerCase()}.` : ''
+  const missing = !target ? (how === 'pick' ? (chosen ? 'Choose a saved query.' : 'Choose a connection.') : typeof parsed === 'string' ? parsed : 'Paste the query’s address.') : !name.trim() ? `Enter a ${nameLabel === 'Name' ? 'name for the data source' : nameLabel.toLowerCase()}.` : ''
   const fields = <>
     <fieldset className="od-filters"><legend>The query</legend>
       <div className="pgb-kind"><label className="check"><input type="radio" name={radioName} checked={how === 'pick'} disabled={!connections.length} onChange={() => { setHow('pick'); onEdit() }} />Pick a saved query of a connection</label></div>
@@ -39,6 +39,7 @@ export function useAzureQueryPicker({ connections, servers, profiles, viewingAs 
     {how === 'pick' ? <>
       <label>Connection
         <select value={connection} onChange={(event) => { setConnection(Number(event.target.value)); setPicked(''); onEdit() }}>
+          {connection < 0 && <option value={-1}>— Choose —</option>}
           {connections.map((entry, at) => <option key={`${entry.server}|${entry.project}`} value={at}>{serverLabel(entry.server)} · {entry.project}</option>)}
         </select>
         <small>The servers and projects of the app’s connections. Their saved queries are listed with your own PAT.</small>

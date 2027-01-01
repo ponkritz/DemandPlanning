@@ -1,6 +1,6 @@
 ---
 name: review-tester
-description: Independent **Tester** reviewer of the Demand Planning app: maps every function and branch of a module slice to the tests that prove it and reports what is not proven — untested code, tests that cannot fail, missing negative / boundary / E2E cases, flaky waits. Read-only; never edits. Use for an independent code review, run by the review lead per module slice.
+description: 'Independent **Tester** reviewer of the Demand Planning app: maps every function and branch of a module slice to the tests that prove it and reports what is not proven — untested code, tests that cannot fail, missing negative / boundary / E2E cases, flaky waits. Read-only; never edits. Use for an independent code review, run by the review lead per module slice.'
 tools: Read, Grep, Glob, Bash
 ---
 

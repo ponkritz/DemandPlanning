@@ -35,7 +35,7 @@ export function RecordFieldsPanel({ kind: key, env, blocked: viewBlocked = '' }:
     ['Changed', own?.changedAt ? `${formatDateTime(own.changedAt)} by ${own.changedBy ?? ''}` : 'Never — the fields as released (the modes of the Risks, improvements, AI initiatives setup taken over)'],
   ]
   return <Panel eyebrow={`SETTINGS · ${kindSection[key].toUpperCase()} · FIELDS`} title={`Fields of ${kindMany[key]}`}
-    info={`The fields of the Record pop-up, Change…, the page ${kindSection[key]} (its columns, filters and export)${key === 'risks' ? ' and the Risks slide' : ''}, in this order — for everyone. Saved in ${kind.spec.file} in Git storage with the ${kindMany[key]}, by the holders of the right to manage anyone’s ${kindMany[key]}. Removing a field or a value that ${kindMany[key]} use deletes those values (Git history keeps them).`}
+    info={`The fields of the Record pop-up, Change… and the page ${kindSection[key]}${key === 'risks' ? ' and the Risks slide' : ''}, in this order, for everyone. Removing a field or value that ${kindMany[key]} use deletes those values.`}
     action={<button type="button" className="ghost" aria-label={`Edit the fields of ${kindMany[key]}…`} disabled={Boolean(why)} title={why || undefined} onClick={() => setEditing(true)}>Edit fields…</button>}>
     <WriteBlocked reason={why} />
     {store.listNote && !store.reading && <Notice tone="warning">{store.listNote}</Notice>}
@@ -90,7 +90,7 @@ function FieldsEditor({ kind, kindKey, env, saved, legacy, store, onClose }: { k
   return <>
     <Modal eyebrow={area} title={`Edit the fields of ${kindMany[kindKey]}`} wide onClose={onClose}>
       <form onSubmit={(event) => { event.preventDefault(); if (preview.report && deletesData(preview.report)) setConfirm(preview.report); else save() }}>
-        <p className="muted">The order here is the order of the Record pop-up, Change…, the columns of the page{kindKey === 'risks' ? ' and the Risks slide' : ''}. Up to {maxFields} fields. The title{spec.statuses ? ' and the Status (Stopped stays)' : ' and the Status (Open and Closed stay)'} are core fields: renamed, moved, given more values — never removed.</p>
+        <p className="muted">The order here is the order of the Record pop-up, Change…, the columns of the page{kindKey === 'risks' ? ' and the Risks slide' : ''}. Up to {maxFields} fields. The title{spec.statuses ? ' and the Status (Stopped stays)' : ' and the Status (Open and Closed stay)'} are core fields: renamed, moved, given more values — never removed. For a field worked out from the others, use Column options → Formula columns… on the table of the page.</p>
         <div className="azure-table"><table className="epic-fields record-fields">
           <thead><tr><th>Field</th><th>Type</th><th>Shown</th><th>Values</th><th>Actions</th></tr></thead>
           <tbody>{fields.map((field, at) => <tr key={field.key}>
@@ -175,7 +175,7 @@ function FieldEditor({ kind, field, isNew, others, missing, area, onClose, onDon
             {missing.map((key) => <option key={key} value={`builtin:${key}`}>Built-in: {builtInField(spec, key).label}</option>)}
           </select>
         </label>
-        <small>Text: one line. Long text: paragraphs. Fixed dropdown: only its values. Adaptive dropdown: its values, or a person types a new one, which everyone is offered afterwards. Assigned To: a person of the team. The type cannot be changed later.</small></>
+        <small>Fixed dropdown: only its values. Adaptive dropdown: people can add values. The type cannot be changed later.</small></>
         : typeChangeable(draft.key) ? <><label>Type
           <select value={draft.type} onChange={(event) => { const { values: _list, ...rest } = draft; const type = event.target.value as FieldType; setDraft({ ...rest, type, ...(type === 'adaptive' ? { values: draft.values ?? [] } : {}) }) }}>
             {(['text', 'adaptive'] as const).map((type) => <option key={type} value={type}>{typeLabel[type]}</option>)}
@@ -244,7 +244,7 @@ function PasteValues({ area, field, values, onClose, onDone }: { area: string; f
       <label><span className="field-label">Values and examples<RequiredMark /></span>
         <textarea rows={10} required value={text} onChange={(event) => setText(event.target.value)} />
       </label>
-      <small>One value per line: a table copied from Excel or Word, a Markdown table (its header and number column are skipped), or “Value — Examples”. A value already in the list gets the examples pasted; nothing is removed.</small>
+      <small>One value per line, or a table from Excel, Word or Markdown. Nothing is removed.</small>
       {pasted.length > 0 && <p role="status" className="muted">{pasted.length} value{pasted.length === 1 ? '' : 's'}: {merged.added} new, {merged.updated} examples updated</p>}
       <div className="modal-actions">
         <WriteBlocked reason={why} />

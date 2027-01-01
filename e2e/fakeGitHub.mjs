@@ -6,11 +6,12 @@
 // Nothing leaves the process. As GitHub, a file above `largeAbove` bytes (1 MB)
 // is answered in the JSON form with `encoding: "none"` and no content; the raw media type and the blob API give its text.
 import { createHash } from 'node:crypto'
+import { dueMonth } from '../src/pulseSnapshot.ts'
 
 const sha1 = (text) => createHash('sha1').update(text).digest('hex')
 const json = (status, body) => ({ status, body })
 
-export function fakeGitHub({ owner = 'example', repo = 'storage', files = {}, branch = 'main', refuseBranches = false, graphql = true, delay = 0, largeAbove = 1024 * 1024 } = {}) {
+export function fakeGitHub({ owner = 'example', repo = 'storage', files = {}, branch = 'main', refuseBranches = false, graphql = true, delay = 0, largeAbove = 1024 * 1024, monthlySnapshot = false, clock = null } = {}) {
   const blobShas = new Map()
   const blobs = new Map()
   const blobSha = (text) => {
@@ -38,12 +39,14 @@ export function fakeGitHub({ owner = 'example', repo = 'storage', files = {}, br
     return sha
   }
   let counter = 0
+  // GitHub's own clock: `clock()` in milliseconds when given, else one second later for every commit.
+  const when = () => new Date(clock ? clock() : Date.UTC(2026, 10, 23, 8, 0, counter)).toISOString()
   const commits = new Map()
   const history = []
   const heads = {}
   function commit(branchName, map, message, parent, author = 'someone') {
     const sha = sha1(`commit ${++counter} ${message}`)
-    commits.set(sha, { map: { ...map }, tree: treeOf(map, ''), parent, message, author, date: new Date(Date.UTC(2026, 10, 23, 8, 0, counter)).toISOString() })
+    commits.set(sha, { map: { ...map }, tree: treeOf(map, ''), parent, message, author, date: when() })
     return sha
   }
   function setBranch(name, sha, changed) {
@@ -108,7 +111,7 @@ export function fakeGitHub({ owner = 'example', repo = 'storage', files = {}, br
       if (method === 'PUT') {
         if (!body.sha && exists) return json(422, { message: 'Invalid request. "sha" wasn\'t supplied.' })
         if (body.sha && (!exists || blobSha(map[file]) !== body.sha)) return json(409, { message: `${file} does not match ${body.sha}` })
-        map[file] = Buffer.from(body.content, 'base64').toString()
+        map[file] = /\.jpg$/.test(file) ? Buffer.from(body.content, 'base64') : Buffer.from(body.content, 'base64').toString()
         write(name, map, body.message, [file])
         return json(exists ? 200 : 201, { content: { sha: blobSha(map[file]), path: file }, commit: { sha: heads[name], html_url: `https://github.com/${owner}/${repo}/commit/${heads[name]}` } })
       }
@@ -152,8 +155,8 @@ export function fakeGitHub({ owner = 'example', repo = 'storage', files = {}, br
       const tree = trees.get(body.tree)
       if (!tree) return json(422, { message: 'Tree not found' })
       const sha = sha1(`commit ${++counter} ${body.message}`)
-      commits.set(sha, { map: { ...tree.map }, tree: body.tree, parent: body.parents[0], message: body.message, date: new Date(Date.UTC(2026, 10, 23, 8, 0, counter)).toISOString() })
-      return json(201, { sha, html_url: `https://github.com/${owner}/${repo}/commit/${sha}` })
+      commits.set(sha, { map: { ...tree.map }, tree: body.tree, parent: body.parents[0], message: body.message, date: when() })
+      return json(201, { sha, committer: { date: commits.get(sha).date }, html_url: `https://github.com/${owner}/${repo}/commit/${sha}` })
     }
     const blobRead = /^\/git\/blobs\/([0-9a-f]{40})$/.exec(rest)
     if (blobRead && method === 'GET' && /raw/.test(accept)) return blobs.has(blobRead[1]) ? { status: 200, body: blobs.get(blobRead[1]), raw: true } : json(404, { message: 'Not Found' })
@@ -169,6 +172,9 @@ export function fakeGitHub({ owner = 'example', repo = 'storage', files = {}, br
     return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
   }
   // As a Playwright route handler (E2E): every call to api.github.com.
-  const route = (route) => { const request = route.request(); const { status, body, raw } = handle(request.method(), request.url(), request.postData(), request.headers().accept ?? ''); return route.fulfill({ status, contentType: raw ? 'text/plain' : 'application/json', body: raw ? body : JSON.stringify(body) }) }
+  // PSN-01: in the browser the month's Pulse Check snapshot counts as saved, so the app writes none by itself in the middle
+  // of another scenario; pulse-snapshots.e2e (monthlySnapshot: true) checks that save.
+  const saved = `${dueMonth(new Date().toISOString())}.json`
+  const route = (route) => { const request = route.request(); if (!monthlySnapshot && request.method() === 'GET' && /\/contents\/pulse-snapshots\?/.test(request.url())) return route.fulfill({ json: [{ type: 'file', name: saved, path: `pulse-snapshots/${saved}`, sha: 'saved' }] }); const { status, body, raw } = handle(request.method(), request.url(), request.postData(), request.headers().accept ?? ''); return route.fulfill({ status, contentType: raw ? 'text/plain' : 'application/json', body: raw ? body : JSON.stringify(body) }) }
   return { ...state, handle, fetch: fetchImpl, route, read: (path, name = branch) => state.files(name)?.[path] ?? null, put: (path, text, name = branch, message = `set ${path}`, author) => { const map = { ...state.files(name) }; if (text == null) delete map[path]; else map[path] = text; write(name, map, message, [path], author) } }
 }

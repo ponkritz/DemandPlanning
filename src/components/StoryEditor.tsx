@@ -4,10 +4,12 @@ import { addUserStory, readAzureIterations, todaysIterationPairs, futureIteratio
 import { Modal, RequiredLegend, RequiredMark } from './ui'
 import { PersonPicker } from './PersonPicker'
 import { assignablePeople } from '../myWork'
+import { askConfirm } from '../confirm'
 import { runInBackground } from '../backgroundJobs'
 import { useEpicSetupFile } from '../useEpicSetup'
 import { useMyStoryTemplates } from '../useMyStoryTemplates'
 import { StoryTemplatePick } from './StoryTemplatePick'
+import { replaceQuestion, templateReplaces } from '../myStoryTemplates'
 
 // ＋ User Story under a Feature (Backlogs and My Tasks [Board]), kept minimal: the title, the Feature it goes under (can
 // be changed), one row with Assigned to, Sprint, Story Points and Priority, then Description and Acceptance criteria;
@@ -63,9 +65,24 @@ export function StoryEditor({ feature: initial, items, config, savedPat = '', me
     finally { setIterationLoading(false) }
   }
 
+  // STT-07: a template fills the title and description; what was typed there is replaced only after a question.
+  const [filled, setFilled] = useState<{ title: string; description: string } | null>(null)
+  async function pickTemplate(story: { title: string; description: string }) {
+    const typed = templateReplaces({ title, description }, filled)
+    if (typed && !(await askConfirm({ ...replaceQuestion(typed), eyebrow: 'NEW USER STORY' }))) return
+    setTitle(story.title); setDescription(story.description); setFilled(story)
+  }
+  // A title the template filled with the Feature's name follows the Feature chosen; a title typed since stays.
+  function changeFeature(next: AzureWorkItem) {
+    if (filled && title === filled.title && feature.title.trim() && title.includes(feature.title.trim())) { const renamed = title.split(feature.title.trim()).join(next.title.trim()).slice(0, 255); setTitle(renamed); setFilled({ ...filled, title: renamed }) }
+    setFeature(next)
+  }
+
   function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (submitting.current) return
+    const open = /\{[^{}]+\}/.exec(title)
+    if (open) { setError(`Replace ${open[0]} in the title first: it is a placeholder of the template.`); return }
     const token = pat || savedPat
     const points = storyPoints.trim() ? Number(storyPoints) : undefined
     if (points != null && !validStoryPoints(points)) { setError('Story Points must be a number from 0 to 1,000.'); return }
@@ -95,9 +112,9 @@ export function StoryEditor({ feature: initial, items, config, savedPat = '', me
 
   return <Modal title="New User Story" eyebrow="AZURE DEVOPS WRITE" onClose={onClose}><form onSubmit={save} className="nf-form story-form">
     <RequiredLegend />
-    <StoryTemplatePick shared={epicFile} mine={mine.templates} epicId={feature.parentId} featureTitle={feature.title} onPick={(story) => { setTitle(story.title); setDescription(story.description) }} />
+    <StoryTemplatePick shared={epicFile} mine={mine.templates} epicId={feature.parentId} featureTitle={feature.title} onPick={(story) => void pickTemplate(story)} />
     <input className="nf-title" aria-label="User Story title" required maxLength={255} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="User Story title" autoFocus />
-    <label className="story-parent">Under Feature<select value={feature.key} onChange={(event) => setFeature(features.find((item) => item.key === event.target.value) ?? feature)}>{features.map((item) => <option value={item.key} key={item.key}>#{item.id} · {item.title}</option>)}</select></label>
+    <label className="story-parent">Under Feature<select value={feature.key} onChange={(event) => changeFeature(features.find((item) => item.key === event.target.value) ?? feature)}>{features.map((item) => <option value={item.key} key={item.key}>#{item.id} · {item.title}</option>)}</select></label>
     <div className="story-row">
       <label>Assigned to{canChoose ? <PersonPicker label="Assigned to" value={assigneeName} people={people.filter((person) => person.email !== me).map((person) => person.name)} onChange={setAssigneeName} meLabel={me ? `Me (${me})` : 'Choose a person…'} /> : <span className="nf-value" title={me}>{me || 'Read your work email from your token (My settings)'}</span>}</label>
       <label><span className="field-label">Sprint<RequiredMark /></span><select aria-label="PI / Sprint schedule" required value={sprintPath} onChange={(event) => setSprintPath(event.target.value)} disabled={iterationLoading}><option value="">{iterationLoading ? 'Loading…' : pairs.length + futurePairs.length ? 'Select a Sprint' : 'Load the schedule ↻'}</option>{pairs.length > 0 && <optgroup label="Current">{pairs.map((pair) => <option key={pair.sprint.path} value={pair.sprint.path}>{pairLabel(pair)}</option>)}</optgroup>}{futurePairs.length > 0 && <optgroup label="Future">{futurePairs.map((pair) => <option key={pair.sprint.path} value={pair.sprint.path}>{pairLabel(pair)}</option>)}</optgroup>}</select>

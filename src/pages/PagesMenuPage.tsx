@@ -197,14 +197,15 @@ export function PagesMenuPage({ git, store, menu, viewer, onOpen, onAddPage, dup
       {git.connected && <button type="button" className="ghost" onClick={() => { void menu.reload(); void store.reload() }}>↻ Reload from Git</button>}
     </>}>
     {gitReason && <Notice tone={git.isSample ? 'warning' : 'info'}>{gitReason}</Notice>}
+    {!gitReason && <WriteBlocked reason={addReason === groupsReason ? addReason : [addReason && `＋ Add page: ${addReason}`, groupsReason && `＋ New group: ${groupsReason}`].filter(Boolean).join(' ')} />}
     {menu.error && <Notice tone="error">Pages & menu: {menu.error} The menu last read is kept.</Notice>}
     {store.errors.map((entry) => <Notice key={entry} tone="error">On-Demand: {entry}</Notice>)}
     {store.fileWarnings.map((entry) => <Notice key={entry} tone="warning" className="pgb-file-warning">On-Demand: {entry}</Notice>)}
     {store.pages.filter((page) => store.copies(page.id).length).map((page) => <OlderCopies key={page.id} store={store} git={git} viewer={viewer} id={page.id} name={page.name} />)}
     {error && <Notice tone="error">{error}</Notice>}
-    {duplicates.length > 0 && <Notice tone="warning" className="pgb-duplicates"><p><strong>Pages with the same name:</strong> {duplicates.map((set) => `“${set[0].name}” (${set.map((entry) => entry.group).join(', ')})`).join('; ')}. Both pages are kept and the menu shows each with its group; rename one with Edit so everyone can tell them apart.</p></Notice>}
+    {duplicates.length > 0 && <Notice tone="warning" className="pgb-duplicates"><p><strong>Pages with the same name:</strong> {duplicates.map((set) => `“${set[0].name}” (${set.map((entry) => entry.group).join(', ')})`).join('; ')}. Rename one with Edit.</p></Notice>}
     <SaveQueueStatus state={menu.queue} onRetry={() => void menu.retry()} />
-    <Panel eyebrow="PAGES & MENU" title="Your rights here" info={<>A <strong>Tool Owner</strong> (the role right “Manage pages and menu groups”) creates, renames, reorders, configures and removes groups — built-in groups only configured — and adds, moves, hides, shows and deletes any page. A <strong>group co-owner</strong>, while the group accepts added pages, adds, renames, reorders, hides and shows the group’s pages (only a Tool Owner deletes a page), names their co-owners, sets them up and edits their rows. A <strong>page co-owner</strong> sets up that page, edits its rows and hides or shows it. A hidden page leaves the menu, Home and search for everyone; its data stays in Git and dashboards keep reading it. The role rights “Set up On-Demand pages” and “Edit On-Demand data (rows)” apply to every such page. Saved in Git as {menu.path} (a page added from this version on as on-demand/&lt;page name&gt;--&lt;page id&gt;.json, moved with its name; a page from before keeps on-demand/&lt;page id&gt;.json for good); two saves at the same time are merged group by group and page by page.{menu.history && <> <a href={menu.history} target="_blank" rel="noreferrer">History in GitHub</a></>}</>}>
+    <Panel eyebrow="PAGES & MENU" title="Your rights here" info={<><ul><li>A <strong>Tool Owner</strong> manages every group and page.</li><li>A <strong>group co-owner</strong> adds, sets up, orders and hides the pages of the group. Only a Tool Owner deletes a page.</li><li>A <strong>page co-owner</strong> sets up the page, edits its rows, and hides or shows it.</li><li>A hidden page leaves the menu, Home and search. Its data stays.</li></ul>{menu.history && <> <a href={menu.history} target="_blank" rel="noreferrer">History in GitHub</a></>}</>}>
       <SettingsSummary rows={[
         ['Groups', viewer.readOnly ? 'Read only (the access roles are not loaded).' : viewer.manager ? 'You manage every group and page (Tool Owner).' : 'View only: a Tool Owner changes the groups.'],
         ['Groups you co-own', ownGroups.join(', ')],
@@ -212,22 +213,22 @@ export function PagesMenuPage({ git, store, menu, viewer, onOpen, onAddPage, dup
         ['Your work email', viewer.email || 'Not set: ownership is matched by the work email in My settings.'],
       ]} />
     </Panel>
-    <TablePanel className="pgb-groups" eyebrow="PAGES & MENU" title="Menu groups" detail="The groups in menu order: ↑ ↓ move any group, built-in ones too; Admin is always last. Built-in groups keep their name (My Playground can be renamed)."
-      info="Order: the group's place in the menu, on Home and in search, for everyone. Until a group is moved, groups of your own follow On-Demand. Accepts added pages: whether pages can be added to (or moved into) the group. Co-owners: people who manage the group’s pages. A group of your own can be removed only when it holds no page."
+    <TablePanel className="pgb-groups" eyebrow="PAGES & MENU" title="Menu groups" detail="In menu order. ↑ ↓ move a group; Admin stays last."
+      info="Accepts added pages: pages can be added to the group. Co-owners manage its pages. Only an empty group of your own can be removed."
       action={<button type="button" className="ghost" disabled={Boolean(groupsReason) || !hasGroupOrder(layout)} title={groupsReason || (!hasGroupOrder(layout) ? 'The groups are in the default order.' : undefined)} onClick={() => changeLayout((current) => resetGroupOrder(current), 'Default group order', 'Pages & menu: put the groups back in the default order')}>Restore the default order</button>}>
       <WriteBlocked reason={groupsReason && !gitReason ? groupsReason : ''} />
       <DataTable id="pages-menu:groups" columns={groupColumns} rows={[...sortRows(groups, groupColumns, groupSort), ...removedRows]} rowKey={(group) => group.id} exportName="Menu groups" status={`${groups.length} of ${groups.length} groups`} sort={groupSort} onSort={setGroupSort}
         toolbar={groupsSorted && <SortByOrder onClick={() => setGroupSort(null)} />} />
     </TablePanel>
     <TablePanel className="pgb-pages" eyebrow="PAGES & MENU" title="Pages" detail="Each group's pages in menu order: the pages of the tool first, then the added pages; a tab is listed under its page."
-      info="↑ ↓ move a page within its group: the pages of the tool among themselves (Tool Owner), the added pages among themselves (Tool Owner and the group's co-owners). A tab page is not in the menu: it is shown on its page (Tool Validations, or the added page), whose tabs set its order. Edit… on a page of the tool changes its group, its name in the menu or hides it (Tool Owner); Restore the default pages puts every page of the tool back."
+      info="↑ ↓ move a page in its group. Edit… changes its group or name, or hides it. Tab pages show on their own page. Restore the default pages puts built-in pages back."
       action={<button type="button" className="ghost" disabled={Boolean(groupsReason) || !hasBuiltInEdits(layout)} title={groupsReason || (!hasBuiltInEdits(layout) ? 'Every page of the tool is in its own group, with its own name, shown.' : undefined)} onClick={() => changeLayout((current) => resetBuiltInPages(current), 'Default pages of the tool', 'Pages & menu: put the pages of the tool back in their own groups')}>Restore the default pages</button>}>
       <WriteBlocked reason={pageRowsReason && !gitReason ? pageRowsReason : ''} />
       <DataTable id="pages-menu:pages" columns={pageColumns} rows={sortRows(rows, pageColumns, pageSort)} rowKey={(row) => row.key} exportName="Pages" status={`${addedRows.length} of ${addedRows.length} added page${addedRows.length === 1 ? '' : 's'}; ${rows.length - addedRows.length} of the tool`} sort={pageSort} onSort={setPageSort}
         toolbar={pagesSorted && <SortByOrder onClick={() => setPageSort(null)} />} />
     </TablePanel>
     <Panel className="pgb-row-locks" eyebrow="PAGES & MENU" title="Row locks" action={<button type="button" className="ghost" disabled={Boolean(timeoutReason)} title={timeoutReason || undefined} onClick={() => setTimeoutOpen(true)}>Change…</button>}
-      info={<>On a table page converted to row files, Edit takes the row’s lock: others see who is editing and cannot edit that row; viewing, other rows, adding rows, Insights and dashboards never wait. After this many minutes without activity the edit is closed (a warning comes 2 minutes before), its unsaved values are kept as a draft in that browser for one day, and the lock is released. A Tool Owner or the page’s co-owners can release a stuck lock in the row’s drawer. Saved in Git as row-locks.json for everyone.{git.rowLocksHistory && <> <a href={git.rowLocksHistory} target="_blank" rel="noreferrer">History in GitHub</a></>}</>}>
+      info={<>Edit locks the row for others; viewing and other rows never wait. After this many minutes without activity the edit closes (with a warning 2 minutes before). Unsaved values stay as a draft in that browser for one day. A Tool Owner or co-owner can release a stuck lock in the row’s drawer.{git.rowLocksHistory && <> <a href={git.rowLocksHistory} target="_blank" rel="noreferrer">History in GitHub</a></>}</>}>
       <WriteBlocked reason={timeoutReason && !gitReason ? timeoutReason : ''} />
       <SettingsSummary rows={[
         ['Inactivity timeout', `${store.lockSettings.timeoutMinutes} minute${store.lockSettings.timeoutMinutes === 1 ? '' : 's'}`],
@@ -260,7 +261,7 @@ export function PagesMenuPage({ git, store, menu, viewer, onOpen, onAddPage, dup
     }} />}
     {pageDialog && <EditPageDialog viewer={viewer} layout={layout} page={pageDialog} pending={store.pending(pageDialog.id).length > 0} onCancel={() => setPageDialog(null)} onSave={async (edit: PageEdit) => {
       const stored = store.pages.find((entry) => entry.id === pageDialog.id) ?? pageDialog
-      if (edit.name.trim() !== stored.name || edit.description.trim() !== stored.description) {
+      if (edit.name.trim() !== stored.name.trim() || edit.description.trim() !== stored.description.trim()) {
         const saved = await store.save(renamePage(stored, edit.name, edit.description), `Pages & menu: rename ${stored.name} to ${edit.name.trim()}`)
         recordJob(`pages:${stored.id}`, `Rename page · ${stored.name}`, { text: `${outcomeText(saved)} ${store.filePath(stored.id)}` })
       }
@@ -275,9 +276,12 @@ export function PagesMenuPage({ git, store, menu, viewer, onOpen, onAddPage, dup
       const path = store.filePath(removing.id), blocks = git.dashboardPathOf(removing.id)
       await store.remove(removing.id, `Pages & menu: delete the page ${removing.name} (${removing.rows.length} rows)`)
       // DSH-01: a Dashboard page's blocks (dashboards/<page-id>.json) go with it.
-      const dashboard = isDashboard(layout, removing.id) && await git.removeDashboard(removing.id, `Pages & menu: remove the dashboard ${removing.name}`)
-      recordJob(`pages:${removing.id}`, `Delete page · ${removing.name}`, { text: `Deleted ${path}${dashboard ? ` and ${blocks}` : ` with its ${removing.rows.length} row${removing.rows.length === 1 ? '' : 's'}`}; its history stays in GitHub.` })
-      if (layout.pages[removing.id]) await saveLayout(removePlacement(layout, removing.id), `Remove page · ${removing.name}`, `Pages & menu: remove the page ${removing.name}`)
+      const text = (failure: unknown) => failure instanceof Error ? failure.message : String(failure)
+      let blocksLeft = ''
+      const dashboard = isDashboard(layout, removing.id) && await git.removeDashboard(removing.id, `Pages & menu: remove the dashboard ${removing.name}`).catch((failure: unknown) => { blocksLeft = text(failure); return false })
+      recordJob(`pages:${removing.id}`, `Delete page · ${removing.name}`, { text: `Deleted ${path}${dashboard ? ` and ${blocks}` : ` with its ${removing.rows.length} row${removing.rows.length === 1 ? '' : 's'}`}; its history stays in GitHub.${blocksLeft ? ` Not deleted: ${blocks} (${blocksLeft}).` : ''}`, ...(blocksLeft ? { failed: true } : {}) })
+      // The page is gone: a failure here is reported, not shown as a page that could not be deleted.
+      if (layout.pages[removing.id]) await saveLayout(removePlacement(layout, removing.id), `Remove page · ${removing.name}`, `Pages & menu: remove the page ${removing.name}`).catch((failure: unknown) => recordJob(`pages:${removing.id}:menu`, `Remove from the menu · ${removing.name}`, { text: `The page is deleted, but its place in menu-layout.json is not: ${text(failure)}`, failed: true }))
       setRemoving(null)
     }} />}
     {builtInDialog && <BuiltInPageDialog page={builtInDialog} layout={layout} otherNames={store.pages.map((page) => page.name)} onCancel={() => setBuiltInDialog(null)} onSave={async (change) => {
@@ -327,7 +331,7 @@ function RemoveGroupDialog({ group, onCancel, onRemove }: { group: MenuGroup; on
     <form onSubmit={(event) => { event.preventDefault(); void remove() }}>
       {group.builtIn
         ? <><p>Remove the built-in group <strong>{group.name}</strong> from the menu, for everyone? It holds no added page; it is no longer offered on Home, in the menu, in Customize menu or in ＋ Add page.{group.owners.length ? ` Its ${group.owners.length} co-owner${group.owners.length === 1 ? ' is' : 's are'} kept and count again once it is restored.` : ''}</p>
-          {group.id === 'other-views' && <p className="muted">The connections and exports listed there stay set up: open them from Admin → Streams (their views) and from their links; pinned entries keep working.</p>}
+          {group.id === 'other-views' && <p className="muted">Its connections and exports stay: open them from Admin → Streams.</p>}
           <p className="muted">Restore puts it back (Menu groups lists it as Removed).</p></>
         : <p>Remove the group <strong>{group.name}</strong> from the menu, for everyone? It holds no page{group.owners.length ? `; its ${group.owners.length} co-owner${group.owners.length === 1 ? '' : 's'} lose${group.owners.length === 1 ? 's' : ''} it` : ''}.</p>}
       {error && <Notice tone="error">{error}</Notice>}
@@ -350,7 +354,7 @@ function TimeoutDialog({ minutes, onCancel, onSave }: { minutes: number; onCance
   return <Modal eyebrow="PAGES & MENU · ROW LOCKS" title="Row lock timeout" onClose={() => { if (!busy) onCancel() }}>
     <form onSubmit={(event) => { event.preventDefault(); void submit() }}>
       <RequiredLegend />
-      <label><span className="field-label">Inactivity timeout (minutes)<RequiredMark /></span><input type="number" min={minTimeoutMinutes} max={maxTimeoutMinutes} step={1} required value={value} onChange={(event) => { setValue(event.target.value); setError('') }} /><small>An edit holding a row’s lock is closed after this many minutes without activity; its unsaved values are kept as a draft in that browser for one day. {minTimeoutMinutes} to {maxTimeoutMinutes}; 15 by default.</small></label>
+      <label><span className="field-label">Inactivity timeout (minutes)<RequiredMark /></span><input type="number" min={minTimeoutMinutes} max={maxTimeoutMinutes} step={1} required value={value} onChange={(event) => { setValue(event.target.value); setError('') }} /><small>Closes an idle edit. Unsaved values stay as a draft for one day. {minTimeoutMinutes} to {maxTimeoutMinutes}; 15 by default.</small></label>
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions"><button type="button" className="ghost" disabled={busy} onClick={onCancel}>Cancel</button><button className="primary" disabled={busy}>{busy ? 'Saving to Git…' : 'Save to Git'}</button></div>
     </form>

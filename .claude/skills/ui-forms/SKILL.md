@@ -7,7 +7,7 @@ description: How to build forms in the Demand Planning app — shared settings a
 
 ## Building blocks
 
-- `SettingsSummary` — `src/components/ui.tsx` (`rows: [label, value][]`; empty values show "—"; a row may add its own action as a third element — the **Edit…** of one setting, named "Edit <setting>…")
+- `SettingsSummary` — `src/components/ui.tsx` (a list, one line per setting, never blocks side by side, UI-90; `rows: [label, value][]`; empty values show "—"; a row may add its own action as a third element — the **Edit…** of one setting, named "Edit <setting>…")
 - `Modal` — `src/components/ui.tsx` (the editor of shared settings; see `ui-popups`)
 - `Notice` — `src/components/ui.tsx` (`tone="error"` above the buttons)
 - `WriteBlocked` — `src/components/ui.tsx` (the visible reason line; renders nothing when the reason is empty)

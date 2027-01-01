@@ -1,6 +1,9 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { infoText, navigate, openPage, rolesFile, startApp, text } from './helpers.mjs'
+const running = ` · ${new Date().toLocaleString('en', { month: 'short', year: 'numeric', timeZone: 'UTC' })} is not finished`
+// The note is there for Q1 only while today is in Q1.
+const runningQ1 = new Date().getUTCMonth() < 3 ? running : ''
 
 // The Insights tab's filter row (OND-50…OND-56) against a mocked GitHub: the owner sets up a period on Found on and a
 // Category filter with Filters… (saved to Git with the page); the viewer narrows to a quarter and a value — every chart
@@ -82,7 +85,7 @@ async function openInsights(page) {
 // Tick options of a MultiSelect of the filter row, then close its list.
 async function tick(page, label, options) {
   await row(page).getByRole('button', { name: new RegExp(`^${label}:`) }).click()
-  const list = page.getByRole('listbox', { name: label })
+  const list = page.getByRole('group', { name: label })
   for (const option of options) await list.getByRole('checkbox', { name: option, exact: true }).check()
   await page.keyboard.press('Escape')
   await list.waitFor({ state: 'detached' })
@@ -115,13 +118,13 @@ test('TC-OND-40: the owner sets up a period and a Category filter; the viewer na
   assert.equal(saved().data.insights.length, 2, 'the charts are kept')
 
   // OND-53: the current year to start with — the row without a date and last year's left out.
-  await scope(page).filter({ hasText: `Period on Found on: ${year} (whole year) · 6 of 8 rows counted (1 without a date in Found on left out).` }).waitFor()
+  await scope(page).filter({ hasText: `Period on Found on: ${year} (whole year)${running} · 6 of 8 rows counted (1 without a date in Found on left out).` }).waitFor()
   assert.equal(await kpi(page), '6')
 
   // OND-54: Q1 and Scrap — every chart, its Table view and the drill-down follow.
   await tick(page, 'Quarter', ['Q1'])
   await tick(page, 'Category', ['Scrap'])
-  await scope(page).filter({ hasText: `Period on Found on: Q1 ${year} · Category: Scrap · 2 of 8 rows counted (1 without a date in Found on left out).` }).waitFor()
+  await scope(page).filter({ hasText: `Period on Found on: Q1 ${year}${runningQ1} · Category: Scrap · 2 of 8 rows counted.` }).waitFor()
   assert.equal(await kpi(page), '2')
   assert.match(await bars(page), /^Cost by category: Scrap 1,000$/)
   const bar = panel(page, 'Cost by category')
@@ -140,13 +143,13 @@ test('TC-OND-40: the owner sets up a period and a Category filter; the viewer na
   await page.reload()
   await page.locator('.sidebar nav').waitFor()
   await openInsights(page)
-  await scope(page).filter({ hasText: `Q1 ${year} · Category: Scrap · 2 of 8 rows counted` }).waitFor()
+  await scope(page).filter({ hasText: `Q1 ${year}${runningQ1} · Category: Scrap · 2 of 8 rows counted` }).waitFor()
   assert.equal(await kpi(page), '2')
   assert.equal(writes.filter((write) => write.path === 'on-demand/conq.json').length, pageWrites, 'a viewer’s choice is not written into the page')
 
   // Reset filters: the current year, no filter.
   await row(page).getByRole('button', { name: 'Reset filters' }).click()
-  await scope(page).filter({ hasText: `Period on Found on: ${year} (whole year) · 6 of 8 rows counted` }).waitFor()
+  await scope(page).filter({ hasText: `Period on Found on: ${year} (whole year)${running} · 6 of 8 rows counted` }).waitFor()
   assert.equal(await row(page).getByRole('button', { name: 'Reset filters' }).isDisabled(), true)
   assert.equal(await kpi(page), '6')
   assert.deepEqual(errors.filter((entry) => !/401|Unauthorized/.test(entry)), [])
@@ -160,6 +163,10 @@ test('TC-OND-45: a viewer without the setup right sees Filters… disabled with 
   const button = page.getByRole('button', { name: 'Filters…' })
   assert.equal(await button.isDisabled(), true)
   assert.match(await button.getAttribute('title'), /Your role does not allow “Set up On-Demand pages/)
+  // KB-418: the filters have the whole row, so they stand on one line; the text of what applies is under them.
+  const bar = await row(page).boundingBox(), said = await scope(page).boundingBox()
+  assert.ok(bar.height < 60 && said.y >= bar.y + bar.height, `one line of filters (${bar.height} px), the text below`)
+  assert.ok(await row(page).getByText('Year', { exact: true }).isVisible())
   // A filter on a removed column is left out with a note; the rest of the row works.
   await page.locator('.notice', { hasText: 'Filter row: A filter’s column is no longer on the page (removed): the filter is left out.' }).waitFor()
   await tick(page, 'Category', ['Rework'])

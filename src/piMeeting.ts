@@ -20,6 +20,7 @@ import { piText } from './piReviewPost.ts'
 import { piName } from './myWork.ts'
 import { formatDate, formatDateTime, formatShortDate, formatInteger, formatNumber } from './format.ts'
 import { shownDateOf } from './azureDevOps.ts'
+import { closedOn } from './closedOn.ts'
 import type { AzureWorkItem } from './domain'
 import { assigneeOf, comparePeople, displayName, epicWithId, hasTag, lines, plural, text, unassigned, unknown as unknownName } from './piMeetingText.ts'
 import { cellOf, clampClass, columnGap, columns, columnWidth, contentWidth, fixed, flowSlides, gap, headLine, maxClamp, padBottom, padTop, padX, paragraph, pointList, pointsOf, rowLine, section, sectionOf, slideHeight, slideWidth, table, tileHeight, tiles, titleAttr, titleCut, titleFont, titleLineHeight, titleLines, widthStyle, wrapLines, type Block, type Cell } from './piMeetingLayout.ts'
@@ -105,7 +106,8 @@ export interface ExtraSlide { after: SlideKind | 'end'; slide: Slide }
 // and Struggles per person (themeFeaturesOf); every other slide, count and list stays without them.
 // PIR-409: everyFeature — Preview My PI Presentation (piMyPresentation.ts): every reviewed Feature gets its slide (also one
 // reviewed offline), each showing its Learnings and its Struggles; never set by the meeting builds.
-export interface Meeting { extra?: readonly ExtraSlide[]; everyFeature?: boolean; insights?: MeetingInsights; conductedBy?: string; tools?: MeetingTools | 'not-read'; toolsNote?: string; risks?: MeetingRisk[] | 'not-read'; risksNote?: string; risksOrdered?: boolean; risksHidden?: ('description' | 'features')[]; risksFields?: MeetingRiskField[]; risksTitle?: string; risksMore?: string[]; pi: string; builtAt: string; builtBy: string; start: string; features: MeetingFeature[]; themeOnly?: MeetingFeature[]; exec?: MeetingExec; settings?: MeetingSettings; team?: string; owners?: Record<string, string>; streamOwners?: Record<string, string>; arrangement?: MeetingArrangement; only?: readonly SlideKind[]; scrumMasters?: string[] }
+// PIR-93: uncheckedMoves — how many Features now in a later PI were not checked for a move out of this one (left out).
+export interface Meeting { extra?: readonly ExtraSlide[]; everyFeature?: boolean; uncheckedMoves?: number; insights?: MeetingInsights; conductedBy?: string; tools?: MeetingTools | 'not-read'; toolsNote?: string; risks?: MeetingRisk[] | 'not-read'; risksNote?: string; risksOrdered?: boolean; risksHidden?: ('description' | 'features')[]; risksFields?: MeetingRiskField[]; risksTitle?: string; risksMore?: string[]; pi: string; builtAt: string; builtBy: string; start: string; features: MeetingFeature[]; themeOnly?: MeetingFeature[]; exec?: MeetingExec; settings?: MeetingSettings; team?: string; owners?: Record<string, string>; streamOwners?: Record<string, string>; arrangement?: MeetingArrangement; only?: readonly SlideKind[]; scrumMasters?: string[] }
 
 
 export const meetingName = 'PI Review Meeting'
@@ -132,7 +134,7 @@ export function meetingFeatures(rows: readonly { item: AzureWorkItem; epic?: Azu
   return rows.map(({ item, epic, movedTo, wasIn }) => {
     const texts = featureTexts(item)
     const onHold = hasTag(item.tags, 'on hold')
-    const base = { ...(texts.description ? { description: texts.description } : {}), ...(texts.dod ? { dod: texts.dod } : {}), ...(onHold ? { onHold } : {}), id: item.id, title: item.title, epic: epic ? epic.title || `#${epic.id}` : '', ...(epic ? { epicId: epic.id } : {}), assignedTo: item.assignedTo, state: item.state, ...(item.closedDate ? { closedDate: item.closedDate } : {}), ...(item.createdDate ? { createdDate: item.createdDate } : {}), ...(isAdhocTask(item.tags ?? '') ? { adhoc: true } : {}), ...(movedTo ? { movedTo, wasIn: [...(wasIn ?? [])] } : {}) }
+    const base = { ...(texts.description ? { description: texts.description } : {}), ...(texts.dod ? { dod: texts.dod } : {}), ...(onHold ? { onHold } : {}), id: item.id, title: item.title, epic: epic ? epic.title || `#${epic.id}` : '', ...(epic ? { epicId: epic.id } : {}), assignedTo: item.assignedTo, state: item.state, ...(closedOn(item) ? { closedDate: closedOn(item) } : {}), ...(item.createdDate ? { createdDate: item.createdDate } : {}), ...(isAdhocTask(item.tags ?? '') ? { adhoc: true } : {}), ...(movedTo ? { movedTo, wasIn: [...(wasIn ?? [])] } : {}) }
     const entry = discussionOf(item.key)
     if (entry?.state === 'error') return { ...base, status: 'error', error: entry.error }
     if (entry?.state !== 'done') return { ...base, status: 'unread' }
@@ -223,6 +225,8 @@ export function conductedLine(meeting: Meeting): string {
   const shown = [page ? '' : fillPlaceholders(settingsOf(meeting).subtitle, meetingValues(meeting)), ...(page ? (['qms', 'author', 'dept', 'titleDate'] as const).map((key) => titleField(meeting, key)) : [])]
   return shown.some((value) => value.toLowerCase().includes(name.toLowerCase())) ? '' : `Conducted by ${name}`
 }
+// PIR-93: said on the first slide and on the Summary: the counts may be too low.
+const uncheckedText = (count: number) => `Not complete: ${plural(count, 'Feature', 'Features')} now in a later PI ${count === 1 ? 'was' : 'were'} not checked for a move out of this PI and ${count === 1 ? 'is' : 'are'} left out of every count.`
 const titleSlide = (meeting: Meeting): Slide[] => {
   const unread = meeting.features.filter((feature) => feature.status === 'unread' || feature.status === 'error').length
   const page = usesTitlePage(settingsOf(meeting))
@@ -232,8 +236,8 @@ const titleSlide = (meeting: Meeting): Slide[] => {
   const meta = page ? ([['Author', titleField(meeting, 'author')], ['Dept', titleField(meeting, 'dept')], ['Date', titleField(meeting, 'titleDate')]] as const).filter(([, value]) => value) : []
   const metaHtml = meta.length ? `<dl class="title-meta">${meta.map(([label, value]) => `<div><dt>${label}</dt><dd class="${clampClass(1)}"${titleAttr(value, wrapLines(value, contentWidth - 120, 18) > 1)}>${text(value)}</dd></div>`).join('')}</dl>\n` : ''
   return [{ kind: 'title', eyebrow: 'PI REVIEW', title: meetingSlideTitle(meeting), ...(page ? { titlePage: { org: titleField(meeting, 'orgName'), name: titleField(meeting, 'piTitle') } } : {}), body: `${subtitle ? clamped('lead subtitle', subtitle, 2, 20) : ''}${qms ? clamped('lead qms', qms, 2, 20) : ''}${metaHtml}${conducted ? clamped('lead conducted-by', conducted, 1, 20) : ''}
-${clamped('', `A snapshot of the PI reviews at that moment: it does not update. Only the comments headed “Feature Review for ${meeting.pi}” and written on or after ${formatDate(meeting.start)} (when PI Review starts) count.`, 3, 15)}${unread ? clamped('warning', `${plural(unread, 'Discussion was', 'Discussions were')} not read when it was built: ${unread === 1 ? 'that Feature is' : 'those Features are'} listed as not reviewed.`, 2, 15) : ''}
-${clamped('muted', 'Keys: → or Space next, ← back, Home first, End last, O the slide overview. Print: one 16:9 slide a page.', 2, 15)}` }]
+${clamped('', `A snapshot of the PI reviews at that moment: it does not update. Only the comments headed “Feature Review for ${meeting.pi}” and written on or after ${formatDate(meeting.start)} (when PI Review starts) count.`, 3, 15)}${meeting.uncheckedMoves ? clamped('warning', uncheckedText(meeting.uncheckedMoves), 2, 15) : ''}${unread ? clamped('warning', `${plural(unread, 'Discussion was', 'Discussions were')} not read when it was built: ${unread === 1 ? 'that Feature is' : 'those Features are'} listed as not reviewed.`, 2, 15) : ''}
+${clamped('muted keys', 'Keys: → or Space next, ← back, Home first, End last, O the slide overview. Print: one 16:9 slide a page.', 2, 15)}` }]
 }
 // PIR-203: whether a kind is in this deck — in its kinds (a scoped Review only its own), not hidden in the setup unless
 // shown again for this PI in Conduct (a person's section for the sections per person), and not hidden there as a whole.
@@ -259,7 +263,7 @@ const summarySlide = (meeting: Meeting): Slide[] => {
     // PIR-203: the texts name the Feature slides only while the sections per person are shown.
     { label: 'Discuss during Meeting', value: String(counts.discuss), detail: kindShown(meeting, 'team') ? 'one slide each, next' : '' },
     { label: 'Review Offline', value: String(counts.offline), detail: offlineDetail(counts, kindShown(meeting, 'team') ? 'listed, no Feature slide' : 'no Feature slide') },
-  ]), ...(counts.reviewed ? [] : [paragraph('muted', `No Feature has a review on or after ${formatDate(meeting.start)}.`)])])
+  ]), ...(meeting.uncheckedMoves ? [paragraph('warning', uncheckedText(meeting.uncheckedMoves))] : []), ...(counts.reviewed ? [] : [paragraph('muted', `No Feature has a review on or after ${formatDate(meeting.start)}.`)])])
 }
 const epicSlides = (meeting: Meeting): Slide[] => {
   // PM-21: a row per Epic by its ID (the executive slides' key, piMeetingData.ts), its title as the label — two Epics with

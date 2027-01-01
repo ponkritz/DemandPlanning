@@ -30,10 +30,12 @@ export function boardPeople(board: AzureWorkItem[]): { name: string; email: stri
   }
   return [...people.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
-// The email for what was typed or picked: an email as it is, "Name <email>", or a name on the board (case ignored).
+// The email for what was typed or picked: an email as it is, "Name <email>", or a name on the board (case ignored);
+// nothing for a name that several people have.
 export function personEmail(text: string, people: { name: string; email: string }[]): string {
   const value = text.trim()
   const inside = /<([^>]+)>\s*$/.exec(value)?.[1] ?? value
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inside)) return inside.toLowerCase()
-  return people.find((person) => person.name.toLowerCase() === value.toLowerCase())?.email ?? ''
+  const found = people.filter((person) => person.name.toLowerCase() === value.toLowerCase())
+  return found.length === 1 ? found[0].email : ''
 }

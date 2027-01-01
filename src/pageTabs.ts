@@ -82,6 +82,13 @@ export function movePageTab(tabs: PageTab[], id: string, by: -1 | 1): PageTab[] 
 }
 // The tab page's name (it is a page of its own: a data source of the dashboards, a row of Admin → Pages & menu).
 export const tabPageName = (host: string, tab: string) => `${host} · ${cleanTabName(tab)}`.slice(0, 80)
+// PGB-15: the name of a new tab page, free among the names in use: “… (2)” when another page (a removed tab's) has it.
+export function freeTabPageName(host: string, tab: string, taken: string[]): string {
+  const used = new Set(taken.map((name) => name.trim().replace(/\s+/g, ' ').toLowerCase()))
+  const name = tabPageName(host, tab)
+  if (!used.has(name.toLowerCase())) return name
+  for (let n = 2; ; n++) { const next = `${name.slice(0, 80 - ` (${n})`.length).trimEnd()} (${n})`; if (!used.has(next.toLowerCase())) return next }
+}
 // A list as Tabs… saves it: the draft's names checked one by one against the others.
 export function tabsListProblem(tabs: PageTab[], pageName: string): string {
   for (const tab of tabs) { const problem = tabNameProblem(tabs, tab.name, pageName, tab.id); if (problem) return problem }

@@ -1,4 +1,5 @@
 import { useContext, useId, useState, type ReactNode } from 'react'
+import { PrintAllContext } from '../printAll'
 import { ExportNoteContext } from '../exportNote'
 import { pairFactory, type ChartSize, type SizeSource } from '../chartSize'
 import { ChartPanel } from './ChartSize'
@@ -10,33 +11,36 @@ import { ChartCountInfo, InsightView } from './InsightCharts'
 import { NestedPivot } from './NestedPivot'
 import { SimpleTableFields, SimpleTableView } from './SimpleTable'
 import { EmptyState, Info, Metric, Modal, Notice, Pill, RequiredLegend, RequiredMark } from './ui'
-import { optionLabel, hasOptions, hiddenFigure, isHiddenFigure, insightKindOf as kindOf, narrativeError, type ColorPins, type InsightFilter, type InsightMeasure } from '../onDemand'
+import { optionLabel, hasOptions, hasSecond, hiddenFigure, isHiddenFigure, insightKindOf as kindOf, narrativeError, type ColorPins, type InsightFilter, type InsightMeasure } from '../onDemand'
 import { narrativeInfo } from '../narratives'
 import { NarrativeFields } from './NarrativeFields'
 import { EditorTabs } from './EditorTabs'
 import { coloredColumnOf, editorCounts, editorTabLabels, editorTabsFor, filterError, firstErrorTab, panelId, splitProblems, tabId, type EditorTab } from '../chartEditor'
 import { PivotFields } from './PivotFields'
-import { currencyText, formatShown, insightRules, isNestedPivot, withPivotFields, measureColumns, measuresFor, noneKey, noneLabel, secondLabel, valueText } from '../onDemandInsights'
-import { asInsight, noData, blockData, blockDataset, isToolSource, withStatusShown, blockError, blockProblems, blockSubject, blockTypeLabel, blockTypes, categoryColumns, filterColumns, kpiText, kpiValue, periodColumns, periodNote, secondColumns, summaryExportTotals, summaryRows, tableLimit, withBlockType, withSource, scopeText, teamWideText, type Dashboard, type DashboardBlock, type Dataset, type Narrowed, type SummaryRow } from '../dashboardPages'
+import { categoryLabelOf, currencyText, formatShown, insightRules, isNestedPivot, withPivotFields, measureColumns, measuresFor, noneKey, noneLabel, secondLabel, valueLabelOf, valueText } from '../onDemandInsights'
+import { asInsight, noData, blockData, blockDataset, isToolSource, withStatusShown, blockError, blockProblems, blockSubject, blockTypeLabel, blockTypes, categoryColumns, filterColumns, kpiRows, kpiText, kpiValue, periodColumns, periodNote, secondColumns, summaryExportTotals, summaryRows, tableLimit, withBlockType, withSource, scopeText, teamWideText, type Dashboard, type DashboardBlock, type Dataset, type Narrowed, type SummaryRow } from '../dashboardPages'
 
 // DSH-05, DSH-06 The blocks of a Dashboard page: a KPI tile (Metric, UI-STANDARDS §9), a bar, line or pie chart — the
 // On-Demand insight charts in the shared chart frame (OND-12: legend, Data labels, Table / Chart) — and a summary table
 // in the shared table (largest first, the first 10 rows, Show all, Export). Empty: "No data for this selection.".
 
 const filtersText = (dataset: Dataset, filters: InsightFilter[]) => filters.length ? filters.map((filter) => { const column = dataset.page.columns.find((entry) => entry.id === filter.column); return `${column?.name ?? '(removed column)'}: ${[...(filter.values ?? []).map((value) => optionLabel(column, value, noneLabel)), filter.from || filter.to ? `${filter.from ?? '…'} – ${filter.to ?? '…'}` : ''].filter(Boolean).join(', ')}` }).join(' · ') : ''
-function counted(narrowed: Narrowed) {
-  const parts = [narrowed.byPeriod && narrowed.outside ? `${narrowed.outside} outside the period` : '', narrowed.noDate ? `${narrowed.noDate} without a date for the period` : '', narrowed.filtered ? `${narrowed.filtered} filtered out` : ''].filter(Boolean)
-  return `${narrowed.page.rows.length} of ${narrowed.all} row${narrowed.all === 1 ? '' : 's'}${parts.length ? ` (${parts.join(', ')})` : ''}`
+function counted(narrowed: Narrowed, own = 0) {
+  const parts = [own ? `${own} left out by its own filters` : '', narrowed.byPeriod && narrowed.outside ? `${narrowed.outside} outside the period` : '', narrowed.noDate ? `${narrowed.noDate} without a date for the period` : '', narrowed.filtered ? `${narrowed.filtered} filtered out` : ''].filter(Boolean)
+  return `${narrowed.page.rows.length - own} of ${narrowed.all} row${narrowed.all === 1 ? '' : 's'}${parts.length ? ` (${parts.join(', ')})` : ''}`
 }
 
 // A KPI tile: the number, what it measures, the period line; "Open {tab} →" when the dashboard has tabs.
 export function KpiTile({ dataset, block, narrowed, tabName, onOpenTab }: { dataset: Dataset; block: DashboardBlock; narrowed: Narrowed | null; tabName?: string; onOpenTab?: () => void }) {
   const [currency, setCurrency] = useState('')
   const problems = narrowed ? blockProblems(dataset, block) : [dataset.problem ?? '']
+  if (dataset.loading) return <Metric label={block.title} value="—" hint={dataset.problem} />
   if (problems.length || !narrowed) return <Metric label={block.title} value="—" hint={<span className="dsh-problem">Cannot be shown: {problems.join(' ')}</span>} />
   const value = kpiValue(narrowed.page, block, currency)
+  // DSH-05: the rows named are the rows behind the number, after the tile's own filters.
+  const own = narrowed.page.rows.length - kpiRows(narrowed.page, block).length
   return <Metric label={block.title} value={narrowed.page.rows.length || block.measure === 'count' ? kpiText(value) : '—'} hint={<>
-    <span>{blockSubject(dataset, block, value.currency)} · {narrowed.page.rows.length ? counted(narrowed) : noData.title}</span>
+    <span>{blockSubject(dataset, block, value.currency)} · {narrowed.page.rows.length ? counted(narrowed, own) : noData.title}</span>
     {dataset.capped && <span className="dsh-capped" role="note">{dataset.capped}</span>}
     {dataset.scope?.kind === 'team' && <span className="dsh-scope-note" role="note"> · {teamWideText}</span>}
     {value.currencies.length > 1 && <label className="od-currency-pick">Currency<select aria-label={`Currency of ${block.title}`} value={value.currency} onChange={(event) => setCurrency(event.target.value)}>{value.currencies.map((entry) => <option key={entry.code} value={entry.code}>{entry.code} ({entry.rows} row{entry.rows === 1 ? '' : 's'})</option>)}</select></label>}
@@ -69,6 +73,7 @@ function BlockBody({ dataset, block, narrowed, problems, colors, drill = true, q
   // CHT-28: not when the block's builders set data labels on or off for everyone (their choice is the default then).
   useState(() => { if (block.type !== 'table' && block.type !== 'list' && block.options?.elements?.labels === undefined && readChartLabels()[`ondemand-${block.id}`] === undefined) saveChartLabel(`ondemand-${block.id}`, true); return true })
   const outer = useContext(ExportNoteContext)
+  if (dataset.loading) return <p className="muted" role="status">{dataset.problem}</p>
   if (problems.length || !narrowed) return <Notice tone="warning"><strong>This block cannot be shown:</strong> {problems.join(' ')} {dataset.problem ? '' : 'Its owners edit it to choose the columns again, or remove it.'}</Notice>
   // DSH-21: a capped source — the line above the block, and every export of it (summary table, Rows behind) marked.
   // MYD-38: a source without a person field on My dashboard says, above the block, that it is team-wide.
@@ -121,7 +126,8 @@ function SlideFields({ draft, topics, onChange }: { draft: DashboardBlock; topic
 
 // DSH-06: the summary table — largest first, the first 10 rows with Show all, the shared table's Export (every row).
 function SummaryTable({ block, narrowed }: { block: DashboardBlock; narrowed: Narrowed }) {
-  const [all, setAll] = useState(false)
+  const printing = useContext(PrintAllContext)
+  const [all, setAll] = useState(printing)
   const [currency, setCurrency] = useState('')
   const data = blockData(narrowed.page, block, currency)
   const rows = summaryRows(data)
@@ -142,7 +148,7 @@ function SummaryTable({ block, narrowed }: { block: DashboardBlock; narrowed: Na
     <DataTable id={`dashboard-block:${block.id}`} groupFilter={false} columns={columns} rows={rows} rowKey={(row) => row.key} exportName={block.title} limit={all ? Infinity : tableLimit}
       status={`${Math.min(rows.length, all ? rows.length : tableLimit)} of ${rows.length} row${rows.length === 1 ? '' : 's'}`}
       totals={{ label: 'Total', values: { ...Object.fromEntries(split ? data.seriesTotals.map((value, at) => [`dsh-s${at}`, show(value)]) : []), 'dsh-total': show(data.total) }, exportValues: summaryExportTotals(data, split) }} />
-    {(more > 0 || all) && <button type="button" className="text-button" onClick={() => setAll(!all)}>{all ? 'Show the first 10' : `Show all (+${more} more)`}</button>}
+    {!printing && (more > 0 || all) && <button type="button" className="text-button" onClick={() => setAll(!all)}>{all ? 'Show the first 10' : `Show all (+${more} more)`}</button>}
     {data.rows.multi && block.measure !== 'average' && <p className="muted od-pivot-note">A row with several values of a Multi-select counts in each of them; the totals take each row once.</p>}
   </>
 }
@@ -151,7 +157,7 @@ function SummaryTable({ block, narrowed }: { block: DashboardBlock; narrowed: Na
 // tab, filters — with a live preview over the current period. Add block / Save to Git saves the dashboard at once.
 // CHT-70…CHT-73: the form in the chart editor's tabs, as the Insights pop-up (the data source, the period's Date column
 // and the dashboard tab on Data). MYD-14: saveNote / saveLabel — where the block is kept and the save button, for My dashboard's personal blocks.
-export function BlockDialog({ datasets, dashboard, block, isNew, preview, onCancel, onSave, saveNote, saveLabel, slide }: { slide?: { topics: readonly string[] }; datasets: Dataset[]; dashboard: Dashboard; block: DashboardBlock; isNew: boolean; preview: (dataset: Dataset, block: DashboardBlock) => Narrowed | null; onCancel: () => void; onSave: (block: DashboardBlock, colors: ColorPins | undefined) => Promise<void>; saveNote?: string; saveLabel?: string }) {
+export function BlockDialog({ datasets, dashboard, block, isNew, preview, onCancel, onSave, saveNote, saveLabel, heading, slide }: { heading?: { eyebrow: string; title: string }; slide?: { topics: readonly string[] }; datasets: Dataset[]; dashboard: Dashboard; block: DashboardBlock; isNew: boolean; preview: (dataset: Dataset, block: DashboardBlock) => Narrowed | null; onCancel: () => void; onSave: (block: DashboardBlock, colors: ColorPins | undefined) => Promise<void>; saveNote?: string; saveLabel?: string }) {
   const [draft, setDraft] = useState<DashboardBlock>(block)
   const [pins, setPins] = useState(dashboard.colors)
   const [error, setError] = useState('')
@@ -190,7 +196,7 @@ export function BlockDialog({ datasets, dashboard, block, isNew, preview, onCanc
   }
   const shown = { ...draft, filters: draft.filters.filter((filter) => filter.values?.length || filter.from || filter.to) }
   const narrowed = dataset.problem ? null : preview(dataset, shown)
-  const categoryLabel = draft.type === 'line' ? 'Months of' : 'Categories by'
+  const categoryLabel = categoryLabelOf(draft.type), valueLabel = valueLabelOf(draft)
   const onOptions = (options: DashboardBlock['options']) => { const next = { ...draft }; if (options && draft.type !== 'kpi') next.options = options; else delete next.options; setDraft(next); setError('') }
   const onNarrative = (next: ReturnType<typeof asInsight>) => { const out: DashboardBlock = { ...draft, category: next.category }; if (next.narrative) out.narrative = next.narrative; if (next.options) out.options = next.options; else delete out.options; setDraft(out); setError('') }
   const panels: Record<EditorTab, () => ReactNode> = {
@@ -202,13 +208,13 @@ export function BlockDialog({ datasets, dashboard, block, isNew, preview, onCanc
       </fieldset>
       <label>Data source
         <select aria-label="Data source" value={draft.source} onChange={(event) => { const next = datasets.find((entry) => entry.key === event.target.value); if (next) { setDraft(withSource(next, draft)); setError('') } }}>
-          {datasets.map((entry) => <option key={entry.key} value={entry.key} disabled={Boolean(entry.problem) && entry.key !== draft.source}>{entry.name}{entry.problem ? ' (not available)' : ` (${entry.kind ?? 'table page'})`}</option>)}
+          {datasets.map((entry) => <option key={entry.key} value={entry.key} disabled={Boolean(entry.problem) && !(entry.loading && entry.page.columns.length) && entry.key !== draft.source}>{entry.name}{entry.problem && !(entry.loading && entry.page.columns.length) ? ' (not available)' : ` (${entry.kind ?? 'table page'})`}</option>)}
         </select>
         <small>{dataset.problem || dataset.note || `The rows of ${dataset.name} as saved in Git (${page.rows.length} row${page.rows.length === 1 ? '' : 's'}).`}{dataset.capped && !dataset.problem ? ` ${dataset.capped}` : ''}{dataset.scope && !dataset.problem ? ` ${scopeText(dataset.scope, page.rows.length)}` : ''}</small>
       </label>
       {isToolSource(draft.source) && !source.problem && <div className="dsh-status-toggle">
         <label className="check"><input type="checkbox" checked={!draft.hideStatus} onChange={(event) => { setDraft(withStatusShown(source, draft, event.target.checked)); setError('') }} />Show expiry status</label>
-        <Info iconOnly label="About the expiry status"><ul><li><strong>Status</strong> (Overdue / Due soon / OK; with no due date Validation In-Progress for a tool of the Tool List [TFS], else Need Info) and <strong>Days left</strong> use the <strong>team default window of {source.statusDays ?? 60} days</strong> (Tool Validations → Setup → Team settings), the same for every viewer — not a viewer’s own window of the Expiry list.</li><li>Switched off, this block neither offers nor shows Status and Days left — in the block, its table and its drill-down. Fields on them are replaced and their filters removed.</li></ul></Info>
+        <Info iconOnly label="About the expiry status"><ul><li><strong>Status</strong> and <strong>Days left</strong> use the <strong>team default window of {source.statusDays ?? 60} days</strong> (Tool Validations → Setup → Team settings), not a viewer’s own window.</li><li>Off: this block does not show Status and Days left.</li></ul></Info>
         <small>{draft.hideStatus ? 'Status and Days left are left out of this block.' : `Status and Days left use the team default window of ${source.statusDays ?? 60} days.`}</small>
       </div>}
       {/* CHT-78: a Pivot table's Rows and Columns, each with ＋ then by. */}
@@ -216,35 +222,35 @@ export function BlockDialog({ datasets, dashboard, block, isNew, preview, onCanc
       {chart && chart !== 'table' && <label>{categoryLabel}
         <select aria-label={categoryLabel} value={draft.category} onChange={(event) => edit({ category: event.target.value, second: draft.second === event.target.value ? '' : draft.second })}>
           {!categories.some((column) => column.id === draft.category) && <option value={draft.category}>— Choose —</option>}
-          {categories.map((column) => <option key={column.id} value={column.id}>{column.name} ({column.type === 'date' ? 'by month' : column.type === 'multi' ? 'Multi-select' : column.type === 'dropdown' ? 'Dropdown' : 'Text'})</option>)}
+          {categories.map((column) => <option key={column.id} value={column.id}>{column.name} ({column.type === 'date' ? 'by month' : column.type === 'multi' ? 'Multi-select' : column.type === 'dropdown' ? 'Dropdown' : column.type === 'number' ? 'Number' : column.type === 'currency' ? 'Currency' : 'Text'})</option>)}
         </select>
       </label>}
       {/* CHT-66: a Narrative's Group by takes the place of Categories by. */}
       {narrative && <NarrativeFields part="data" page={page} insight={asDraft} onChange={onNarrative} />}
       {/* CHT-84: a Simple table's columns, sort and row limit take the place of the fields and the measure. */}
       {listed && <SimpleTableFields key={draft.source} page={page} spec={draft.list} onChange={(list) => edit({ list })} />}
-      {chart && chart !== 'pie' && chart !== 'pareto' && chart !== 'table' && <label>{secondLabel(chart)}
+      {chart && hasSecond(chart) && chart !== 'table' && <label>{secondLabel(chart)}
         <select aria-label={secondLabel(chart)} value={draft.second} onChange={(event) => edit({ second: event.target.value })}>
           <option value="">— None —</option>
           {draft.second && !seconds.some((column) => column.id === draft.second) && <option value={draft.second}>(not available)</option>}
           {seconds.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
         </select>
       </label>}
-      {!listed && <div className="form-row">
+      {!listed && draft.type !== 'histogram' && <div className="form-row">
         <label>Measure
           <select aria-label="Measure" value={draft.measure} onChange={(event) => { const measure = event.target.value as InsightMeasure; const fits = measureColumns(page, measure); setDraft(withBlockType(dataset, { ...draft, measure, value: measure === 'count' ? '' : fits.some((column) => column.id === draft.value) ? draft.value : fits[0]?.id || '' }, draft.type)); setError('') }}>
             {measuresFor(draft.type).map((measure) => { const none = measure.key !== 'count' && !measureColumns(page, measure.key).length; return <option key={measure.key} value={measure.key} disabled={none}>{measure.label}{none ? measure.key === 'distinct' ? ' (needs a column other than Long text)' : ' (needs a Number or Currency column)' : ''}</option> })}
           </select>
         </label>
-        {draft.measure !== 'count' && <label>{draft.measure === 'distinct' ? 'Of the column' : 'Of the Number column'}
-          <select aria-label={draft.measure === 'distinct' ? 'Of the column' : 'Of the Number column'} value={draft.value} onChange={(event) => edit({ value: event.target.value })}>
+        {draft.measure !== 'count' && <label>{valueLabel}
+          <select aria-label={valueLabel} value={draft.value} onChange={(event) => edit({ value: event.target.value })}>
             {!numbers.some((column) => column.id === draft.value) && <option value={draft.value}>— Choose —</option>}
             {numbers.map((column) => <option key={column.id} value={column.id}>{column.name}{column.type === 'currency' ? ' (Currency)' : ''}</option>)}
           </select>
         </label>}
       </div>}
       {!narrative && !listed && <ChartOptionsFields part="data" page={page} insight={asDraft} pins={pins} onPins={setPins} scope="dashboard" onOptions={onOptions} />}
-      {(draft.type === 'bar' || draft.type === 'pie') && <label>Sort
+      {(draft.type === 'bar' || draft.type === 'pie' || draft.type === 'heatmap' || draft.type === 'bullet' || draft.type === 'waterfall') && <label>Sort
         <select aria-label="Sort" value={draft.sort} onChange={(event) => edit({ sort: event.target.value === 'label' ? 'label' : 'value' })}>
           <option value="value">Largest first</option>
           <option value="label">By option order, month or name</option>
@@ -266,7 +272,7 @@ export function BlockDialog({ datasets, dashboard, block, isNew, preview, onCanc
         </select>
       </label>}
     </>,
-    filters: () => <fieldset className="od-filters"><legend>Filters <Info label="Filters">Only the rows that pass every filter are counted. A Dropdown / Multi-select filter keeps the rows with any of the ticked values (“{noneLabel}”: no value or one not in the list); a Date filter keeps the rows whose date is in the months from / to. They apply on top of the period and the filter row.</Info></legend>
+    filters: () => <fieldset className="od-filters"><legend>Filters <Info label="Filters">Only rows that pass every filter count, on top of the period and the filter row. “{noneLabel}”: no value, or one not in the list.</Info></legend>
       {draft.filters.map((filter, index) => {
         const column = page.columns.find((entry) => entry.id === filter.column)
         return <div key={index} className="od-filter">
@@ -291,7 +297,7 @@ export function BlockDialog({ datasets, dashboard, block, isNew, preview, onCanc
     // CHT-66: a Narrative's own fields — the period, the sentences and rules, the width.
     narrative: () => <NarrativeFields part="narrative" page={page} insight={asDraft} onChange={onNarrative} />,
   }
-  return <Modal eyebrow="DASHBOARD · BLOCK" title={isNew ? 'Add a block' : 'Edit the block'} wide onClose={() => { if (!busy) onCancel() }}>
+  return <Modal eyebrow={heading?.eyebrow ?? 'DASHBOARD · BLOCK'} title={heading?.title ?? (isNew ? 'Add a block' : 'Edit the block')} wide onClose={() => { if (!busy) onCancel() }}>
     <form onSubmit={(event) => void submit(event)} className="od-insight-form" noValidate>
       <div className="od-insight-editor">
         <div className="od-insight-fields">

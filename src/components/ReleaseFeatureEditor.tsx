@@ -6,7 +6,6 @@ import type { AzureWorkspace } from '../useAzureWorkspace'
 import type { BoardHit } from '../dpBoardMatch'
 import { FeatureEditor } from './FeatureEditor'
 import { useWriteBlock } from '../useCan'
-import { boardPeople } from '../contentBulk'
 import { utcMonthLabel } from '../azureDevOps'
 import { useDpCreateContext } from '../useDpCreateContext'
 import { dpCreateLines, dpFormPrefill } from '../dpCreatePlan'
@@ -16,7 +15,7 @@ import { dpCreateLines, dpFormPrefill } from '../dpCreatePlan'
 // like the stream (else the first Epic). items: the release's on-prem work items, which fill the Epic setup's title
 // fields. The button says why it is disabled.
 // DPF-17: dp — opened from one DP release, the form starts from the same rules as DP Create Features (dpCreatePlan): the
-// DP bulk creation Epic, the title and Release Classification, the QE, the Start and Target dates, the Time Writing
+// DP bulk creation Epic, the title and Release Classification, the Start and Target dates, the Time Writing
 // months and the Sprint of each User Story. Only DP has these: other streams keep the form as it was.
 export function ReleaseFeatureButton({ stream, title, items, azure, assign, featureSetup, dp, onCreated }: { stream: string; title: string; items?: AzureWorkItem[]; azure: AzureWorkspace; assign?: { me: string; canChoose: boolean }; featureSetup?: FeatureSetups | null; dp?: { row: AzureWorkItem; hit?: BoardHit }; onCreated?: () => void }) {
   const [open, setOpen] = useState(false)
@@ -45,6 +44,6 @@ export function ReleaseFeatureButton({ stream, title, items, azure, assign, feat
 type EditorProps = Parameters<typeof FeatureEditor>[0]
 function DpFeatureEditor({ row, hit, board, ...editor }: EditorProps & { row: AzureWorkItem; hit?: BoardHit; board: AzureWorkItem[] }) {
   const context = useDpCreateContext(editor.featureSetup)
-  const prefill = dpFormPrefill(dpCreateLines([row], context, { board, featureMatch: () => hit, people: boardPeople(board), fromStart: false, currentMonth: utcMonthLabel() })[0], context, board)
+  const prefill = dpFormPrefill(dpCreateLines([row], context, { featureMatch: () => hit, fromStart: false, currentMonth: utcMonthLabel() })[0], context, board)
   return <FeatureEditor {...editor} initialTitle={prefill.title} dp={prefill} />
 }

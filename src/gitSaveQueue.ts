@@ -14,11 +14,12 @@ type Json = Record<string, unknown>
 
 export const maxSaveTries = 3
 export const saveStamp = (date: Date = new Date()) => `${date.toISOString().slice(0, 19)}Z`
-const stampPattern = /\[saved (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\]/
+const stampPattern = /\[saved (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)\]/g
 // The save time travels in the commit message, so the next save (on any computer) knows which of two changes is later.
-export const stampMessage = (message: string, at: string) => `${message.trim()} [saved ${at}]`
+export const stampMessage = (message: string, at: string) => `${message.replace(/ ?\[saved [^\]\n]*\]/g, '').trim()} [saved ${at}]`
 export function stampOf(message: string, date = ''): string | null {
-  const found = stampPattern.exec(message)
+  // GIT-74: the last stamp is the app's own.
+  const found = [...message.matchAll(stampPattern)].at(-1)
   if (found) return found[1]
   const parsed = Date.parse(date)
   return Number.isFinite(parsed) ? saveStamp(new Date(parsed)) : null
@@ -31,6 +32,22 @@ export async function latestStamp(target: GitConfig, token: string, fetchImpl: F
 
 // A save that could not be written after the retries: the change is kept in the queue (Retry writes it again).
 export class GitQueueError extends Error {}
+// GIT-73: random characters for an id that a merge keeps entries apart by, so two people never give the same one.
+export const shortId = (length: number, random: () => number = Math.random) => Array.from({ length }, () => Math.floor(random() * 36).toString(36)).join('')
+// GIT-70 (M02-002): a file in Git that a merge cannot read (not JSON, another shape, a newer schema) is never written
+// over: the save is refused, naming the file, and stays in the queue with Retry. An empty file has nothing to lose.
+const unreadableText = (path: string) => `Not saved: ${path} in Git cannot be read by this version of the app, so it was not written over. Your change is kept here. Reload the app to get its newest version. If that does not help, restore an earlier version of the file in GitHub. Then choose Retry.`
+export class UnreadableFileError extends GitQueueError {}
+export function cannotMerge(mineText: string, theirsText: string): string {
+  if (!theirsText.trim()) return mineText
+  throw new UnreadableFileError(unreadableText('the file'))
+}
+
+// GIT-73: two saves that are each valid but not together (a name used twice, over a limit): refused with the reason and
+// kept — never one of the two written alone, which would drop the other one without a word.
+export function cannotJoin(failure: unknown): never {
+  throw new GitQueueError(`Not saved: someone else changed the same file, and the two changes do not fit together. ${failure instanceof Error ? failure.message : String(failure)} Your change is kept here. Reload the app to see their change, then make yours again.`)
+}
 
 // ---- Merging ----------------------------------------------------------------------------------------------------
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -58,19 +75,23 @@ function byKey(items: unknown[], keyOf: (item: Json) => string): Record<string, 
   const seen = new Map<string, number>()
   return Object.fromEntries(items.filter((item): item is Json => Boolean(item && typeof item === 'object')).map((item) => { const key = keyOf(item); const count = (seen.get(key) ?? 0) + 1; seen.set(key, count); return [count === 1 ? key : `${key}#${count}`, item] }))
 }
+// A file of another kind, or written with a newer schema than this version of the app writes.
+const otherFormat = (mine: Json, theirs: Json) => (theirs.kind !== undefined && theirs.kind !== mine.kind) || Number(theirs.schema ?? 0) > Number(mine.schema ?? 0)
 export type Merge = (base: string | null, mine: string, theirs: string, mineLater: boolean) => string
 
 // Historical hours (history-hours.json): rows by person, month, Feature, Epic, stream, activity, type and tag; the
 // people and stream → Epic choices by name; the import details (cut-off, source, sheet, who and when) as one entry.
 // Rows from the resulting cut-off month on are left out, as at an import.
+const maxHistoryRows = 20000
 const historyRowKey = (row: Json) => ['person', 'month', 'featureId', 'epicId', 'stream', 'activity', 'type', 'tag'].map((field) => String(row[field] ?? '')).join('\u0001')
 export const mergeHistoryText: Merge = (baseText, mineText, theirsText, mineLater) => {
   const base = parseObject(baseText), mine = parseObject(mineText), theirs = parseObject(theirsText)
-  if (!mine || !theirs || !Array.isArray(theirs.rows)) return mineText
+  if (!mine || !theirs || !Array.isArray(theirs.rows) || otherFormat(mine, theirs)) return cannotMerge(mineText, theirsText)
   const fields = ['cutoff', 'source', 'sheet', 'importedAt', 'importedBy']
   const head = merge3(pick(base, fields), pick(mine, fields), pick(theirs, fields), mineLater) ?? pick(mine, fields) ?? {}
   const cutoff = String(head.cutoff ?? mine.cutoff)
-  const rows = Object.values(mergeKeyed(base ? byKey(list(base.rows), historyRowKey) : null, byKey(list(mine.rows), historyRowKey), byKey(list(theirs.rows), historyRowKey), mineLater)).filter((row) => String(record(row).month) < cutoff).slice(0, 20000)
+  const rows = Object.values(mergeKeyed(base ? byKey(list(base.rows), historyRowKey) : null, byKey(list(mine.rows), historyRowKey), byKey(list(theirs.rows), historyRowKey), mineLater)).filter((row) => String(record(row).month) < cutoff)
+  if (rows.length > maxHistoryRows) throw new Error(`The history in Git and your import are ${rows.length} rows together; one file holds at most ${maxHistoryRows}. Nothing was written. Import fewer months.`)
   const streamEpics = mergeKeyed(base ? record(base.streamEpics) : null, record(mine.streamEpics), record(theirs.streamEpics), mineLater)
   const people = mergeKeyed(base ? record(base.people) : null, record(mine.people), record(theirs.people), mineLater)
   return `${JSON.stringify({ schema: mine.schema, kind: mine.kind, ...head, rows, streamEpics, people })}\n`
@@ -79,7 +100,7 @@ export const mergeHistoryText: Merge = (baseText, mineText, theirsText, mineLate
 // Default views (personal-views-defaults.json): each page's sections by page, the menu as one entry, filters by page.
 export const mergeViewsDefaultsText: Merge = (baseText, mineText, theirsText, mineLater) => {
   const base = parseObject(baseText), mine = parseObject(mineText), theirs = parseObject(theirsText)
-  if (!mine || !theirs) return mineText
+  if (!mine || !theirs || otherFormat(mine, theirs)) return cannotMerge(mineText, theirsText)
   const sections = mergeKeyed(base ? record(base.sections) : null, record(mine.sections), record(theirs.sections), mineLater)
   const menu = merge3(base?.menu, mine.menu, theirs.menu, mineLater) ?? mine.menu
   const filters = mergeKeyed(base ? record(base.filters) : null, record(mine.filters), record(theirs.filters), mineLater)
@@ -92,7 +113,7 @@ export const mergeViewsDefaultsText: Merge = (baseText, mineText, theirsText, mi
 // every connection of both, by connection id.
 export const mergeViewsBackupText: Merge = (baseText, mineText, theirsText, mineLater) => {
   const base = parseObject(baseText), mine = parseObject(mineText), theirs = parseObject(theirsText)
-  if (!mine || !theirs || !Array.isArray(theirs.views)) return mineText
+  if (!mine || !theirs || !Array.isArray(theirs.views) || otherFormat(mine, theirs)) return cannotMerge(mineText, theirsText)
   const viewId = (view: Json) => String(view.id ?? '')
   const views = Object.values(mergeKeyed(base ? byKey(list(base.views), viewId) : null, byKey(list(mine.views), viewId), byKey(list(theirs.views), viewId), mineLater)).sort((a, b) => viewId(record(a)).localeCompare(viewId(record(b))))
   return `${JSON.stringify({ schema: 1, kind: mine.kind, views }, null, 2)}\n`
@@ -155,7 +176,8 @@ export async function writeQueuedText(target: GitConfig, token: string, change: 
       const latest = await readTextFile(target, token, fetchImpl)
       if (latest.text != null && latest.text !== change.base && latest.text !== change.text) {
         const theirs = await latestStamp(target, token, fetchImpl)
-        next = change.merge(change.base, change.text, latest.text, !theirs || change.at >= theirs)
+        try { next = change.merge(change.base, change.text, latest.text, !theirs || change.at >= theirs) }
+        catch (failure) { throw failure instanceof UnreadableFileError ? new UnreadableFileError(unreadableText(target.path)) : failure }
       }
       const merged = next !== change.text
       if (latest.text === next) return { sha: latest.sha, commitUrl: '', merged, unchanged: true, keptNewer: false, text: next, replaced: latest.sha }

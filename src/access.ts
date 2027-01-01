@@ -11,7 +11,7 @@ export type Role = typeof roles[number]
 export const areas = [
   { key: 'overview', label: 'My dashboard' },
   // MYD-05: the team's insights for selected roles only (Dashboard, Pulse Check, PI Review); My dashboard is for everyone.
-  { key: 'insights', label: 'Team insights (Team overview, Pulse Check, PI Review)' },
+  { key: 'insights', label: 'Team insights (Team Capacity, Pulse Check, PI Review)' },
   { key: 'mywork', label: 'My Tasks [Board]' },
   { key: 'bulk', label: 'Sprint check' },
   { key: 'monthly', label: 'Time Writing' },
@@ -33,6 +33,8 @@ export const areas = [
   { key: 'risks', label: 'Risks', since: 14 },
   { key: 'improvements', label: 'Improvements', since: 14 },
   { key: 'initiatives', label: 'AI Initiatives', since: 14 },
+  // CAP-153: the areas 'holidays' and 'leave' were removed with their pages; an older access.json that lists them is
+  // still read. What a person may do there are the rights holidays.edit, work.hours and leave.all.
   // PIR-261: the area of the retired preview PI Review Testing ('pitesting', permissions 15) was removed with the page;
   // an access.json that still lists it (in areas or deny) is read without an error — the unknown key is dropped, nothing
   // is refused, no other right changes — and saved again it is gone. The permissions number stays 15 (CON-103: it marks
@@ -79,7 +81,7 @@ export const actions = [
   // it lists and also to every role that holds "PI Review: post the review of a Feature" or "PI Review: set up the review
   // form" there (who could conduct before keeps it).
   { key: 'pireview.conduct', group: 'Reports and sharing', label: 'PI Review Meeting: conduct (build, download, arrange and hide slides)', legacy: 'pireview.conduct', since: 10 },
-  // PUB-03 (permissions 12): publish a report page (Team Capacity, Team overview, a stream's Release page,
+  // PUB-03 (permissions 12): publish a report page (Team Capacity, a stream's Release page,
   // Backlog Health) as an interactive HTML file — on the pages whose menu area the person sees (PUB-02). The
   // starting matrix: Tool Owner, Admin, Product Owner and Scrum Master. A file older than permissions 12 gives it as the
   // starting matrix does to the roles it lists.
@@ -88,10 +90,17 @@ export const actions = [
   // in Git) that On-Demand columns use. A file older than permissions 9 gives it as the starting matrix does (Tool Owner,
   // Admin and Scrum Master) to the roles it lists. Page co-owners create and refresh lists too
   // (src/sharedLists.ts, listsBlock) — ownership is per page in menu-layout.json, not a role.
+  // PSN-05, PSN-09 (permissions 18): save Pulse Check's monthly snapshot and choose its pages. The starting matrix: Tool Owner,
+  // Admin and People Manager. A file older than permissions 18 gives it as the starting matrix does to the roles it lists.
+  { key: 'pulse.snapshot', group: 'Reports and sharing', label: 'Pulse Check: save the monthly snapshot and choose its pages', legacy: 'pulse.snapshot', since: 18 },
   { key: 'lists.manage', group: 'Setup', label: 'Manage built-in lists (create, refresh from Azure DevOps, edit, remove)', legacy: 'lists.manage', since: 9 },
   { key: 'capacity.settings', group: 'Capacity and time', label: 'Capacity and absence, calculation profiles', legacy: 'settings.manage' },
   { key: 'capacity.rules', group: 'Capacity and time', label: 'Bucket rules and insight thresholds', legacy: 'settings.manage' },
   { key: 'capacity.time', group: 'Capacity and time', label: 'Holidays and common activities', legacy: 'settings.manage' },
+  // CAP-141 (permissions 20): change the days of the Holiday Calendar. The starting matrix: every role; a file older than
+  // permissions 20 gives it to every role it lists.
+  { key: 'holidays.edit', group: 'Capacity and time', label: 'Holiday Calendar: add, change, remove and upload days', legacy: 'holidays.edit', since: 20 },
+  { key: 'leave.all', group: 'Capacity and time', label: 'Leave Calendar: see the leave dates of everyone', legacy: 'leave.all', since: 21 },
   { key: 'capacity.periods', group: 'Capacity and time', label: 'Month locks and locking a month’s figures', legacy: 'settings.manage' },
   { key: 'capacity.history', group: 'Capacity and time', label: 'Import historical hours', legacy: 'settings.manage' },
   { key: 'people.edit', group: 'People and access', label: 'Edit people (region, team role, reports to, dates), remove and restore', legacy: 'settings.manage' },
@@ -104,7 +113,7 @@ export const actions = [
   { key: 'storage.shared', group: 'Reports and sharing', label: 'Shared setup in Git, master data, audit', legacy: 'settings.manage' },
   // BRD-02 (permissions 16): add, end and remove the team's broadcasts (broadcasts.json in Git). The starting matrix: Tool
   // Owner and Admin. A file older than permissions 16 gives it as the starting matrix does to the roles it lists.
-  { key: 'broadcast.manage', group: 'Reports and sharing', label: 'Broadcasts: add, end and remove notices shown to the team', legacy: 'broadcast.manage', since: 16 },
+  { key: 'broadcast.manage', group: 'Reports and sharing', label: 'Reminders: add, end and remove reminders shown to the team', legacy: 'broadcast.manage', since: 16 },
   // CON-103 (permissions 4): the On-Demand pages' setup and their rows — a group of their own, as they are their own
   // menu area and their own data (not release data). A file older than permissions 4 gives them as the starting matrix
   // does (Tool Owner and Admin) to the roles it lists; nobody had them before (no older permission covered them).
@@ -158,19 +167,21 @@ export const normalEmail = (value: string) => value.trim().toLowerCase()
 
 // The starting matrix (editable in Admin → People & access → Role rights): Backlog Health only for Scrum Masters, Product Owners and Admins.
 const workActions: Action[] = ['azure.write', 'work.edit', 'work.state', 'work.move', 'work.hours', 'work.comment']
+const everyone: Action[] = [...workActions, 'holidays.edit']
 export function defaultPolicy(adminEmail = ''): AccessPolicy {
   return inOrder({
     schema: 1,
     defaultRole: 'Team Member',
     roles: {
       'Tool Owner': { areas: [...allAreas], actions: [...allActions] },
-      'Admin': { areas: [...allAreas], actions: allActions.filter((action) => action !== 'streams.manage' && action !== 'pages.manage' && action !== 'dashboards.build' && action !== 'pireview.setup') },
+      'Admin': { areas: [...allAreas], actions: allActions.filter((action) => action !== 'streams.manage' && action !== 'pages.manage' && action !== 'dashboards.build' && action !== 'pireview.setup' && action !== 'leave.all') },
       // CON-94: the starting matrix; each cell can be set to Allow, Deny or Not set in Role rights.
-      'Product Owner': { areas: ['overview', 'board', 'health', 'release', 'docs', 'ondemand', ...recordAreas], actions: [...workActions, 'work.bulk', 'azure.createForOthers', 'data.export', 'pack.text', 'pages.publish', ...recordManage, ...recordInsights] },
-      'People Manager': { areas: ['overview', 'insights', ...myWork, 'board', 'release', 'docs', 'ondemand', ...recordAreas], actions: [...workActions, 'work.bulk', 'pireview.post', 'pireview.conduct', 'azure.createForOthers', 'data.export', 'pack.text'] },
+      // CON-264 (permissions 19): the Product Owner sees Team insights, without conducting the PI Review Meeting.
+      'Product Owner': { areas: ['overview', 'insights', 'board', 'health', 'release', 'docs', 'ondemand', ...recordAreas], actions: [...everyone, 'work.bulk', 'azure.createForOthers', 'data.export', 'pack.text', 'pages.publish', ...recordManage, ...recordInsights] },
+      'People Manager': { areas: ['overview', 'insights', ...myWork, 'board', 'release', 'docs', 'ondemand', ...recordAreas], actions: [...everyone, 'work.bulk', 'pireview.post', 'pireview.conduct', 'azure.createForOthers', 'data.export', 'pack.text', 'pulse.snapshot', 'leave.all'] },
       // CON-150 (permissions 11, D3): the Scrum Master sees all of Team insights, so they open PI Review and conduct there.
-      'Scrum Master': { areas: ['overview', 'insights', ...myWork, 'board', 'health', 'release', 'docs', 'ondemand', ...recordAreas], actions: [...workActions, 'azure.createForOthers', 'data.export', 'setup.feature', 'setup.epic', 'pireview.setup', 'lists.manage', 'pireview.conduct', 'pages.publish'] },
-      'Team Member': { areas: ['overview', ...myWork, 'board', 'release', 'docs', 'ondemand', ...recordAreas], actions: [...workActions, 'data.export'] },
+      'Scrum Master': { areas: ['overview', 'insights', ...myWork, 'board', 'health', 'release', 'docs', 'ondemand', ...recordAreas], actions: [...everyone, 'azure.createForOthers', 'data.export', 'setup.feature', 'setup.epic', 'pireview.setup', 'lists.manage', 'pireview.conduct', 'pages.publish'] },
+      'Team Member': { areas: ['overview', ...myWork, 'board', 'release', 'docs', 'ondemand', ...recordAreas], actions: [...everyone, 'data.export'] },
     },
     members: isEmail(adminEmail) ? { [normalEmail(adminEmail)]: ['Admin'] } : {},
   })
@@ -194,6 +205,11 @@ const newKeys = new Set<string>(['setup.epic', 'setup.values', 'work.edit', 'wor
 export const formerScrumMasterAreas: readonly Area[] = ['overview', ...myWork, 'board', 'health', 'release', 'docs', 'ondemand']
 export const scrumMasterInsights = (version: number, role: Role, read: readonly Area[]) => version < 11 && role === 'Scrum Master'
   && read.length === formerScrumMasterAreas.length && formerScrumMasterAreas.every((area) => read.includes(area))
+
+// CON-264 (permissions 19): the same once for the Product Owner, for a file older than permissions 19.
+export const formerProductOwnerAreas: readonly Area[] = ['overview', 'board', 'health', 'release', 'docs', 'ondemand']
+export const productOwnerInsights = (version: number, role: Role, read: readonly Area[]) => version < 19 && role === 'Product Owner'
+  && read.length === formerProductOwnerAreas.length && formerProductOwnerAreas.every((area) => read.includes(area))
 
 // Reads access.json: unknown roles, areas, actions and invalid emails are dropped; a role missing from the file has no
 // rights. Throws on anything that is not an access policy, so a broken file is reported rather than ignored.
@@ -219,7 +235,7 @@ export function parseAccess(text: string): AccessPolicy {
   const added = (key: Permission, role: Role) => !recordInsights.includes(key as Action) && sinceOf(key) >= 4 && sinceOf(key) > version && Boolean(rolesIn[role]) && (isArea(key) ? (starting.roles[role].areas as Permission[]) : (starting.roles[role].actions as Permission[])).includes(key)
   // NAV-100: an area list that named the removed page Snapshots was changed by hand, so it is not the former starting one.
   const changedByHand = (role: Role) => { const listed = rolesIn[role]?.areas; return Array.isArray(listed) && listed.includes('snapshots') }
-  const areasOf = (role: Role) => { const listed = pick(rolesIn[role]?.areas, allAreas); const kept = before && listed.includes('overview') && (role === 'Tool Owner' || role === 'Admin' || role === 'People Manager') ? allAreas.filter((area) => listed.includes(area) || area === 'insights') : listed; const read = allAreas.filter((area) => kept.includes(area) || added(area, role)); return !changedByHand(role) && scrumMasterInsights(version, role, read.filter((area) => !recordAreas.includes(area))) ? allAreas.filter((area) => area === 'insights' || read.includes(area)) : read }
+  const areasOf = (role: Role) => { const listed = pick(rolesIn[role]?.areas, allAreas); const kept = before && listed.includes('overview') && (role === 'Tool Owner' || role === 'Admin' || role === 'People Manager') ? allAreas.filter((area) => listed.includes(area) || area === 'insights') : listed; const read = allAreas.filter((area) => kept.includes(area) || added(area, role)); const menu = read.filter((area) => !recordAreas.includes(area)); return !changedByHand(role) && (scrumMasterInsights(version, role, menu) || productOwnerInsights(version, role, menu)) ? allAreas.filter((area) => area === 'insights' || read.includes(area)) : read }
   // CON-94: a file written before the permissions were split lists only the old actions: each new permission is
   // allowed where its old action was (or for everyone, where the app had no check), so nothing changes for anyone.
   // permissions: 2 or 3 marks a file saved with the split permissions (so a role left with old keys only is not
@@ -258,7 +274,7 @@ function grantsOf(raw: unknown): Pick<AccessPolicy, 'grants'> {
 export function serializeAccess(policy: AccessPolicy) {
   const members = Object.fromEntries(Object.entries(policy.members).filter(([email, assigned]) => isEmail(email) && assigned.length).sort(([a], [b]) => a.localeCompare(b)).map(([email, assigned]) => [normalEmail(email), roles.filter((role) => assigned.includes(role))]))
   const grants = Object.fromEntries(Object.entries(policy.grants ?? {}).filter(([email, given]) => isEmail(email) && given.some((key) => recordInsights.includes(key))).sort(([a], [b]) => a.localeCompare(b)).map(([email, given]) => [normalEmail(email), recordInsights.filter((key) => given.includes(key))]))
-  return `${JSON.stringify({ schema: 1, permissions: 17, defaultRole: policy.defaultRole, roles: Object.fromEntries(roles.map((role) => [role, { areas: allAreas.filter((area) => policy.roles[role].areas.includes(area)), actions: allActions.filter((action) => policy.roles[role].actions.includes(action)), ...(policy.roles[role].deny?.length ? { deny: ([...allAreas, ...allActions] as Permission[]).filter((key) => policy.roles[role].deny!.includes(key)) } : {}) }])), members, ...(Object.keys(grants).length ? { grants } : {}) }, null, 2)}\n`
+  return `${JSON.stringify({ schema: 1, permissions: 21, defaultRole: policy.defaultRole, roles: Object.fromEntries(roles.map((role) => [role, { areas: allAreas.filter((area) => policy.roles[role].areas.includes(area)), actions: allActions.filter((action) => policy.roles[role].actions.includes(action)), ...(policy.roles[role].deny?.length ? { deny: ([...allAreas, ...allActions] as Permission[]).filter((key) => policy.roles[role].deny!.includes(key)) } : {}) }])), members, ...(Object.keys(grants).length ? { grants } : {}) }, null, 2)}\n`
 }
 
 // CON-94: what one role allows — its allows less its own denials.
@@ -355,6 +371,8 @@ export function explainAccess(policy: AccessPolicy | null, email: string, key: P
 // CON-104: a person's roles set as a whole — any number of them, kept in the matrix's order; none removes the person
 // (the default role then applies). Never one role in place of the others.
 export function withMemberRoles(policy: AccessPolicy, email: string, chosen: readonly Role[]): AccessPolicy {
+  // serializeAccess keeps only what isEmail accepts: refused here, so no save says it stored what the file leaves out.
+  if (chosen.length && !isEmail(email)) throw new Error(`Roles can only be given to a full work email (name@company.com), not to “${email.trim()}”.`)
   const next = structuredClone(policy)
   const ordered = roles.filter((role) => chosen.includes(role))
   if (ordered.length) next.members[normalEmail(email)] = ordered; else delete next.members[normalEmail(email)]
@@ -409,6 +427,8 @@ export function toolOwnerChange(before: AccessPolicy | null, after: AccessPolicy
 // Tool Owner changes who holds the stream mapping, and one must remain) and "a policy may not lock its editor out".
 // '' when the change may be saved, else why not ("Not saved: …").
 export function accessChangeProblem(before: AccessPolicy | null, after: AccessPolicy, email: string): string {
+  // CON-131: only who may manage access now changes the roles; before is null while the first roles file is set up.
+  if (before && email && !rightsFor(before, email).actions.has('access.manage')) return 'Not saved: only people with “Manage access” can change the access roles.'
   const owner = toolOwnerChange(before, after, email)
   if (owner) return `Not saved: ${owner}`
   if (!keepsManager(after, email)) return email ? `Not saved: ${email} would lose “Manage access”. Keep a role with it for yourself (e.g. Admin).` : 'Not saved: no email is set on your Time Writing connection, so the app cannot check that you keep “Manage access”.'

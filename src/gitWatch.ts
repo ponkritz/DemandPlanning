@@ -38,10 +38,13 @@ const fileNames: [RegExp, string][] = [
   [/(^|\/)other-views\/[^/]+\.json$/, 'Your Other views'],
   [/(^|\/)monthly-pack-setup\.json$/, 'Monthly pack setup'],
   [/(^|\/)monthly-pack\/(\d{4}-\d{2})\.json$/, 'Monthly pack $2'],
+  [/(^|\/)pulse-snapshots\/(\d{4}-\d{2})\.json$/, 'Pulse Check snapshot $2'],
+  [/(^|\/)pulse-snapshots\/setup\.json$/, 'Pages of the Pulse Check snapshot'],
   [/(^|\/)personal-views-defaults\.json$/, 'Default views'],
   [/(^|\/)personal-views\/[^/]+\.json$/, 'Your views'],
   [/(^|\/)history-hours\.json$/, 'Historical hours'],
-  [/(^|\/)broadcasts\.json$/, 'Broadcasts'],
+  [/(^|\/)broadcasts\.json$/, 'Reminders'],
+  [/(^|\/)windchill-(reminder\.json$|guide\/)/, 'Windchill reminder and guide'],
   [/(^|\/)tool-validations\.json$/, 'Tool Validations master list'],
   [/(^|\/)pi-review-form\.json$/, 'PI Review form'],
   [/(^|\/)shared-lists\.json$/, 'Built-in lists'],
@@ -104,8 +107,8 @@ export interface RemoteChange { path: string; sha: string | null; by?: string; a
 // and the planning data (GIT-15).
 // loader: how the newer file is loaded without reloading the app ('reload': only a full reload can).
 export interface FilePages { pages: string[]; quiet?: 'menu' | 'views' | 'planning' | 'access' | 'piForm' | 'lists' | 'recordsSetup'; loader: string }
-const reportPages = ['mydash', 'overview', 'pulse']
-const featurePages = ['board', 'windchill', 'mywork', 'activities', 'admin:epics']
+const reportPages = ['mydash', 'teamcapacity', 'pulse']
+const featurePages = ['board', 'windchill', 'mywork', 'activities', 'actuals', 'admin:epics']
 // SET-38: the Epic setup also holds the Product Owners (Admin → PO & Team mapping).
 const epicSetupPages = [...featurePages, 'admin:mappings']
 const releasePages = ['board', 'windchill', 'home', 'admin:connections']
@@ -142,6 +145,8 @@ export function pagesOfFile(path: string, planningPath: string, dashboardsReadin
   if (/^other-views\/[^/]+\.json$/.test(name)) return { pages: ['admin:connections', 'admin:storage'], loader: 'connections' }
   if (name === 'azure-views.json') return { pages: ['admin:connections', 'admin:storage'], loader: 'connections' }
   if (name === 'monthly-pack-setup.json' || /^monthly-pack\/\d{4}-\d{2}\.json$/.test(name)) return { pages: ['pulse', 'admin:pages'], loader: 'monthlyPack' }
+  // PSN-02: a snapshot is written once and read when its tab opens: it never raises a notice.
+  if (/^pulse-snapshots\//.test(name)) return { pages: [], loader: 'none' }
   if (name === 'history-hours.json') return { pages: [...reportPages, 'admin:storage'], loader: 'history' }
   // TVL-02: the Tool Validations master list is shown on its Release page (a read-only view of the board page).
   if (name === 'tool-validations.json') return { pages: ['board'], loader: 'toolValidations' }
@@ -161,6 +166,7 @@ export function pagesOfFile(path: string, planningPath: string, dashboardsReadin
   // BRD-09: a newer broadcasts.json is read at the next start or Load from Git (no notice on every page); Admin → Pages &
   // reports, where someone may be editing the broadcasts, shows it.
   if (name === 'broadcasts.json') return { pages: ['admin:pages'], loader: 'remount' }
+  if (name === 'windchill-reminder.json') return { pages: ['admin:connections'], loader: 'remount' }
   if (name === 'risks/risks.json') return { pages: ['risks'], loader: 'remount' }
   if (name === 'improvements/improvements.json') return { pages: ['improvements'], loader: 'remount' }
   if (name === 'ai-initiatives/ai-initiatives.json') return { pages: ['initiatives'], loader: 'remount' }

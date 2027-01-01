@@ -26,7 +26,7 @@ test('TC-UPD-03: a view whose code is gone after a newer deploy loads the new ve
   await Promise.all([page.waitForURL((url) => url.searchParams.has('_dp_refresh') && url.searchParams.get('_dp_refresh') !== before), page.locator('.sidebar nav button', { hasText: 'Backlog Health' }).first().click()])
   await page.locator('.sidebar nav').waitFor()
   assert.equal(await page.getByText('Loading the new version…').count(), 0)
-  assert.equal(await page.getByText('a loaded work item holds a value').count(), 0, 'not the data message')
+  assert.equal(await page.getByText('refresh that connection from Azure DevOps').count(), 0, 'not the data message')
   await context.close()
 })
 

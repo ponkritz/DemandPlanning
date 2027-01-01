@@ -1,5 +1,5 @@
 import { compileFormula, formulaCell, formulaContext, formulaResultType, formulaToStored, localToday, maxFormulaLength, sameName, type Evaluated, type FormulaColumn, type FormulaContext, type FormulaRow, type LookupPages, type ResultType } from './onDemandFormula.ts'
-import { mergeKeyed, type Merge } from './gitSaveQueue.ts'
+import { cannotJoin, cannotMerge, mergeKeyed, type Merge } from './gitSaveQueue.ts'
 import { textProblem } from './secretText.ts'
 
 // QFC-01…QFC-18 Formula columns in the tables of the Azure DevOps views (Source data) and of the Release pages
@@ -15,7 +15,10 @@ export const tableFormulasKind = 'table-formulas'
 // QFC-14: a text result longer than Excel's cell limit is "—" with the reason, so chained [prev]&[prev] columns cannot grow without end.
 export const maxResultText = 32767
 export const maxTables = 100, maxColumns = 10, maxKey = 80, maxName = 60, maxDescription = 200
-export type FormulaTable = 'source' | 'releases'
+// QFC-21: 'team' — Team workload of Team Capacity (teamcapacity/team).
+// QFC-22: 'records' — the table of Risks, Improvements and AI Initiatives (risks/records …).
+export type FormulaTable = 'source' | 'releases' | 'team' | 'records'
+export const formulaTableName: Record<FormulaTable, string> = { source: 'Source data', releases: 'Releases', team: 'Team workload', records: 'Records' }
 export interface FormulaSetup { id: string; name: string; formula: string; description?: string }
 export interface TableFormulasFile { schema: 1; kind: typeof tableFormulasKind; tables: Record<string, FormulaSetup[]> }
 export type ReadTableFormulas = TableFormulasFile & { cut: string[] }
@@ -32,7 +35,7 @@ const idPattern = /^[A-Za-z0-9_./:-]{1,80}$/
 // ---- the file: strict reader, writer, merge (QFC-05, QFC-06) ----
 const record = (value: unknown): Record<string, unknown> | null => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
 const clean = (value: unknown, max: number) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : ''
-// A formula as kept: text only (anything else is none), control characters read as spaces; longer than 500 characters is
+// A formula as kept: text only (anything else is none), control characters read as spaces; longer than 1,000 characters is
 // kept (cut at four times the limit) and refused when compiled (OND-151).
 const formulaOfFile = (value: unknown) => typeof value === 'string' ? Array.from(value.slice(0, 4 * maxFormulaLength), (char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127 ? ' ' : char).join('').trim() : ''
 function cleanColumns(list: unknown, cut: string[], key: string): FormulaSetup[] {
@@ -76,11 +79,11 @@ export const withTable = (file: TableFormulasFile, key: string, columns: Formula
 
 // GIT-17, QFC-05: two people's saves are merged by column id inside each table — both are kept; a column of the same id
 // changed by both: the later save wins; the order is the later save's, the other's new columns after it. A merge that is
-// not a valid file keeps the later save.
+// not a valid file is refused (GIT-73).
 const safeParse = (text: string | null): TableFormulasFile | null => { if (!text) return null; try { return parseTableFormulas(text) } catch { return null } }
 export const mergeTableFormulasText: Merge = (baseText, mineText, theirsText, mineLater) => {
   const base = safeParse(baseText), mine = safeParse(mineText), theirs = safeParse(theirsText)
-  if (!mine || !theirs) return mineText
+  if (!mine || !theirs) return cannotMerge(mineText, theirsText)
   const flat = (file: TableFormulasFile | null) => file ? Object.fromEntries(Object.entries(file.tables).flatMap(([key, columns]) => columns.map((column) => [`${key}\u0000${column.id}`, column] as const))) : null
   const merged = mergeKeyed(flat(base), flat(mine)!, flat(theirs)!, mineLater)
   const order = (file: TableFormulasFile, key: string) => (file.tables[key] ?? []).map((column) => column.id)
@@ -88,20 +91,23 @@ export const mergeTableFormulasText: Merge = (baseText, mineText, theirsText, mi
   for (const key of new Set([...Object.keys(mine.tables), ...Object.keys(theirs.tables)])) {
     const ids = [...new Set(mineLater ? [...order(mine, key), ...order(theirs, key)] : [...order(theirs, key), ...order(mine, key)])]
     const columns = ids.flatMap((id) => merged[`${key}\u0000${id}`] ?? [])
-    if (columns.length) tables[key] = columns.slice(0, maxColumns)
+    // GIT-72: over the limit together: refused, never one of the columns dropped.
+    if (columns.length > maxColumns) cannotJoin(new Error(`A table has at most ${maxColumns} Formula columns; together there are ${columns.length}.`))
+    if (columns.length) tables[key] = columns
   }
-  try { return serializeTableFormulas({ schema: 1, kind: tableFormulasKind, tables }) } catch { return mineLater ? mineText : theirsText }
+  try { return serializeTableFormulas({ schema: 1, kind: tableFormulasKind, tables }) } catch (failure) { return cannotJoin(failure) }
 }
 
 // ---- the table's columns for the engine (QFC-07, QFC-08) ----
 // A column of a table as the engine sees it: the cell's raw value per row (the type is inferred from the values the table holds).
-// type: a fixed type (the Releases table, QFC-08) instead of the one inferred from the values.
-export interface RawColumn<T> { id: string; name: string; value: (row: T) => unknown; text?: (value: unknown) => string; type?: 'number' | 'date' | 'text' }
+// type: a fixed type (the Releases table, QFC-08) instead of the one inferred from the values. declared: what Azure DevOps
+// says the field holds, used while the column has no value (QFC-07).
+export interface RawColumn<T> { id: string; name: string; value: (row: T) => unknown; text?: (value: unknown) => string; type?: 'number' | 'date' | 'text'; declared?: 'number' | 'date' }
 const isoDate = /^\d{4}-\d{2}-\d{2}(?:T.*)?$/
 const filled = (value: unknown) => value != null && value !== ''
 // QFC-07: Number when every filled value is a number; Date when every filled value is an ISO date or date-time; Text
-// for everything else (and for a column that is empty in every row).
-export function inferType(values: Iterable<unknown>): 'number' | 'date' | 'text' {
+// for everything else. A column that is empty in every row has the type Azure DevOps declares, else Text.
+export function inferType(values: Iterable<unknown>, declared?: 'number' | 'date'): 'number' | 'date' | 'text' {
   let kind: 'number' | 'date' | 'text' | '' = ''
   for (const value of values) {
     if (!filled(value)) continue
@@ -109,7 +115,7 @@ export function inferType(values: Iterable<unknown>): 'number' | 'date' | 'text'
     if (now === 'text' || (kind && kind !== now)) return 'text'
     kind = now
   }
-  return kind || 'text'
+  return kind || declared || 'text'
 }
 // The calendar date as the table shows it: a plain date as it is, a date-time as the viewer's local date.
 export const calendarDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : Number.isFinite(Date.parse(value)) ? localToday(new Date(value)) : value.slice(0, 10)
@@ -128,7 +134,7 @@ export interface FormulaTableModel<T> {
 const noSetups: FormulaSetup[] = []
 // QFC-14: one FormulaRow per row (built once), the formulas compiled once, each cell evaluated once (memo of the context).
 export function formulaTable<T extends object>(raw: RawColumn<T>[], rows: T[], setups: FormulaSetup[] = noSetups, today = localToday(), lookups?: LookupPages): FormulaTableModel<T> {
-  const types = raw.map((column) => column.type ?? inferType((function* () { for (const row of rows) yield column.value(row) })()))
+  const types = raw.map((column) => column.type ?? inferType((function* () { for (const row of rows) yield column.value(row) })(), column.declared))
   const base: FormulaColumn[] = raw.map((column, index) => ({ id: column.id, name: column.name, type: types[index] }))
   const cache = new WeakMap<T, FormulaRow>()
   const rowOf = (row: T): FormulaRow => {

@@ -72,8 +72,8 @@ const full = {
   },
   windchill,
 }
-// The second data set: Tool Validations from one query; CP and DP not set up with entered counts; IOCC set up but not
-// fetched, with an entered Supported count only; Content not set up; no Windchill export imported.
+// The second data set: Tool Validations from one query; CP and DP not set up, IOCC set up but not
+// fetched, all three with counts typed in before (not used, QV-58); Content not set up; no Windchill export imported.
 const sparse = {
   profiles: [{ id: 'tv', reason: 'Tool Validations', role: 'reference' }, { id: 'io', reason: 'IOCC', role: 'reference' }],
   state: {

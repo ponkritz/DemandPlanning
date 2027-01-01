@@ -11,7 +11,7 @@ import type { EditLockRules } from './workItemEdit.ts'
 // every computer sees the same locks, and each is worked out from the current time, so a new month starts open. The
 // Monthly Time Writing page and the Task creation paths (New Feature, Complete children, Bulk actions month Tasks, the
 // Edit form) share these rules: a Time Writing Task created after planning has locked is tagged ad-hoc.
-export interface LockSettings { planLockDay?: number; actualsLockDay?: number; monthLocks?: Record<string, MonthLock> }
+export interface LockSettings { planLockDay?: number; actualsLockDay?: number; monthLocks?: Record<string, MonthLock>; absenceEpicId?: number }
 export const defaultPlanLockDay = 5
 export const defaultActualsLockDay = 4
 export const nextMonth = (month: string) => { const date = new Date(`${month}-01T00:00:00Z`); date.setUTCMonth(date.getUTCMonth() + 1); return date.toISOString().slice(0, 7) }
@@ -29,6 +29,13 @@ export function actualsLocked(settings: LockSettings, month: string, now = new D
 // The lock settings of Settings, kept current by the App, so the creation paths outside the Monthly page can check them.
 let current: LockSettings = {}
 export const setLockSettings = (next: LockSettings) => { current = next }
+// ACT-03, MON-25: why Time Writing cannot save yet — the shared capacity settings (month locks, the leave Epic) were never
+// read in this browser and Git storage has not given them, so the built-in ones would decide. '' when they are known.
+export function sharedSettingsWait(git: { connected: boolean; status: string }, stored: unknown) {
+  if (!git.connected || stored || ['synced', 'saving', 'empty'].includes(git.status)) return ''
+  return git.status === 'loading' ? 'The shared settings (month locks, leave Epic) are still being read from Git: saving waits for them.' : 'The shared settings (month locks, leave Epic) could not be read from Git, so nothing is saved to Azure DevOps. Check the Git connection (My settings → Connections).'
+}
+export const absenceEpicNow = () => current.absenceEpicId
 export const planningLockedNow = (month: string, now = new Date()) => planningLocked(current, month, now)
 export const actualsLockedNow = (month: string, now = new Date()) => actualsLocked(current, month, now)
 // MON-25: the lock rules the writers of a month Task's hours use unless given others — the app's lock settings, asked

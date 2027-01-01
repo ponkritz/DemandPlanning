@@ -97,12 +97,12 @@ test('TC-CON-165: without the right to change streams the address of a stream’
 test('TC-GIT-62: Git history lists every save with its owner and email; the file filter and the search narrow it', async () => {
   const entry = (digit, path, message, name, email) => ({ path, sha: digit.repeat(40), commit: { message, author: { name, email, date: '2026-12-01T08:00:00Z' }, committer: { date: `2026-12-0${digit}T08:00:00Z` } } })
   const { page, context, errors } = await open([], {}, 'Tool Owner', [
-    entry('2', 'broadcasts.json', 'Broadcast added [saved 2026-12-02T08:00:00Z] [by Ana Costa <ana@example.com>]', 'token', 'token@example.com'),
+    entry('2', 'broadcasts.json', 'Reminder added [saved 2026-12-02T08:00:00Z] [by Ana Costa <ana@example.com>]', 'token', 'token@example.com'),
     entry('1', 'access.json', 'Edited in GitHub', 'Ben Ode', 'ben@example.com')])
   await openSection(page, 'Data & history', 'Git history')
   const rows = page.locator('.content table tbody tr')
   await rows.filter({ hasText: 'Ana Costa' }).waitFor()
-  assert.match(await text(rows.nth(0)), /Broadcast added — Ana Costa ana@example\.com In the app 2222222/)
+  assert.match(await text(rows.nth(0)), /Reminder added — Ana Costa ana@example\.com In the app 2222222/)
   assert.match(await text(rows.nth(1)), /Edited in GitHub — Ben Ode ben@example\.com By the Git account 1111111/)
   assert.equal(await rows.nth(0).getByRole('link').getAttribute('href'), `https://github.com/example/storage/commit/${'2'.repeat(40)}`)
   await page.getByLabel('File', { exact: true }).selectOption('access.json')

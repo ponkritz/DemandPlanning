@@ -60,7 +60,7 @@ test('TC-AII-01: Record AI Initiative on Home — an initiative with a tool type
   await dialog.getByRole('textbox', { name: 'AI initiative 1: benefit' }).fill('A first draft in minutes instead of half a day')
   await dialog.getByRole('textbox', { name: 'AI initiative 1: description' }).fill('Two testers try it on the label requirements; every draft is reviewed.')
   await dialog.getByRole('button', { name: 'AI initiative 1: Features: None' }).click()
-  await dialog.getByRole('listbox', { name: 'AI initiative 1: Features' }).getByLabel('#207 Sample tracking labels').check()
+  await dialog.getByRole('group', { name: 'AI initiative 1: Features' }).getByLabel('#207 Sample tracking labels').check()
   await page.keyboard.press('Escape')
   await dialog.getByRole('button', { name: 'AI initiative 1: Features: #207 Sample tracking labels' }).waitFor()
   // ＋ Add another AI initiative: the second block is named in the reason.

@@ -55,7 +55,7 @@ function boardCandidates(board: AzureWorkItem[], epicIds: readonly number[]): Pr
 }
 export type DpBoardCandidates = ReturnType<typeof dpBoardCandidates>
 
-const squashed = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '')
+const squashed = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 // The shared board search (DP rows, Windchill releases): every name tried, with and without the program, against
 // every version tried; a board title equal to the one Create Feature gives (created) is a 100% match.
 // alsoCreated (QV-46, SE-13): earlier Create Feature titles of the same release that are 100% too.

@@ -1,4 +1,4 @@
-// DOC-01, DOC-17: the documents of the Documentation page — name and V-model phase, without their text (src/docs/index.ts
+// DOC-01, DOC-17: the documents of the Tool Documentation page — name and V-model phase, without their text (src/docs/index.ts
 // bundles that), so the search and Home can find a document by name without loading any (NAV-105).
 // The phases are those of the V-model (VALIDATION-PACKAGE.md §1.1), in this order. The User guide and the Quick start come
 // first, under Start here (DOC-12, DOC-16); they belong to phase 7.
@@ -18,6 +18,7 @@ export const docList: DocEntry[] = [
   { file: 'DFMEA.md', label: 'DFMEA', phase: '3 Risk and security' },
   { file: 'SECURITY-ASSESSMENT.md', label: 'Security assessment', phase: '3 Risk and security' },
   { file: 'TECHNICAL-DESIGN.md', label: 'Technical design', phase: '4 Design outputs' },
+  { file: 'APP-MAP.md', label: 'Mind map', phase: '4 Design outputs' },
   { file: 'DATA-FLOW.md', label: 'Data flow', phase: '4 Design outputs' },
   { file: 'SOFTWARE-COMPONENTS.md', label: 'Software components', phase: '4 Design outputs' },
   { file: 'SWBOM.md', label: 'SWBOM', phase: '4 Design outputs' },
@@ -29,9 +30,10 @@ export const docList: DocEntry[] = [
   { file: 'UAT-PLAN.md', label: 'UAT plan', phase: '6 Validation' },
   { file: 'RELEASE-NOTES.md', label: 'Release notes', phase: '7 Release and transfer' },
   { file: 'KNOWN-ISSUES.md', label: 'Known issues', phase: '7 Release and transfer' },
+  { file: 'FIXED-ISSUES.md', label: 'Fixed issues', phase: '7 Release and transfer' },
   { file: 'HANDOVER.md', label: 'Handover to a new owner', phase: '7 Release and transfer' },
   { file: 'MOVE-GUIDE.md', label: 'Moving the app', phase: '7 Release and transfer' },
-  { file: 'CP_Release_Reporting_Implementation.md', label: 'CP release reporting brief', phase: 'Reference' },
+  { file: 'CP_Release_Reporting_Implementation.md', label: 'CP release reporting', phase: 'Reference' },
 ]
 // DOC-15: the Version history is an entry of its own (a table read from the release notes), right before them.
 export const historyTab = 'version-history'

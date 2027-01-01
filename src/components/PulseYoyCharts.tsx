@@ -32,7 +32,7 @@ function Lines({ data, monthly, title, labelsKey, table, cumulative }: { data: P
   const lines: Line[] = data.lines.map((line, at) => ({ ...line, at, color: colors[at] ?? colors[colors.length - 1], name: cumulative ? `${line.label} (cumulative)` : line.label })).filter((line) => !line.why)
   const differ = namesDiffer(monthly)
   // Counts are whole releases: the axis goes to at least 4, so its ticks are never halves.
-  const ticks = niceTicks(Math.max(4, ...lines.flatMap((entry) => entry.values).filter((value): value is number => value != null)), 4)
+  const ticks = niceTicks(Math.max(4, ...lines.flatMap((entry) => entry.values).filter((value): value is number => value != null)), 4, true)
   const top = ticks[ticks.length - 1]
   const narrow = width < 520
   const height = Math.round(300 * useHeightFactor()), pad = { top: 22, right: 14, bottom: 52, left: 56 }
@@ -98,7 +98,7 @@ export function PeriodMonthlyPanel({ data, table: tableTitle, labelsKey, note, p
   return <Panel className="pulse-yoy" title={title} info={<ul>
     <li>Line chart. Per month, the Completed releases of {shown?.label} and of {names(others)} over the streams counted — the releases of the table “{tableTitle}” above, counted as it counts them.</li>
     {periods.map((line) => <li key={line}>{line}</li>)}
-    <li>Each release counts once, in the latest month of its period it is counted in (the Month column of Download (Excel)), so the months of each line add up to that period's Total (the Total row of the Table view).</li>
+    <li>Each release counts once, in its latest month of the period, so the months of a line add up to its Total.</li>
     {namesDiffer(data) && <li>Month by position: the first month of each period above the first, and so on; the tooltip and the Table view name each period's month.</li>}
     {compared && !compared.why && <li>Change: the difference and its percentage of {compared.label}; “—” when {compared.label} has 0 in the month.</li>}
     {data.running && <li>{shown?.label}'s line stops at the current month.</li>}

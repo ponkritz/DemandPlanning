@@ -1,3 +1,4 @@
+import { auditActor } from '../auditActor'
 import { useEffect, useRef, useState } from 'react'
 import type { AzureConnectionProfileSummary } from '../azureCredentials'
 import { bulkSharedBlocked } from '../bulkEpics'
@@ -39,7 +40,7 @@ export function DpBulkDatesPanel({ store, profiles, canManage, git, stream = 'DP
       const value = Object.keys(stored).length ? stored : undefined
       if (stream === 'DP') state.releaseSourceSettings = { ...settings, dpBulkDates: value }
       else { const map = { ...(settings.dpBulkDatesByStream ?? {}) }; if (value) map[stream] = value; else delete map[stream]; state.releaseSourceSettings = { ...settings, dpBulkDatesByStream: Object.keys(map).length ? map : undefined } }
-      state.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'ReleaseSourceSettings', entityId: `bulk:${stream}:dates`, detail: `${stream === 'DP' ? 'DP' : name} bulk creation dates (shared): Start date from ${next.start}, Target date from ${next.target}` })
+      state.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: auditActor(), action: 'Update', entity: 'ReleaseSourceSettings', entityId: `bulk:${stream}:dates`, detail: `${stream === 'DP' ? 'DP' : name} bulk creation dates (shared): Start date from ${next.start}, Target date from ${next.target}` })
       return state
     })
     setPending(next)
@@ -47,8 +48,8 @@ export function DpBulkDatesPanel({ store, profiles, canManage, git, stream = 'DP
   }
   const isDefault = (field: string, fallback: string) => field.toLowerCase() === fallback.toLowerCase()
   return <Panel className="connection-panel dp-bulk-dates" eyebrow={`BULK CREATION · ${name.toUpperCase()}`} title={`${name} bulk creation dates`} info={<ul>
-    <li>{name} <strong>Create Features</strong> sets each Feature’s <strong>Start date</strong> and <strong>Target date</strong> from these date columns of the Digital Platform query (Azure DevOps Start Date and Target Date). The defaults are the <strong>DRPE Date</strong> (RPE, Release Planning Event) and the <strong>DDT Date</strong> (DT, Design Transfer).</li>
-    <li>A column is found by its field name with any prefix (Custom.DRPEDate). A release without the date gets the Feature without it, named in the pop-up; a Start date after the Target date skips the release.</li>
+    <li>{name} <strong>Create Features</strong> takes each Feature’s <strong>Start date</strong> and <strong>Target date</strong> from these columns. Defaults: <strong>DRPE Date</strong> (Release Planning Event) and <strong>DDT Date</strong> (Design Transfer).</li>
+    <li>A release without the date gets the Feature without it. A Start date after the Target date skips the release.</li>
     <li>Shared for everyone with the bulk creation Epics; Save to Git commits it straight away.</li>
   </ul>}>
     <SettingsSummary rows={[

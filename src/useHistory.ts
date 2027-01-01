@@ -26,7 +26,8 @@ export function useHistory(git: GitStorage) {
   // GIT-17: queued with its time and merged into the latest file in Git when someone else saved in between (both kept).
   const save = async (next: HistoryFile, message: string) => {
     const saved = await git.writeHistory(serializeHistory(next), message)
-    setFile(saved.merged ? parseHistoryFile(saved.text) ?? next : next)
+    const merged = saved.merged ? parseHistoryFile(saved.text) : next
+    if (merged) { setFile(merged); setNote('') } else await reload()
     return saved
   }
   const remove = async (message: string) => { await git.removeHistory(message); setFile(null) }

@@ -136,7 +136,7 @@ test('OND-16: insights in the page file — written only when there are, validat
     { id: 'a', title: '  Spaced   title ', type: 'pie', category: 'c4', second: 'c5', measure: 'average', value: 'c2', sort: 'label' },
     { id: 'b', title: 'Radar', type: 'radar', category: 'c4' }, // unknown type: dropped
     { id: 'a', title: 'twice', type: 'bar' }, { id: '../x', type: 'bar' }, null, 'text',
-    { id: 'c', type: 'line', category: 'gone', measure: 'median', value: 'c2', sort: 'value', filters: [{ column: 'c4', values: ['Scrap', 3, ''] }, { column: 'c3', from: '2026-13', to: '2026-05' }, { column: 'c4' }, { values: ['x'] }] },
+    { id: 'c', type: 'line', category: 'gone', measure: 'mode', value: 'c2', sort: 'value', filters: [{ column: 'c4', values: ['Scrap', 3, ''] }, { column: 'c3', from: '2026-13', to: '2026-05' }, { column: 'c4' }, { values: ['x'] }] },
   ])
   assert.deepEqual(read, [
     { id: 'a', title: 'Spaced title', type: 'pie', category: 'c4', second: '', measure: 'average', value: 'c2', filters: [], sort: 'label' },

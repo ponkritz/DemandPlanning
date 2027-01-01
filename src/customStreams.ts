@@ -176,6 +176,9 @@ export function changeCustomStream(list: CustomStreamEntry[], name: string, entr
   // carry copyOf, and without it a copy of Digital Platform would fall back to the path rule (STR-03).
   const copyOf = entry.copyOf ?? (old.copyOf && entry.rule === old.rule ? old.copyOf : undefined)
   const next = { ...entry, ...(copyOf ? { copyOf } : {}), ...(aliases?.length ? { aliases } : {}) }
+  // STR-06: nothing is dropped without a word — a sixth earlier name would cost the oldest one its connection or export.
+  const earlier = (aliases ?? []).map(cleanName).filter((alias, index, all) => alias && !sameStream(alias, entry.name) && all.findIndex((other) => sameStream(other, alias)) === index)
+  if (renamed && earlier.length > maxAliases) throw new Error(`“${old.name}” already has ${maxAliases} earlier names, the most a stream can have. Remove one under Earlier names first: its connection or export then no longer belongs to the stream.`)
   const problem = customStreamProblem(next, list.filter((_, index) => index !== at), taken, [old.name, ...(old.aliases ?? [])])
   if (problem) throw new Error(problem)
   return list.map((item, index) => index === at ? clean(next as unknown as Record<string, unknown>) : item)

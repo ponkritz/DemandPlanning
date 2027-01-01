@@ -101,3 +101,36 @@ test('TC-OND-58: Export PDF of the Insights in a browser — the pop-up, a print
   assert.deepEqual(errors, [])
   await context.close()
 })
+
+test('TC-OND-219: a long, wide table is printed whole — every row and column, over as many pages as it needs', async () => {
+  const { page, context, errors } = await openPage(app, { init })
+  const departments = Array.from({ length: 14 }, (_, index) => `Department ${index + 1}`)
+  const long = { ...conq, columns: [{ id: 'c1', name: 'Note', type: 'text' }, { id: 'c2', name: 'Department', type: 'dropdown', options: departments }],
+    rows: Array.from({ length: 80 }, (_, index) => ({ id: `r${index}`, seq: index + 1, key: `CONQ-${index}`, cells: { c1: `Note ${String(index + 1).padStart(2, '0')}`, c2: departments[index % 14] } })),
+    insights: [{ id: 'i1', title: 'Notes by department', type: 'table', category: 'c1', second: 'c2', measure: 'count', sort: 'label' }] }
+  await mockGitHub(context, { 'on-demand/conq.json': JSON.stringify(long) })
+  await page.reload()
+  await page.locator('.sidebar nav').waitFor()
+  await navigate(page, 'CoNQ')
+  await page.getByRole('tab', { name: /^Insights/ }).click()
+  await page.locator('.od-insight', { hasText: 'Notes by department' }).locator('table').waitFor()
+  const menu = await menuOf(page, 'Insights')
+  await menu.getByRole('menuitem', { name: 'Export PDF…' }).click()
+  await page.getByRole('dialog', { name: 'Export PDF' }).getByRole('button', { name: 'Export PDF' }).click()
+  const view = page.getByRole('dialog', { name: 'Print view of CoNQ' })
+  await page.waitForFunction(() => window.__printed === 1)
+  await page.emulateMedia({ media: 'print' })
+  assert.equal(await view.locator('tbody tr').count(), 81, '80 rows and the Total')
+  const cut = await view.locator('.print-chart').evaluate((chart) => {
+    const table = chart.querySelector('table'), sheet = chart.closest('.print-sheet').getBoundingClientRect()
+    const boxes = []
+    for (let box = table.parentElement; box && !box.classList.contains('print-sheet'); box = box.parentElement) if (getComputedStyle(box).overflowY !== 'visible' || getComputedStyle(box).overflowX !== 'visible') boxes.push(box.className)
+    return { boxes, wide: Math.round(table.getBoundingClientRect().right - sheet.right), breaks: getComputedStyle(chart).breakInside }
+  })
+  assert.deepEqual(cut.boxes, [], 'no scroll box around the table')
+  assert.ok(cut.wide <= 1, `the table fits the sheet (${cut.wide} px over)`)
+  assert.equal(cut.breaks, 'auto')
+  if (process.env.PDF_OUT) await page.pdf({ path: process.env.PDF_OUT, preferCSSPageSize: true, printBackground: true })
+  assert.deepEqual(errors, [])
+  await context.close()
+})

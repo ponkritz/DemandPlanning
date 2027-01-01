@@ -6,7 +6,8 @@ import { allStreams, labelOf, sameStream, streamLabel } from '../streams'
 import { meetingStreamEpics } from '../piMeetingSources'
 import { MultiSelect } from './MultiSelect'
 import { SearchSelect } from './SearchSelect'
-import { colourNotesNote, defaultRepeatCarryPis, maxRepeatSkipTag, fieldNotesNote, maxRepeatCarryPis, minRepeatCarryPis, repeatCarryPisOf, tickStream, defaultAccent, defaultLearningsColour, defaultStrugglesColour, colourProblem, contrastRatio, deckText, defaultGeneralName, defaultLongRunning, defaultMeetingSettings, defaultPiTitle, defaultTitleDate, discussionColourProblem, epicOrderLabel, fillPlaceholders, generalProblem, groupLabel, groupStreamsFor, epicPageProblem, maxEpicPages, maxEpicPageTitle, type EpicPage, streamsOfGroup, withGroupStreams, groupNotesNote, groupProblem, isHexColour, maxAgenda, maxFooter, maxGroupName, maxGroups, maxLongRunning, maxShortName, maxSubtitle, maxTeam, maxTitle, meetingPlaceholders, meetingDraftOf, groupDividerCountsHelp, groupDividerCountsLabel, meetingSettingsChanges, meetingSettingsProblems, withGroupDividerCounts, monthsLabel, oldPiLimitsNote, slideNotesNote, titlePageFields, usesTitlePage, type EpicOrder, type GeneralGroup, type MeetingGroup, type MeetingSettings, type TitlePageKey, type TitleTheme, withDefaultFlow } from '../piMeetingSettings'
+import { useStreamsVersion } from '../useCustomStreams'
+import { colourNotesNote, defaultRepeatCarryPis, maxRepeatSkipTag, fieldNotesNote, maxRepeatCarryPis, minRepeatCarryPis, repeatCarryPisOf, tickStream, defaultAccent, defaultLearningsColour, defaultStrugglesColour, colourProblem, contrastRatio, deckText, defaultGeneralName, defaultMeetingSettings, defaultPiTitle, defaultTitleDate, discussionColourProblem, epicOrderLabel, fillPlaceholders, generalProblem, groupLabel, groupStreamsFor, epicPageProblem, maxEpicPages, maxEpicPageTitle, type EpicPage, streamsOfGroup, withGroupStreams, groupNotesNote, groupProblem, isHexColour, maxAgenda, maxFooter, maxGroupName, maxGroups, maxLongRunning, maxShortName, maxSubtitle, maxTeam, maxTitle, meetingPlaceholders, meetingDraftOf, groupDividerCountsHelp, groupDividerCountsLabel, meetingSettingsChanges, meetingSettingsProblems, withGroupDividerCounts, monthsLabel, oldPiLimitsNote, slideNotesNote, titlePageFields, usesTitlePage, type EpicOrder, type GeneralGroup, type MeetingGroup, type MeetingSettings, type TitlePageKey, type TitleTheme, withDefaultFlow, withCurrentStreams } from '../piMeetingSettings'
 import { completeHidden, completeOrder, defaultSlideOrder, moveKind, sameOrder, slideKindLabel, slideKindNote, type SlideKind } from '../piMeetingSlides'
 import type { PiFormStore } from '../usePiFormSetup'
 import type { AzureWorkItem } from '../domain'
@@ -48,6 +49,12 @@ const repeatScope = (settings: MeetingSettings, epicTitle: (id: number) => strin
 const useEpicTitle = (items: AzureWorkItem[]) => useMemo(() => { const titles = new Map(items.filter((item) => item.workItemType === 'Epic').map((item) => [item.id, item.title])); return (id: number) => titles.get(id) ? `${titles.get(id)} (#${id})` : `Epic #${id}` }, [items])
 const saver = (store: PiFormStore, by: string) => async (next: MeetingSettings, changes: string[]) => { await store.save({ ...setupOf(store), meeting: next, changedAt: `${new Date().toISOString().slice(0, 19)}Z`, ...(by ? { changedBy: by } : {}) }, `PI Review Meeting presentation: ${changes.join(', ')}`) }
 
+// The settings with the streams under their present names (STR-06), the same object while nothing changed.
+function useMeetingSettings(store: PiFormStore) {
+  const meeting = setupOf(store).meeting, version = useStreamsVersion()
+  return useMemo(() => { void version; return withCurrentStreams(meeting ?? defaultMeetingSettings()) }, [meeting, version])
+}
+
 // PIR-280: the Conduct PI Meeting pop-up saves its one tick with this — the editor's own saver (same store, same commit by
 // name, same merge with a save made meanwhile, GIT-17) and the editor's change-log rule; no second save path.
 export async function saveGroupDividerCounts(store: PiFormStore, by: string, value: boolean) {
@@ -71,15 +78,15 @@ function slidesSummary(settings: MeetingSettings) {
 // SET-39, SET-42: onOpenGroups — the link "Groups: Groups tab →" (PI Review → Setup → Groups).
 export function PiMeetingSettingsPanel({ store, block, by, items = [], onOpenGroups }: { store: PiFormStore; block: string; by: string; items?: AzureWorkItem[]; onOpenGroups?: () => void }) {
   const [editing, setEditing] = useState(false)
-  const settings = setupOf(store).meeting ?? defaultMeetingSettings()
+  const settings = useMeetingSettings(store)
   const releaseSettings = useContext(ReleaseSettingsContext)
   const epicTitle = useEpicTitle(items)
   const knownEpics = useKnownEpics(items)
   const own = Object.entries(settings.longRunningMonths).sort((a, b) => Number(a[0]) - Number(b[0]))
   const save = saver(store, by)
   return <Panel className="admin-section pir-meeting-setup" eyebrow="PI REVIEW" title="Meeting presentation" info={<>
-    <p>How the PI Review Meeting is built — <strong>Conduct PI Meeting</strong>, <strong>Open PI Meeting</strong> and <strong>Download .pptx</strong> (PI Review): the release-based streams whose releases and long-running Features it shows, when a Feature of those streams counts as long-running (a number of months since the Created Date, per Epic), the title slide and the footer of every slide, the colours (the accent and the backgrounds of the Learnings and Struggles), the order of the Epics on every per-Epic slide, the streams whose releases each team’s Releases slide counts, and the Agenda sentence above the teams (the teams themselves are set in PI Review → Setup → Teams).</p>
-    <p>Placeholders in the title, subtitle and footer: {meetingPlaceholders.join(' ')} — {'{PI}'} is the PI’s number (“26.4”), {'{team}'} the team name below (else the Azure DevOps project). Saved with the PI Review form in Git; a meeting built after saving uses it.</p>
+    <p>What the PI Review Meeting shows: its streams, slides, teams, colours and limits. Used by <strong>Conduct PI Meeting</strong>, <strong>Open PI Meeting</strong> and <strong>Download .pptx</strong>.</p>
+    <p>Placeholders in the title, subtitle and footer: {meetingPlaceholders.join(' ')}. {'{PI}'} is the PI’s number (“26.4”), {'{team}'} the team name below. A meeting built after saving uses it.</p>
   </>}
     action={<button type="button" className="ghost" disabled={Boolean(block)} title={block || undefined} onClick={() => setEditing(true)}>Edit meeting presentation…</button>}>
     <WriteBlocked reason={block} />
@@ -118,7 +125,7 @@ export function PiMeetingSettingsPanel({ store, block, by, items = [], onOpenGro
 // meeting.general).
 export function PiGroupsPanel({ store, block, by, items = [] }: { store: PiFormStore; block: string; by: string; items?: AzureWorkItem[] }) {
   const [editing, setEditing] = useState(false)
-  const settings = setupOf(store).meeting ?? defaultMeetingSettings()
+  const settings = useMeetingSettings(store)
   const general = settings.general ?? defaultMeetingSettings().general
   const epicTitle = useEpicTitle(items)
   const knownEpics = useKnownEpics(items)
@@ -141,14 +148,14 @@ export function PiGroupsPanel({ store, block, by, items = [] }: { store: PiFormS
 // PiMeetingConfirm.tsx) — the same right and reason (block), the same Save to Git of pi-review-form.json and the same
 // commit messages as PI Review → Setup; the pop-up stays open underneath and shows the values written.
 export function PiGroupsEditorFor({ store, block, by, items = [], onClose }: { store: PiFormStore; block: string; by: string; items?: AzureWorkItem[]; onClose: () => void }) {
-  const settings = setupOf(store).meeting ?? defaultMeetingSettings()
+  const settings = useMeetingSettings(store)
   const epicTitle = useEpicTitle(items)
   const knownEpics = useKnownEpics(items)
   const save = saver(store, by)
   return <GroupsEditor settings={settings} blocked={block} knownEpics={knownEpics} epicTitle={epicTitle} onSave={async (next, changes) => { await save(next, changes); onClose() }} onClose={onClose} />
 }
 export function PiMeetingSettingsEditorFor({ store, block, by, items = [], onClose }: { store: PiFormStore; block: string; by: string; items?: AzureWorkItem[]; onClose: () => void }) {
-  const settings = setupOf(store).meeting ?? defaultMeetingSettings()
+  const settings = useMeetingSettings(store)
   const releaseSettings = useContext(ReleaseSettingsContext)
   const epicTitle = useEpicTitle(items)
   const knownEpics = useKnownEpics(items)
@@ -205,7 +212,7 @@ function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, know
         <label><span className="field-label">Title<RequiredMark /></span><input aria-label="Title" required maxLength={maxTitle} value={draft.title} onChange={(event) => set({ title: event.target.value })} /><small>Placeholders: {meetingPlaceholders.join(' ')}.</small></label>
         <label>Subtitle<input aria-label="Subtitle" maxLength={maxSubtitle} value={draft.subtitle} onChange={(event) => set({ subtitle: event.target.value })} /><small>For example “Built {'{date}'}, {'{time}'} by {'{builtBy}'}”.</small></label>
         <h3>Footer</h3>
-        <label>Footer text<input aria-label="Footer text" maxLength={maxFooter} value={draft.footer} onChange={(event) => set({ footer: event.target.value })} /><small>In the middle of the footer of every slide but the title slide; the slide number “n / N” is at the left corner, the Org name at the right corner. E.g. “Confidential · {'{team}'} · PI {'{PI}'}”.</small></label>
+        <label>Footer text<input aria-label="Footer text" maxLength={maxFooter} value={draft.footer} onChange={(event) => set({ footer: event.target.value })} /><small>In the footer of every slide but the title. E.g. “Confidential · {'{team}'} · PI {'{PI}'}”.</small></label>
         <label>Team name<input aria-label="Team name" maxLength={maxTeam} value={draft.team} onChange={(event) => set({ team: event.target.value })} /><small>{'{team}'}; without it the Azure DevOps project of the Time Writing connection.</small></label>
         <div className="form-row">
           <label>Accent colour<input type="color" className="pir-colour" aria-label="Accent colour" value={pickable(draft.accent, defaultAccent)} onChange={(event) => set({ accent: event.target.value.toLowerCase() })} /><small>Headings, the title and links. {isHexColour(draft.accent) ? `Contrast with white ${contrastRatio(draft.accent, '#ffffff').toFixed(2)}:1 (at least 4.5:1).` : ''}</small></label>
@@ -253,7 +260,7 @@ function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, know
             <td><label className="check"><input type="checkbox" aria-label={`Show ${label}`} checked={fixedTitle || !hidden.includes(kind)} disabled={fixedTitle} onChange={(event) => setShown(kind, event.target.checked)} />Show</label></td>
           </tr> })}
         </tbody></table></div>
-        <small>One row per kind of slide, in the order the deck shows them; a hidden kind is left out of the deck. The Title is always first and shown; the sections per person (a divider and the Feature slides of each Assigned To) move as one block. The default deck: Title, Agenda, each team’s divider and Releases slide, Closure, Topics for discussion, Tools, Risks, Improvements, AI initiatives, the Per-Epic slides and the Action list; every other kind is hidden by default and shown with its Show tick box. With teams (PI Review → Setup → Teams) the kind Team dividers and Releases per team gives each team’s divider; while it is hidden, the sections per person start with a divider per team instead, in the teams’ order, each person after the first of their teams.</small>
+        <small>One row per kind of slide, in deck order. Untick Show to leave a kind out. The Title is always first; the sections per person (a divider and the Feature slides of each Assigned To) move as one block. While Team dividers and Releases per team is hidden, the sections per person start with a divider per team.</small>
         <label className="check"><input type="checkbox" checked={Boolean(draft.groupDividerCounts)} onChange={(event) => set({ groupDividerCounts: event.target.checked })} />{groupDividerCountsLabel}</label>
         <small>{groupDividerCountsHelp}</small>
         <h3>Order and streams</h3>
@@ -268,7 +275,7 @@ function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, know
           value={allStreams().filter((stream) => streamsOfGroup(draft, team.name).some((entry) => sameStream(entry, stream.name))).map((stream) => stream.name)}
           onChange={(value) => set({ groupStreams: withGroupStreams(draft, team.name, value) })} emptyLabel="None" selectAll={false} />)
           : <p className="muted">No teams are set up: the teams are set in PI Review → Setup → Teams.</p>}
-        <small>A team’s Releases slide follows its divider and counts the completed and supported releases of these streams as Releases in the PI counts them. None: the team has no Releases slide. {defaultGeneralName} has no streams.</small>
+        <small>The team’s Releases slide counts the completed and supported releases of these streams. None: no Releases slide. {defaultGeneralName} has no streams.</small>
         {/* PIR-290: the Per-Epic slides — an Epic and a Slide title each, in the order of the deck. */}
         <h3>Per-Epic slides</h3>
         <div className="azure-table pir-epic-pages"><table aria-label="Per-Epic slides"><thead><tr><th className="num">Order</th><th>Epic</th><th>Slide title</th><th>Actions</th></tr></thead><tbody>
@@ -285,12 +292,12 @@ function MeetingSettingsEditor({ settings, blocked, streamEpics, epicTitle, know
         {settings.oldPiLimits && <Notice tone="warning">{oldPiLimitsNote}</Notice>}
         {settings.colourNotes?.length ? <Notice tone="warning">{colourNotesNote(settings.colourNotes)}</Notice> : null}
         <div className="azure-table pir-long-running"><table aria-label="Long-running after (months) per Epic"><thead><tr><th>Epic</th><th>Months</th></tr></thead><tbody>
-          <tr><td>Default (every other Epic)<RequiredMark /></td><td><input type="number" aria-label="Long-running after, default" required min={1} max={maxLongRunning} step={1} value={draft.longRunningMonthsDefault} onChange={(event) => set({ longRunningMonthsDefault: event.target.value === '' ? defaultLongRunning : Number(event.target.value) })} /></td></tr>
+          <tr><td>Default (every other Epic)<RequiredMark /></td><td><input type="number" aria-label="Long-running after, default" required min={1} max={maxLongRunning} step={1} value={Number.isNaN(draft.longRunningMonthsDefault) ? '' : draft.longRunningMonthsDefault} onChange={(event) => set({ longRunningMonthsDefault: event.target.value === '' ? Number.NaN : Number(event.target.value) })} /></td></tr>
           {epics.map((epic) => <tr key={epic}><td>{epicTitle(epic)}</td><td><input type="number" aria-label={`Long-running after, ${epicTitle(epic)}`} min={1} max={maxLongRunning} step={1} placeholder={`${draft.longRunningMonthsDefault} (default)`} value={draft.longRunningMonths[String(epic)] ?? ''} onChange={(event) => setLong(epic, event.target.value)} /></td></tr>)}
         </tbody></table></div>
-        <small className="muted">A Feature not Closed / Done whose Created Date is more than this many calendar months before the build is long-running (created 20 May, 6 months: from 21 Nov). {epics.length ? 'Empty: the default.' : draft.streams.length ? 'No Epics are mapped to the ticked streams (Admin → Streams → Stream mapping).' : 'Tick a stream to set a number per Epic.'}</small>
+        <small className="muted">A Feature not finished whose Created Date is more than this many calendar months before the build is long-running (created 20 May, 6 months: from 21 Nov). {epics.length ? 'Empty: the default.' : draft.streams.length ? 'No Epics are mapped to the ticked streams (Admin → Streams → Stream mapping).' : 'Tick a stream to set a number per Epic.'}</small>
         <h3>Repeat carry-overs</h3>
-        <label><span className="field-label">Carried forward in at least (PIs in a row)<RequiredMark /></span><input type="number" aria-label="Repeat carry-overs, at least PIs in a row" required min={minRepeatCarryPis} max={maxRepeatCarryPis} step={1} value={draft.repeatCarryPis ?? defaultRepeatCarryPis} onChange={(event) => set({ repeatCarryPis: event.target.value === '' ? defaultRepeatCarryPis : Number(event.target.value) })} /><small>The Repeat carry-overs slide lists a Feature of the PI carried forward in at least this many PIs in a row ({minRepeatCarryPis} to {maxRepeatCarryPis}; default {defaultRepeatCarryPis}), and every long-running Feature of the PI (the months above, whatever its stream).</small></label>
+        <label><span className="field-label">Carried forward in at least (PIs in a row)<RequiredMark /></span><input type="number" aria-label="Repeat carry-overs, at least PIs in a row" required min={minRepeatCarryPis} max={maxRepeatCarryPis} step={1} value={draft.repeatCarryPis ?? defaultRepeatCarryPis} onChange={(event) => set({ repeatCarryPis: event.target.value === '' ? defaultRepeatCarryPis : Number(event.target.value) })} /><small>Lists Features carried forward in at least this many PIs in a row ({minRepeatCarryPis} to {maxRepeatCarryPis}; default {defaultRepeatCarryPis}), and every long-running Feature of the PI.</small></label>
         <MultiSelect label="Epics that count for Repeat carry-overs" options={[...new Set([...knownEpics, ...(draft.repeatEpics ?? [])])].sort((a, b) => a - b).map((epic) => [String(epic), epicOption(epic, epicTitle)])} value={(draft.repeatEpics ?? []).map(String)} onChange={(value) => set({ repeatEpics: value.map(Number).sort((a, b) => a - b) })} emptyLabel="All Epics" search selectAll={false} />
         <small>None ticked: every Epic counts. With Epics ticked, a Feature of another Epic, or without an Epic, is not listed on Repeat carry-overs.{knownEpics.length ? '' : ' No Epics are loaded yet: fetch the data (PI Review) to choose them by name.'}</small>
         <label>Leave out of Repeat carry-overs: Features tagged<input aria-label="Leave out of Repeat carry-overs: Features tagged" maxLength={maxRepeatSkipTag} placeholder="e.g. Not a carry-over" value={draft.repeatSkipTag ?? ''} onChange={(event) => set({ repeatSkipTag: event.target.value })} /><small>One Azure DevOps tag (letter case ignored), read from the last fetch; empty: none is left out. The slide says how many Features were left out.</small></label>
@@ -375,7 +382,7 @@ function GroupsEditor({ settings, blocked, knownEpics, epicTitle, onSave, onClos
           <td className="nowrap"><button type="button" className="ghost" aria-label={`Edit ${general.name}`} onClick={() => setTeam({ general: true })}>Edit…</button></td>
         </tr>
       </tbody></table></div>
-      <small>The teams present in this order: the Agenda slide lists them, each team has its divider and its Releases slide, the Features per team slide counts their Features, and each Feature slide's eyebrow and the template's {'{GroupName}'} name its team. The sections are per person, not per team: a divider for each Assigned To, then their reviewed Features. A Feature belongs to the team of its Epic; {general.name} is built in and always last: the Epics ticked for it and every Feature whose Epic is in no team (shown only when it has Features).</small>
+      <small>The teams present in this order. The sections are per person, not per team. A Feature belongs to the team of its Epic. {general.name} is always last: its ticked Epics and every Feature whose Epic is in no team. {'{GroupName}'} in the template is the team.</small>
       <div className="button-row"><button type="button" className="ghost" disabled={Boolean(full)} title={full || undefined} onClick={() => setTeam({ at: -1 })}>＋ Add team…</button><WriteBlocked reason={full} /></div>
     </div>
     {tried && problems.length > 0 && <Notice tone="error">{problems.join(' ')}</Notice>}
@@ -409,7 +416,7 @@ function GroupEditor({ team, general, generalOf, others, knownEpics, epicTitle, 
       {!general && <label>Short name<input aria-label="Short name" maxLength={maxShortName} value={draft.short} onChange={(event) => setDraft({ ...draft, short: event.target.value })} /><small>Shown in brackets after the name, e.g. “Platform Services (PLS)”.</small></label>}
       <MultiSelect label="Epics" required={!general} options={epics.map((epic) => [String(epic), epicOption(epic, epicTitle)])} value={draft.epics.map(String)} onChange={(value) => setDraft({ ...draft, epics: value.map(Number).sort((a, b) => a - b) })} emptyLabel="None" search selectAll={false} disabledReason={(key) => { const other = owner.get(Number(key)); return other ? `in ${other} (an Epic belongs to one team only)` : '' }} />
       {general && <><label className="check"><input type="checkbox" checked={include} onChange={(event) => setInclude(event.target.checked)} />Include General / Misc in the PI Review Meeting</label>
-      <small>Off by default: its Features are then left out of the meeting’s Agenda, team dividers, Closure, Features per team, sections per person and Releases per Epic. The PI Review Summary, Review and My PI Review still count them.</small></>}
+      <small>Off by default: its Features are left out of the meeting. The review pages still count them.</small></>}
       <small>{general ? 'Its Epics (e.g. Business Management) and every Feature whose Epic is in no team.' : 'A Feature of the PI belongs to the team of its Epic.'}{knownEpics.length ? '' : ' No Epics are loaded yet: fetch the data (PI Review) to choose them by name.'}</small>
     </div>
     {tried && problem && <Notice tone="error">{problem}</Notice>}

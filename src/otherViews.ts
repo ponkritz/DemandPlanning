@@ -161,8 +161,8 @@ export function syncOwnOtherViews(own: OtherView[], notMine: Set<string>, reposi
   const restored = restoreViews(follow, null, storage)
   for (const view of follow) {
     const name = view.viewName || view.reason
-    if (restored.added.includes(name)) result.added.push(name)
-    else if (restored.updated.includes(name)) result.updated.push(name)
+    if (restored.done[view.id] === 'added') result.added.push(name)
+    else if (restored.done[view.id] === 'updated') result.updated.push(name)
   }
   result.noPat = restored.noPat
   const mine = new Set(own.map((view) => view.id))

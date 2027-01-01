@@ -469,7 +469,7 @@ test('PIR-295: Still open on the team divider and the Closure slide — not Clos
   const meeting = meetingOf()
   const open = teamDividerSlides(meeting, { label: 'Team A', team: { name: 'Team A', short: '', epics: [] }, features: list }, 0, 1, [])
   assert.deepEqual(tilesOf(open[0].body), ['In the PI: 6', 'Still open: 2'])
-  assert.match(plain(open[0].body), /not Closed \/ Done, not carried forward/)
+  assert.match(plain(open[0].body), /not finished, not carried forward/)
 })
 
 // PIR-296 (product owner, 17 Dec 2026: "Add the Feature ID, Epic ID in PI Review"; TC-PIR-406).

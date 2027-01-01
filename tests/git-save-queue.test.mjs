@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { decodeBase64, encodeBase64, failure, GitServerError, isNetworkFailure } from '../src/gitStorage.ts'
+import { decodeBase64, encodeBase64, failure, GitConflictError, GitServerError, isNetworkFailure } from '../src/gitStorage.ts'
 import { GitQueueError, isTransient, keptInQueue, maxSaveTries, plainSaveError, saveFailureText, mergeHistoryText, mergeKeyed, mergeViewsBackupText, mergeViewsDefaultsText, SaveQueue, saveStamp, stampMessage, stampOf, writeQueuedBinary, writeQueuedText } from '../src/gitSaveQueue.ts'
 
 // GIT-17 (design defaults review, decision 8): saves to the shared files that used to be last-writer-wins are queued with
@@ -148,6 +148,9 @@ test('GIT-17: the Monthly pack template is not merged: an older save never repla
 test('GIT-27: a network failure and a server error are said in plain words; any other error stays as it is (TC-GIT-21)', async () => {
   for (const raw of [new TypeError('Failed to fetch'), new TypeError('NetworkError when attempting to fetch resource.'), new TypeError('Load failed'), new Error('Failed to fetch')]) assert.equal(isNetworkFailure(raw), true, raw.message)
   assert.equal(isNetworkFailure(new Error('GitHub rejected the token.')), false)
+  assert.equal(isNetworkFailure(new TypeError("Cannot read properties of undefined (reading 'rows')")), false, 'a fault in the app is not called a network failure')
+  assert.match((await failure(json(422, { message: 'Request too large' }), config, 'save x')).message, /HTTP 422\): Request too large/, 'not said to be someone else’s change')
+  assert.ok(await failure(json(422, { message: 'Update is not a fast forward' }), config, 'save x') instanceof GitConflictError)
   assert.equal(saveFailureText(new TypeError('Failed to fetch'), 'on-demand/resource-mapping.json'), 'GitHub could not be reached (network, VPN or proxy): on-demand/resource-mapping.json is not saved. Your change is kept here — check the connection and press Retry. (Browser: Failed to fetch)')
   const server = await failure(json(500, { message: 'Server Error' }), config, 'save on-demand/resource-mapping.json')
   assert.ok(server instanceof GitServerError)

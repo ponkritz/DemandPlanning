@@ -36,7 +36,7 @@ export function builtinInsightsReason(viewer: Viewer, git: { connected: boolean;
 // ---- Team Capacity (CAP-65…CAP-72): one row per team member of the top bar's month ----
 export interface TeamCapacityChartRow {
   name: string; role?: string; region?: string; planStatus: string; actualStatus: string
-  grossHours: number; ptoHours: number; holidayHours: number; sharedHours: number; capacityHours: number
+  grossHours: number; ptoHours: number; leaveHours: number; holidayHours: number; sharedHours: number; capacityHours: number
   plannedHours: number; actualHours: number; remainingHours: number
 }
 export const teamCapacityFields: SourceField[] = [
@@ -48,6 +48,7 @@ export const teamCapacityFields: SourceField[] = [
   { id: 'actualStatus', name: 'Actual status', type: 'category' },
   { id: 'gross', name: 'Full capacity (h)', type: 'number' },
   { id: 'pto', name: 'PTO (h)', type: 'number' },
+  { id: 'leave', name: 'Other leave (h)', type: 'number' },
   { id: 'holiday', name: 'Holiday (h)', type: 'number' },
   { id: 'deductions', name: 'Standard deductions (h)', type: 'number' },
   { id: 'available', name: 'Available (h)', type: 'number' },
@@ -63,7 +64,7 @@ const util = (hours: number, capacity: number) => capacity > 0 ? num(hours / cap
 export function teamCapacityDataset(rows: readonly TeamCapacityChartRow[], monthLabel: string): Dataset {
   return fieldsDataset(builtinSource('teamcapacity'), 'Team Capacity', 'this page', `The team members of ${monthLabel} as the table shows them, with its filters`, teamCapacityFields, rows.map((row) => ({ key: row.name, cells: {
     member: row.name, role: row.role ?? '', region: row.region ?? '', status: row.planStatus, actualStatus: row.actualStatus,
-    gross: num(row.grossHours), pto: num(row.ptoHours), holiday: num(row.holidayHours), deductions: num(row.sharedHours), available: num(row.capacityHours),
+    gross: num(row.grossHours), pto: num(row.ptoHours), leave: num(row.leaveHours), holiday: num(row.holidayHours), deductions: num(row.sharedHours), available: num(row.capacityHours),
     planned: num(row.plannedHours), gap: num(row.remainingHours), actual: num(row.actualHours),
     planUtil: util(row.plannedHours, row.capacityHours), actualUtil: util(row.actualHours, row.capacityHours),
   } })))

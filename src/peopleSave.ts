@@ -15,7 +15,7 @@ import { diffAccess, diffCapacity, diffProfiles, logFileOf, logFolderOf, parseLo
 // refusing a change made over a version someone else saved since (CON-132) and then nothing at all is written. A race
 // with another commit starts again from the new head (3 tries); a network or server failure is tried once more (GIT-27).
 
-export type CapacityKeys = Partial<Pick<CapacitySettings, 'defaultJoinedOn' | 'capacityRoles'>>
+export type CapacityKeys = Partial<Pick<CapacitySettings, 'defaultJoinedOn' | 'capacityRoles' | 'holidayCalendar'>>
 export interface PeopleChange {
   message: string
   at: string // UTC, to the second
@@ -24,7 +24,7 @@ export interface PeopleChange {
   // The profiles as loaded here (base) and with this change (mine); link: a Same person as… move (CAP-70).
   profiles?: { base: Record<string, ResourceProfile>; mine: Record<string, ResourceProfile>; link?: { from: string; to: string } }
   emailOf?: (name: string) => string | undefined
-  capacity?: CapacityKeys
+  capacity?: CapacityKeys | ((theirs: CapacitySettings) => CapacityKeys) // a function: merged with the version in Git (CAP-142)
   access?: { base: AccessBase; after: AccessPolicy; email: string }
   nameOf?: (email: string) => string | undefined
   entries?: LogEntry[] // entries made elsewhere (the fill from Git history, PAL-12)
@@ -122,7 +122,7 @@ export async function commitPeopleChange(config: GitConfig, token: string, chang
       if (change.capacity) {
         const head = await readTextFile({ ...at, path: paths.capacity }, token, fetchImpl)
         const theirs = storedCapacity(head.text == null ? undefined : parsePart(head.text, 'capacity'))
-        const next = storedCapacity({ ...theirs, ...change.capacity })
+        const next = storedCapacity({ ...theirs, ...(typeof change.capacity === 'function' ? change.capacity(theirs) : change.capacity) })
         changes.push(...diffCapacity(theirs, next))
         const text = capacityText(next)
         if (text !== head.text) files[paths.capacity] = text

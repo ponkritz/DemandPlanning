@@ -1,5 +1,6 @@
 
 
+import { auditActor } from './auditActor.ts'
 import { type NamingPattern } from './namingPatterns.ts'
 import type { AppState, AzureWorkItem } from './domain'
 
@@ -66,7 +67,7 @@ export const plainReleaseTitle = (release: { name: string; release: string }) =>
 // Weighed 60/40 with the version: the exact version 1, the same major.minor 0.25, the same major 0.1 — a Feature of
 // the right name but another version stays below the threshold. The version only counts when the name scores at
 // least 50%; without a release number only the name counts.
-const squash = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '')
+const squash = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 const bigrams = (text: string) => { const clean = squash(text); const list: string[] = []; for (let index = 0; index < clean.length - 1; index += 1) list.push(clean.slice(index, index + 2)); return list }
 // The bigrams of a text counted once (PERF: a title or name is compared with many others).
 interface Pairs { counts: Map<string, number>; total: number }
@@ -211,6 +212,6 @@ export function withToolValidationsSettings(state: AppState, next: ToolValidatio
   const merged = { ...(current.toolValidations ?? {}), ...next }
   const clean = Object.fromEntries(Object.entries(merged).filter(([, value]) => value)) as ToolValidationsSettings
   state.releaseSourceSettings = { ...current, toolValidations: Object.keys(clean).length ? clean : undefined }
-  state.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'ReleaseSourceSettings', entityId: 'tool-validations', detail })
+  state.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: auditActor(), action: 'Update', entity: 'ReleaseSourceSettings', entityId: 'tool-validations', detail })
   return state
 }

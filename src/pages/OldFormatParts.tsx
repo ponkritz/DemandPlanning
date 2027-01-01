@@ -27,7 +27,7 @@ export function ConvertButton({ itemId, why, onConvert, primary = false }: { ite
 export function ConvertPi({ form, options, date, onChange }: { form: ReviewForm; options: readonly string[]; date: string; onChange: (form: ReviewForm) => void }) {
   const value = options.find((option) => piText(piLabel(option)).toLowerCase() === (form.reviewedPi ?? '').toLowerCase()) ?? ''
   return <div className="pir-convert">
-    <p className="muted pir-review-note">Converting the old-format comment of {formatDateTime(date)}: prefilled from it (text under no field is in Additional Remarks). Saving replaces that comment in the review format, headed “Feature Review for {form.reviewedPi || 'PI …'}”, so it counts as the PI review of that PI.</p>
+    <p className="muted pir-review-note">The old comment of {formatDateTime(date)}, split into the fields; the rest is in Additional Remarks. Saving replaces it, headed “Feature Review for {form.reviewedPi || 'PI …'}”, so it counts for that PI.</p>
     <label className="inline-select">Reviewed PI<select aria-label="Reviewed PI" value={value} onChange={(event) => onChange({ ...form, reviewedPi: piText(piLabel(event.target.value)) })}>
       {!value && <option value="">{form.reviewedPi || 'Choose a PI…'}</option>}
       {options.map((option) => <option key={option} value={option}>{piLabel(option)}</option>)}

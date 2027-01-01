@@ -1,3 +1,4 @@
+import { formatInteger } from './format.ts'
 import type { AppState } from './domain'
 import { cleanSetup, isWindchillView, windchillNextLink, type WindchillView } from './windchillViews.ts'
 
@@ -13,13 +14,21 @@ export function windchillSnapshotFile(view: WindchillView, source: WindchillSour
   const { fromGit: _fromGit, ...rest } = source
   return { schema: 1, kind, view, source: rest }
 }
-export function parseWindchillSnapshot(text: string): WindchillSnapshotFile {
+export const maxWindchillRows = 20000
+export function parseWindchillSnapshot(text: string, now = Date.now()): WindchillSnapshotFile {
   let raw: unknown
   try { raw = JSON.parse(text) } catch { throw new Error('A Windchill snapshot in Git is not valid JSON.') }
   const file = raw as Partial<WindchillSnapshotFile>
   if (!file || file.schema !== 1 || file.kind !== kind || !isWindchillView(file.view) || !file.source || file.source.viewId !== file.view.id || !Array.isArray(file.source.rows) || typeof file.source.fetchedAt !== 'string') throw new Error('A file in windchill-data is not a Windchill view snapshot.')
   // Rows that are not plain objects (PT-07) would throw in windchillCell for everyone who loads the file: drop them.
   file.source.rows = file.source.rows.filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === 'object' && !Array.isArray(row))
+  // The columns: a list of texts, else the view's; the rows: as many as an import may have.
+  const columns: unknown = file.source.columns
+  file.source.columns = Array.isArray(columns) && columns.every((column) => typeof column === 'string') ? columns : [...file.view.columns]
+  if (file.source.rows.length > maxWindchillRows) throw new Error(`A Windchill snapshot in Git has more than ${formatInteger(maxWindchillRows)} results.`)
+  // A time that cannot be read, or that lies ahead, would win over every later import.
+  const fetched = Date.parse(file.source.fetchedAt)
+  if (!Number.isFinite(fetched) || fetched > now + 24 * 3600 * 1000) throw new Error('A Windchill snapshot in Git has no valid time of its fetch.')
   // PT-17: a next-page link that is not https is dropped.
   if ('next' in file.source) { const next = windchillNextLink(file.source.next); if (next) file.source.next = next; else delete file.source.next }
   file.view = cleanSetup(file.view)

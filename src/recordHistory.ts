@@ -1,3 +1,4 @@
+import { cannotMerge } from './gitSaveQueue.ts'
 import { capLog, maxLog, newId, parseLog, type LogEntry, type RowChange } from './onDemand.ts'
 import { entryValue, fieldOf, valueText, type FieldSetup } from './recordFields.ts'
 
@@ -53,13 +54,13 @@ export function serializeRecordHistory(file: RecordHistoryFile): string {
   return text
 }
 // GIT-17: two saves meanwhile — the logs of both, by the log entry's id (a change is never lost by a save made at the same
-// time), each entry's last 100. A file that cannot be used on one side: the other side's.
+// time), each entry's last 100. A log here that cannot be used: the one in Git; one in Git that cannot be used is never written over (GIT-70).
 export function mergeRecordHistoryText(of: HistoryOf) {
   return (_base: string | null, mineText: string, theirsText: string): string => {
     const read = (text: string) => { try { return parseRecordHistory(text, of) } catch { return null } }
     const mine = read(mineText), theirs = read(theirsText)
     if (!mine) return theirsText
-    if (!theirs) return mineText
+    if (!theirs) return cannotMerge(mineText, theirsText)
     const ids = [...new Set([...Object.keys(theirs.entries), ...Object.keys(mine.entries)])]
     const entries = Object.fromEntries(ids.map((id) => { const byId = new Map([...(theirs.entries[id] ?? []), ...(mine.entries[id] ?? [])].map((entry) => [entry.id, entry])); return [id, capLog([...byId.values()])] }))
     return serializeRecordHistory({ schema: 1, kind: historyKind, of, entries })

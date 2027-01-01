@@ -9,7 +9,7 @@ import { ResultTabs } from '../components/ResultTabs'
 import { EmptyState, Notice, Page, Pill, SaveQueueStatus, TablePanel, WriteBlocked } from '../components/ui'
 import { outcomeText, type QueuedOutcome } from '../gitSaveQueue'
 import { formatDateTime, formatInteger, machineNumbers } from '../format'
-import { formulaProblem, hasTable, isRowHidden, withoutHidden, cellProblem, cellSortValue, cellText, displayText, filterRows, hasOptions, lastUpdate, maxLog, newId, pageFileBytes, pageLookups, suggestRowFiles, renamePage, rowId, rowSave, valuesOf, type OnDemandPage as PageFile, type OnDemandRow, type OnDemandValue } from '../onDemand'
+import { formulaProblem, hasTable, isRowHidden, chartPage, withoutHidden, cellProblem, cellSortValue, cellText, displayText, filterRows, hasOptions, lastUpdate, maxLog, newId, pageFileBytes, pageLookups, suggestRowFiles, renamePage, rowId, rowSave, valuesOf, type OnDemandPage as PageFile, type OnDemandRow, type OnDemandValue } from '../onDemand'
 import { useCan, useWriteBlock } from '../useCan'
 import type { GitStorage } from '../useGitStorage'
 import type { OnDemandStore } from '../useOnDemand'
@@ -66,8 +66,9 @@ import { eyebrowOf, inBackground, recordRemoved, rowLabel } from './OnDemandShar
 // with it when the new page opens (onStartFileUsed: it is handed over once).
 export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-insights', menu, viewer, addPageReason = '', onAddPage, views, dataMode, publisherName = '', embedded = false, startFile, onStartFileUsed }: { git: GitStorage; store: OnDemandStore; pageId: string; me: string; onOpen: (id: string) => void; kind?: PageKind; menu: MenuLayoutStore; viewer: Viewer; addPageReason?: string; onAddPage: () => void; views?: PersonalViewsStore; dataMode?: DataModeStore; publisherName?: string; embedded?: boolean; startFile?: StartFile; onStartFileUsed?: () => void }) {
   // OND-39: the page with its hidden rows (listed only with Show hidden rows); the Insights get it without them.
-  const listed = store.pages.find((entry) => entry.id === pageId) ?? store.pages[0]
-  const page = (listed && store.full(listed.id)) || listed
+  const listed = store.pages.find((entry) => entry.id === pageId) ?? (pageId ? undefined : store.pages[0])
+  const found = (listed && store.full(listed.id)) || listed
+  const page = found as PageFile // missing: the guard before the page is drawn
   const [showHidden, setShowHidden] = useState(() => { try { return (JSON.parse(localStorage.getItem(showHiddenKey) ?? '[]') as string[]).includes(pageId) } catch { return false } })
   const toggleHiddenRows = (on: boolean) => { setShowHidden(on); try { const list = (JSON.parse(localStorage.getItem(showHiddenKey) ?? '[]') as string[]).filter((id) => id !== pageId); localStorage.setItem(showHiddenKey, JSON.stringify(on ? [...list, pageId] : list)) } catch { /* this visit only */ } }
   const [search, setSearch] = useState('')
@@ -103,7 +104,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
   const rights = page ? pageRights(viewer, menu.layout, page.id) : { setup: false, rows: false, owner: false, editAll: false, anyRow: false }
   // PGR-02, PGR-03: who adds rows is the page's own setting (its owners decide, in the page's settings).
   const contributeMode = page ? contributeOf(placementOf(menu.layout, page.id)) : 'everyone'
-  const rowsReason = gitReason || sampleBlock || (rights.rows ? '' : viewer.readOnly ? block.noteFor('on this page', 'ondemand.edit') : `Only the owners${contributeMode === 'named' ? ' and the contributors named' : ''} of ${page?.name ?? 'this page'} add rows here (its owners set who contributes in the page's settings).`)
+  const rowsReason = gitReason || sampleBlock || (rights.rows ? '' : viewer.readOnly ? block.noteFor('on this page', 'ondemand.edit') : `Only the owners${contributeMode === 'named' ? ' and the contributors named' : ''} of ${page?.name ?? 'this page'} add rows here.`)
   const setupReason = gitReason || sampleBlock || (rights.setup ? '' : block.noteFor('on this page', 'ondemand.setup'))
   const canRows = !rowsReason, canSetup = !setupReason
   // PGB-07: renaming and removing the page is a change of the menu: a Tool Owner, a co-owner of its group, or in
@@ -151,7 +152,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
   const today = localToday(clock)
   const pageColumns = page?.columns, lookups = page?.[pageLookups]
   const formulas = useMemo(() => formulaContext(pageColumns ?? [], today, lookups), [pageColumns, today, lookups])
-  if (!page) return <Page><EmptyState title="No On-Demand page yet." /></Page>
+  if (!found) return <Page embedded={embedded}>{!store.loaded && git.connected ? <p className="muted" role="status">Reading the page from Git…</p> : pageId ? <EmptyState title="This page is no longer there." detail="It was removed, or Git has not been read yet." /> : <EmptyState title="No On-Demand page yet." />}</Page>
   const placement = placementOf(menu.layout, page.id)
   const groupName = findGroup(menu.layout, placement.group)?.name ?? 'On-Demand'
   const owners = [...placement.owners, ...(findGroup(menu.layout, placement.group)?.acceptsPages ? findGroup(menu.layout, placement.group)!.owners : [])]
@@ -166,7 +167,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
   const holderOf = (row: OnDemandRow) => locking.active && row.key ? heldBy(locking.locks[row.key]?.lock, me, now) : null
   const timeoutMinutes = store.lockSettings.timeoutMinutes
   const lockReason = (row: OnDemandRow) => { const lock = holderOf(row); return lock ? lockedText(lock, rowId(page, row) || row.key || 'this row', timeoutMinutes) : '' }
-  const meReason = rowFiles && !me ? 'Read your work email from your token (My settings) to edit rows of this page: the row lock names who is editing.' : ''
+  const meReason = rowFiles && !me.includes('@') ? 'Read your work email from your token (My settings) to edit rows of this page: the row lock names who is editing.' : ''
   const editRowsReason = rowsReason || meReason
   // UI-83: the reason of a disabled ＋ Add row that no Notice or WriteBlocked line above the table says already.
   const addRowWhy = gitReason || sampleBlock || (!rights.rows && viewer.readOnly) ? '' : editRowsReason
@@ -210,7 +211,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
     if (drawer?.id === row.id) setDrawer(null)
   }
   // OND-39: Hide row / Show row — a change of the row, saved at once like an edit (its History says who and when).
-  const hideRowNow = (row: OnDemandRow, hide: boolean) => {
+  const hideRowNow = async (row: OnDemandRow, hide: boolean) => {
     const action = hide ? 'hide' : 'show'
     const { message } = rowSave(store.stored(page.id) ?? page, row, action, { by: me })
     return inBackground(`${hide ? 'Hide' : 'Show'} row · ${page.name} · ${rowId(page, row) || row.key || rowLabel(page, row)}`, async () => {
@@ -259,7 +260,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
   // with the right of Set up columns (the page's setup right); the new columns go after the page's own, applied to the
   // page as it is in Git when the save runs.
   async function uploadNow(plan: UploadPlan, fileName: string, added: StartDraft[] = []) {
-    let done: Omit<UploadDone, 'page'> = { added: 0, updated: 0, locked: 0, missing: 0 }
+    let done: Omit<UploadDone, 'page'> = { added: 0, updated: 0, locked: 0, missing: 0, repeated: 0 }
     await inBackground(`Bulk upload · ${page.name} · ${fileName}`, async () => {
       const saved = await store.update(page.id, (base) => { const next = applyUpload(withNewColumns(base, added), plan, { by: me, fileName, locked: lockedKeys }); done = next; return next.page }, uploadCommit(page, fileName, plan, added.length))
       return { value: saved, text: resultText(saved, `${uploadResult(done, plan.errors.length)}${added.length ? `; ${added.length} column${added.length === 1 ? '' : 's'} added: ${added.map((draft) => draft.name.trim()).join(', ')}` : ''}`) }
@@ -270,7 +271,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
   // Upload Excel…: also while viewing as someone else and, on a page of row files, without a work email (the rows' log).
   const startReason = setupReason || meReason || (viewer.viewingAs ? 'Read only while viewing as someone else: nothing is saved. Exit View as to start from a file.' : '')
   async function startNow(drafts: StartDraft[], plan: UploadPlan, fileName: string) {
-    let done: Omit<UploadDone, 'page'> = { added: 0, updated: 0, locked: 0, missing: 0 }
+    let done: Omit<UploadDone, 'page'> = { added: 0, updated: 0, locked: 0, missing: 0, repeated: 0 }
     await inBackground(`Start from a file · ${page.name} · ${uploadName(fileName)}`, async () => {
       const saved = await store.update(page.id, (base) => { const next = applyUpload(withNewColumns(base, drafts), plan, { by: me, fileName }); done = next; return next.page }, startCommit(page, uploadName(fileName), drafts.length, plan.added.length))
       return { value: saved, text: resultText(saved, `${drafts.length} column${drafts.length === 1 ? '' : 's'} added, ${uploadResult(done, plan.errors.length)}`) }
@@ -350,19 +351,19 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
       ...(git.connected ? [{ key: 'reload', label: '↻ Reload from Git', onClick: async () => { if (pending.length && !(await askConfirm({ eyebrow: eyebrowOf(page), title: `Discard the changes to ${page.name}?`, body: `The changes to ${page.name} that are not saved to Git are discarded.`, action: 'Discard changes', danger: true }))) return; store.discard(page.id); void store.reload() } }] : []),
     ]} /></>}>
     {/* OND-65: the banner of a page in Sample — on both tabs, above everything else. */}
-    {sample && <Notice tone="warning" className="od-sample-banner"><strong>{sampleNotice}.</strong> You see {sampleRowCount} made-up rows generated from the columns of {page.name} — only you, here, in the Insights and in the On-Demand Dashboards that read {page.name}. Changes, charts and the page setup cannot be saved, and exports are marked “Sample”. Choose <strong>Live</strong> to see and change the real rows.</Notice>}
+    {sample && <Notice tone="warning" className="od-sample-banner"><strong>{sampleNotice}.</strong> {sampleRowCount} made-up rows for {page.name}, only for you. Nothing can be saved; exports are marked “Sample”. Choose <strong>Live</strong> for the real rows.</Notice>}
     {schedule && schedule.mode !== 'off' && schedule.lastOk === false && <Notice tone="warning" className="od-publish-failed">The scheduled publish of {page.name}{schedule.lastRun ? ` at ${formatDateTime(schedule.lastRun)}` : ''} failed: {schedule.lastText} {!publishReason && <button type="button" className="ghost" onClick={() => setPublishing(true)}>Publish interactive HTML…</button>}</Notice>}
     {suggestConvert && !sample && <Notice tone="info" className="od-convert-hint">This page has {formatInteger(page.rows.length)} rows; converting it to row files keeps it fast and lets several people edit at once.{' '}<button type="button" className="ghost" onClick={() => setConverting(true)}>Convert to row files…</button>{' '}<button type="button" className="text-button" onClick={dismissHint}>Dismiss</button></Notice>}
     {gitReason && <Notice tone={git.isSample ? 'warning' : 'info'}>{gitReason}{!git.connected && store.inGit(page.id) ? ' The page last loaded in this browser is shown.' : ''}</Notice>}
     {store.errors.map((error) => <Notice key={error} tone="error">On-Demand: {error}</Notice>)}
-    {hidden && !embedded && <Notice tone="info" className="od-hidden-note">{page.name} is hidden: it is not in the menu, on Home or in search for anyone. Its rows stay in Git and dashboards keep reading them; it opens from Admin → Pages & reports → Menu groups & pages.{!hidingReason && <>{' '}<button type="button" className="ghost" onClick={toggleHidden}>Show page</button></>}</Notice>}
+    {hidden && !embedded && <Notice tone="info" className="od-hidden-note">{page.name} is hidden: it is not in the menu, on Home or in search for anyone. Its rows stay, and dashboards still read them.{!hidingReason && <>{' '}<button type="button" className="ghost" onClick={toggleHidden}>Show page</button></>}</Notice>}
     {store.loaded && !store.inGit(page.id) && <Notice tone="info">{page.name} is not in Git yet: it is created with its first save to Git.</Notice>}
     {tabsUi.notice}
     <OlderCopies store={store} git={git} viewer={viewer} id={page.id} name={page.name} />
     {locking.active && git.lockFallback && <Notice tone="info">Row locks are kept in the folder locks/ of the data branch: the data repository did not allow a branch “locks”. They work the same.</Notice>}
-    {locking.error && <Notice tone="warning">The row locks of {page.name} could not be read ({locking.error}). Who is editing a row is not shown; two edits of the same row are still merged field by field.</Notice>}
+    {locking.error && <Notice tone="warning">The row locks of {page.name} could not be read ({locking.error}). You cannot see who is editing. Two edits of one row are still merged.</Notice>}
     {tabsUi.wrap((() => { const table = <TablePanel className="od-panel" eyebrow={groupName.toUpperCase()} title={page.name} detail={page.description || undefined}
-      info={<>Click a row (or press Enter on it) to open it on the right: its ID, key, who added it and when, every value with its column’s description, and its History; Edit there changes it, and Save to Git saves it for everyone at once. Each column has a type — Text, Long text (a paragraph), Number, Currency (an amount and its currency), Date, Dropdown (one value) or Multi-select with the options of its list — and may have a description (ⓘ on its heading) saying how or what to fill. A value that no longer fits its column (an option removed, the type changed) is kept and marked, e.g. “not in the list”, until it is changed. Every row gets a readable ID such as {page.keyPrefix}-0001 when it is saved to Git, and records who added it and when; every saved change is logged in the row’s History (who, when, what changed — the last {maxLog}). Last updated by / on can be shown with Column options. The export holds the IDs, values, Added by / on and Last updated by / on (in UTC), not the History. Every change — a row, the columns, the name, a chart — is saved to Git {rowFiles ? <>in {path} the moment it is saved: each row is its own file, so two people adding or editing rows at the same time never get in each other’s way. Edit takes the row’s lock — others see who is editing it and cannot edit that row until it is saved, cancelled or {timeoutMinutes} minutes pass without activity (the unsaved values are then kept in that browser as a draft for one day)</> : <>as {path} the moment it is saved (no separate Save to Git); two saves at the same time are merged row by row and column by column, the later one winning where both changed the same</>}.{store.history(page.id) && <> <a href={store.history(page.id)} target="_blank" rel="noreferrer">History in GitHub</a></>}{owners.length > 0 && <> Co-owners (set up the page and edit its rows): {[...new Set(owners)].join(', ')}.</>}</>}
+      info={<>Click a row to open it: all values, who added it, and its History (the last {maxLog} changes). Edit there changes it; every save is for everyone at once. {rowFiles ? <>Edit locks the row until it is saved, cancelled or {timeoutMinutes} minutes pass without activity; unsaved values stay as a draft for one day.</> : <>Two saves at the same time are merged; the later one wins where both changed the same.</>}{store.history(page.id) && <> <a href={store.history(page.id)} target="_blank" rel="noreferrer">History in GitHub</a></>}{owners.length > 0 && <> Co-owners: {[...new Set(owners)].join(', ')}.</>}</>}
       action={<span className="button-row">{!page.columns.length && <button type="button" className="ghost" disabled={Boolean(startReason)} title={startReason || 'Make the columns from the header of an Excel or CSV file and add its rows, after a preview'} onClick={() => setStarting({})}>Start from a file…</button>}<button type="button" className="ghost" disabled={!canSetup} title={setupReason || undefined} onClick={() => setColumnsOpen(true)}>Set up columns…</button></span>}>
       {!gitReason && <WriteBlocked reason={block.noteFor('on this page', ...blocked)} />}
       {/* OND-151: a formula that cannot be computed (a column it uses removed, a file edited by hand) is named with why. */}
@@ -386,7 +387,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
     </TablePanel>
       // PGB-01: a Table page is the Data table alone; Table + Insights adds the Insights tab (OND-11).
       return kind === 'table' ? table : <ResultTabs id={`on-demand:${page.id}`} mainLabel="Data" rawLabel="Insights" rawCount={page.insights.length}
-        raw={<InsightsTab page={withoutHidden(page)} canSetup={canSetup} setupReason={setupReason} blockNote={gitReason || rights.setup ? '' : block.noteFor('on this tab', 'ondemand.setup')} saveBar={saveBar} views={views}
+        raw={<InsightsTab page={chartPage(page)} canSetup={canSetup} setupReason={setupReason} blockNote={gitReason || rights.setup ? '' : block.noteFor('on this tab', 'ondemand.setup')} saveBar={saveBar} views={views}
           onChange={(next, message) => { void saveChange('insights', (base) => { const out = { ...base, insights: next.insights }; if (next.colors) out.colors = next.colors; else delete out.colors; if (next.insightFilters !== page.insightFilters) { if (next.insightFilters) out.insightFilters = next.insightFilters; else delete out.insightFilters } return out }, message ?? `${page.name}: change the charts and tables`, 'charts and tables').catch(() => undefined) }} />}
         main={table} />
     })())}
@@ -397,7 +398,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
         holder: holderOf(current), canRelease, timeoutMs: locking.timeoutMs,
         // OND-35: Edit takes the lock, then reads the page again (only its changed rows), so the edit starts from the row as it is in Git.
         take: async () => { const result = await locking.take(key); if (!result.ok) return result; const fresh = await store.reloadPage(page.id).catch(() => null); return { ok: true as const, row: fresh?.rows.find((entry) => entry.key === key) } }, renew: () => locking.renew(key), release: () => locking.release(key),
-        releaseOther: async () => { if (!held) return; const done = await locking.releaseOther(key, held); recordJob(`ondemand:lock:${page.id}:${key}`, `Release lock · ${page.name} · ${rowId(page, current) || key}`, { text: done ? `Released the lock of ${rowId(page, current) || key} held by ${held.lock.name} since ${formatDateTime(held.lock.at)}; the row can be edited again.` : `The lock of ${rowId(page, current) || key} was already released.` }) },
+        releaseOther: async () => { if (!held) return; const done = await locking.releaseOther(key, held); recordJob(`ondemand:lock:${page.id}:${key}`, `Release lock · ${page.name} · ${rowId(page, current) || key}`, { failed: done === 'held', text: done === 'released' ? `Released the lock of ${rowId(page, current) || key} held by ${held.lock.name} since ${formatDateTime(held.lock.at)}; the row can be edited again.` : done === 'gone' ? `The lock of ${rowId(page, current) || key} was already released.` : `The lock of ${rowId(page, current) || key} is still in Git: it was renewed or taken again meanwhile. Look at who holds it now, then try again.` }) },
         findDraft: () => locking.draft.find(key), keepDraft: (cells, base) => locking.draft.keep(key, cells, base), dropDraft: () => locking.draft.drop(key),
       } })() : undefined}
       position={drawer.draft ? null : { at: drawer.order.indexOf(current.id), of: drawer.order.length }} onStep={step}
@@ -415,7 +416,7 @@ export function OnDemandPage({ git, store, pageId, me, onOpen, kind = 'table-ins
     {bulk === 'upload' && <UploadDialog eyebrow={eyebrowOf(page)} page={page} locked={lockedKeys} rowFiles={rowFiles} setupReason={setupReason} onSave={uploadNow} onCancel={() => setBulk(null)} />}
     {starting && <StartFromFileDialog eyebrow={eyebrowOf(page)} page={page} file={starting.file} reason={startReason || (page.columns.length ? `${page.name} has columns already: add rows with ⋯ → Upload Excel….` : '')} rowFiles={rowFiles} onSave={startNow} onCancel={() => setStarting(null)} />}
     {/* OND-91: Publish now cuts the rows with the publisher's Insights filter row as it is now. */}
-    {publishing && (() => { const cut = { kind: 'table' as const, choice: viewerChoice(page.id, views) }; return <PublishDialog pageId={page.id} name={page.name} cut={cut} prepare={prepareTable(page, kind, cut, publisherName || me)} onClose={() => setPublishing(false)} /> })()}
+    {publishing && (() => { const cut = { kind: 'table' as const, choice: viewerChoice(page.id, views) }; return <PublishDialog pageId={page.id} name={page.name} cut={cut} prepare={prepareTable(page, kind, cut, publisherName || me)} repo={git.accessScope} onClose={() => setPublishing(false)} /> })()}
     {converting && <ConvertDialog page={page} file={path} onCancel={() => setConverting(false)} onConvert={async () => {
       await inBackground(`Convert to row files · ${page.name}`, async () => { const from = store.filePath(page.id), done = await store.convert(page.id); return { value: done, text: `Converted ${from} to ${store.filePath(page.id)} — ${done.page.rows.length} row file${done.page.rows.length === 1 ? '' : 's'}, page.json and counter.json in one commit. — ${done.commitUrl}` } })
       setConverting(false)

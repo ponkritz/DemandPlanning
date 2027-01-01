@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { capacityModel, defaultCapacitySettings, normalizeCapacitySettings, oldCalculation } from '../src/capacity.ts'
+import { capacityModel, defaultCapacitySettings, normalizeCapacitySettings } from '../src/capacity.ts'
 import { allProfiles, defaultProfile, lockedPeople, profileFormula, withViewedProfile } from '../src/calculationProfiles.ts'
 // CAP-75: the built-in v2 (Current) by its id — the list is in version order (v1, v2, v3).
 const v2Of = (list) => list.find((profile) => profile.id === 'current-v4')
@@ -39,15 +39,10 @@ test('CAP-41/42: the default profile is v3 (CAP-77) until another one is chosen;
   assert.match(model.profile.formula, /Actual utilization = Total actual ÷ Available hours; Planned utilization = Total planned ÷ Available hours\. Total actual = Project work \+ Training \+ Other NPRA \+ Common activities \(Completed Work\).*Available hours = Funded Hours \(working days employed × Funded hours per day, 8h\) − Absence hours/)
 })
 
-test('CAP-41: the built-in "Old Calculation" profile gives the Old Calculation figures; status from the plan', () => {
+test('CAP-41: the built-in profile v1 counts every hour against the funded hours less Standard Hours; status from the plan', () => {
   const chosen = normalizeCapacitySettings({ ...settings, defaultProfileId: 'old-calculation' })
   assert.equal(chosen.defaultProfileId, 'old-calculation')
   const model = capacityModel(backlog, '2026-10', chosen)
-  const old = oldCalculation(capacityModel(backlog, '2026-10', settings)).rows
-  for (const row of old) {
-    const entry = person(model, row.name)
-    assert.deepEqual([entry.available, entry.utilizedPlanned, entry.utilized, entry.plannedUtilization, entry.utilization, entry.status], [row.netCapacity, row.planned, row.actual, row.plannedUtilization, row.actualUtilization, row.status], row.name)
-  }
   // Ana: 176 − 32 Standard Hours = 144; plan 120 + 24 absence (no estimate: Completed Work); recorded 160 + 24.
   assert.deepEqual(figures(person(model, 'Ana')), [144, 184, 144, 127.78, 100, 'Balanced'] /* exactly at 100%: not overloaded (strictly above) */)
 })

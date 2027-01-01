@@ -36,6 +36,15 @@ test('BKL-39: Close Feature lists everything open under it, parents before child
   assert.equal(closeSelection(rows, new Set([11, 12])).needsHours, false)
 })
 
+test('KB-407: an open Task below a closed User Story is listed with Close Feature, under the nearest open item above it (TC-BKL-28)', () => {
+  const items = [...world(), item(20, 'Task', 'Left open', 16), item(21, 'User Story', 'Old', 10, { state: 'Removed' }), item(22, 'Task', 'Below a removed story', 21, ben)]
+  const rows = closeTree(items, items[1], me)
+  assert.deepEqual(rows.filter((row) => row.item.id > 15).map((row) => [row.item.id, row.depth, row.parentId]), [[20, 1, 10], [22, 1, 10]], 'the closed (#16) and removed (#21) stories are not listed; what is open below them is')
+  const ticks = defaultTicks(rows)
+  assert.ok(ticks.has(20) && !ticks.has(22) && !ticks.has(10), 'the Feature waits for the other person’s Task')
+  assert.deepEqual(closeSelection(rows, toggleTick(rows, ticks, 10, true)).items.at(-1).id, 10, 'the Feature closes last')
+})
+
 test('BKL-39: Close User Story — the story alone, or with the Feature, Time Writing story and Tasks when it is the last open one (TC-BKL-28)', () => {
   const items = [...world(), item(18, 'User Story', 'IQOQ', 10)]
   assert.deepEqual(storyCloseRows(items, items.find((entry) => entry.id === 11), me).map((row) => row.item.id), [11], 'another User Story (#18) is still open: the story alone')

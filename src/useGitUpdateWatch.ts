@@ -45,9 +45,9 @@ export function useGitUpdateWatch({ config, token, isSample, dirty, status, load
     if (!changed.length) return
     let others = changed
     if (changed.some((entry) => isPlanningPath(entry.path, config.path)) && !latest.current.dirty) {
-      others = changed.filter((entry) => !isPlanningPath(entry.path, config.path))
-      await load(config, token, true)
-      setMessage(`Updated from Git at ${formatDateTime(new Date().toISOString())}: newer planning data saved by someone else was loaded.`)
+      const loaded = await load(config, token, true)
+      if (loaded) others = changed.filter((entry) => !isPlanningPath(entry.path, config.path))
+      if (loaded) setMessage(`Updated from Git at ${formatDateTime(new Date().toISOString())}: newer planning data saved by someone else was loaded.`)
     }
     const found: RemoteChange[] = []
     for (const entry of others) {

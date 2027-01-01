@@ -4,9 +4,9 @@ import { MultiSelect } from './MultiSelect'
 import { TablePanel } from './ui'
 import { changeText, versionHistory, versionReleases, type VersionRelease } from '../versionHistory'
 
-// DOC-15: the Version history on the Documentation page — one row per release (Date, Version, Kind, Changes, Author, PR),
+// DOC-15: the Version history on the Tool Documentation page — one row per release (Date, Version, Kind, Changes, Author, PR),
 // newest first, read from the release notes of this build. Its Changes cell lists the changes'
-// titles, separated by "; " (the full text in search and Export). Kind filter and search narrow it.
+// titles, separated by "; " (the full text in search and Export). Every distinct PR in the release is shown and searched.
 const columns: DataColumn<VersionRelease>[] = [
   { id: 'date', label: 'Date', value: (row) => row.date, firstSortDesc: true },
   // Sorted by the order of the release notes (newest first), not as text: 15.5.0 is newer than 9.0.0.
@@ -29,7 +29,7 @@ export function VersionHistory({ source }: { source: string }) {
     <input type="search" placeholder="Search…" aria-label="Search the version history" value={text} onChange={(event) => setText(event.target.value)} />
     <button type="button" className="ghost" onClick={() => { setChosen([]); setText('') }}>Reset filters</button>
   </div>
-  return <TablePanel title="Version history" info="Every version of this build's app, newest first: one row per release with its date, the kinds of its changes, the changes (their titles; search and Export use the full text), its author and its pull request. Read from docs/RELEASE-NOTES.md (Release notes), written by CI for each merged change." count={`${shown.length} of ${rows.length} versions`}>
+  return <TablePanel title="Version history" info="Every version, newest first, with its changes, author and pull request." count={`${shown.length} of ${rows.length} versions`}>
     <DataTable id="version-history" columns={columns} rows={shown} toolbar={toolbar} rowKey={(row) => row.version} exportName="Version history" defaultSort={{ id: 'version', desc: true }} empty={rows.length ? 'No version matches the filters.' : 'No release notes in this build.'} />
   </TablePanel>
 }

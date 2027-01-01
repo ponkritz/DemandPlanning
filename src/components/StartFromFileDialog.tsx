@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { DataTable, type DataColumn } from './DataTable'
 import { Modal, Notice, RequiredLegend, RequiredMark, WriteBlocked } from './ui'
 import { PlanPreview, TypeSelect } from './BulkUploadDialogs'
@@ -30,20 +30,24 @@ export function StartFromFileDialog({ eyebrow, page, file: initial, reason, rowF
   const problem = drafts.length ? startError(page, drafts) : ''
   const planned = useMemo(() => {
     if (!read || !columns || columns.refused || !drafts.length || problem) return null
-    try { return planWithColumns(page, read.sheet, columns.header, drafts) } catch (failure) { return failure instanceof Error ? failure.message : String(failure) }
+    try { return planWithColumns(page, read.sheet, columns.header, drafts, { fileName: read.name }) } catch (failure) { return failure instanceof Error ? failure.message : String(failure) }
   }, [read, columns, drafts, page, problem])
   const plan = typeof planned === 'string' ? null : planned
+  // Only the file chosen last is taken: a slower read of an earlier one is dropped.
+  const turn = useRef(0)
   async function choose(chosen: File | undefined) {
+    const own = ++turn.current
     setRead(null); setDrafts([]); setError('')
-    if (!chosen) return
+    if (!chosen) { setReading(''); return }
     setReading(chosen.name)
     try {
       const next = first({ name: chosen.name, sheets: await readSheets(chosen) })
+      if (own !== turn.current) return
       if (!next) throw new Error('No sheets were found in this file.')
       const found = fileColumns(next.sheet)
       setRead(next); setDrafts(found.refused ? [] : startDrafts(found.columns))
-    } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) }
-    finally { setReading('') }
+    } catch (failure) { if (own === turn.current) setError(failure instanceof Error ? failure.message : String(failure)) }
+    finally { if (own === turn.current) setReading('') }
   }
   const valid = plan ? plan.added.length : 0
   const why = reason ? '' : !read ? 'Choose an Excel (.xlsx) or CSV file.' : columns?.refused || problem || (typeof planned === 'string' ? planned : plan?.refused ? 'Nothing can be saved: see the reason above.' : '')

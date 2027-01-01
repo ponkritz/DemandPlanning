@@ -13,6 +13,8 @@ export interface ReviewEnv {
   email: string; name?: string; viewingAs: string; isSample: boolean; config: AzureConfig | null; pat: string; items: AzureWorkItem[]
   addAudit: (event: Omit<AuditEvent, 'id' | 'timestamp'>) => void
   formSetup?: PiFormSetup; openFormSetup?: () => void
+  // PIR-19: why the form in use is not known ('' when it is): still being read from Git, or the read failed.
+  formWait?: string
   // DSC-01…DSC-14: the PI review store in the Git data repository (none without Git storage).
   reviewGit?: PiReviewGit
 }

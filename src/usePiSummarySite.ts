@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { dataSources } from './dashboardPages'
-import { withoutHidden } from './onDemand'
+import { chartPage } from './onDemand'
 import { runInBackground } from './backgroundJobs'
 import type { LoadAction } from './dashboardSources'
 import type { SiteInput } from './piSummarySources'
@@ -25,7 +25,7 @@ export function usePiSummarySite(env: SummarySiteEnv | undefined, parts: SitePar
   const { sees, me, state, profiles, windchill } = parts
   const site = useMemo((): SiteInput | undefined => {
     if (!env || !sees) return undefined
-    const visibleStored = (id: string) => { const found = env.onDemand.stored(id); return found ? withoutHidden(found) : null }
+    const visibleStored = (id: string) => { const found = env.onDemand.stored(id); return found ? chartPage(found) : null }
     return {
       sees, me: me ?? {}, items: env.items, settings: env.settings,
       releases: { state, profiles, ...(windchill ? { windchill } : {}) },

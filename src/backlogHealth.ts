@@ -36,7 +36,7 @@ export function olderSprintItems(items: AzureWorkItem[], iterations: DatedIterat
 export const hasDoD = (item: Pick<AzureWorkItem, 'description'>) => /\bDoD\b/i.test((item.description ?? '').replace(/<[^>]*>/g, ' '))
 export function featuresWithoutDoD(items: AzureWorkItem[], openOnly = true, absenceEpicId?: number) {
   const absence = underEpic(items, absenceEpicId)
-  return items.filter((item) => item.workItemType === 'Feature' && (!openOnly || isPending(item)) && !absence(item) && !hasDoD(item)).sort(byType)
+  return items.filter((item) => item.workItemType === 'Feature' && !['removed', 'cut'].includes(item.state.trim().toLowerCase()) && (!openOnly || isPending(item)) && !absence(item) && !hasDoD(item)).sort(byType)
 }
 
 export function unassignedItems(items: AzureWorkItem[], absenceEpicId?: number) {

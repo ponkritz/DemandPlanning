@@ -189,6 +189,11 @@ export function arrangementSaveBlock(state: ArrangementSaveState): string {
 // now); from: what the deck read when it was built (PM-02, PM-05) — its base, sent with the write so a newer
 // arrangement saved by someone else since is kept (mergeArrangementText), and why it must not save. Returns what is in
 // Git afterwards (text: the next save's base; keptNewer: theirs was kept and mine not saved).
+// The same arrangement whatever the order its sections' items were stored in.
+export const sameArrangement = (one: MeetingArrangement, other: MeetingArrangement) => {
+  const text = (value: MeetingArrangement) => JSON.stringify([value.sections, value.hidden, value.shown, Object.entries(value.items).sort(([a], [b]) => a.localeCompare(b))])
+  return text(one) === text(other)
+}
 export interface ArrangementTarget { writeMeetingArrangement: (pi: string, text: string, commitMessage: string, base?: string | null) => Promise<{ text: string }> }
 export async function saveArrangement(target: ArrangementTarget | undefined, state: ArrangementSaveState, pi: string, value: MeetingArrangement, savedBy: string, from?: { base: string | null; blocked: string }): Promise<{ arrangement: MeetingArrangement; keptNewer: boolean; savedBy: string; text: string }> {
   const why = arrangementSaveBlock(state) || from?.blocked || (target ? '' : 'Git storage is not connected (My settings → Connections): the slide arrangement is shown here only.')
@@ -197,7 +202,7 @@ export async function saveArrangement(target: ArrangementTarget | undefined, sta
   const result = await target.writeMeetingArrangement(pi, text, `PI Review Meeting slide arrangement — ${pi}`, from?.base)
   const kept = readArrangement(result.text, pi)
   // The same arrangement saved by someone else counts as saved (nothing of mine is lost).
-  const keptNewer = result.text !== text && JSON.stringify(kept.arrangement) !== JSON.stringify(value)
+  const keptNewer = result.text !== text && !sameArrangement(kept.arrangement, value)
   return { arrangement: kept.arrangement, keptNewer, savedBy: kept.savedBy, text: result.text }
 }
 

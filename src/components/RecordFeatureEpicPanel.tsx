@@ -35,7 +35,7 @@ export function RecordFeatureEpicPanel({ kind: key, env, items, blocked: viewBlo
     ['Changed', saved ? `${formatDateTime(saved.changedAt)} by ${saved.changedBy}` : 'Never'],
   ]
   return <Panel eyebrow={`SETTINGS · ${kindSection[key].toUpperCase()} · FEATURES`} title="Epic for created Features"
-    info={`Create Feature on the page ${kindSection[key]} creates each Feature under this Epic, in its Area Path, with one User Story per action item typed. Saved in ${kind.spec.file} in Git storage with the ${kindMany[key]}, by the holders of the right to manage anyone’s ${kindMany[key]}.`}
+    info={`Create Feature on the page ${kindSection[key]} creates each Feature under this Epic, with one User Story per action item. Saved with the ${kindMany[key]}.`}
     action={<button type="button" className="ghost" aria-label={`Edit the Epic for created Features of ${kindMany[key]}…`} disabled={Boolean(why)} title={why || undefined} onClick={() => setEditing(true)}>Edit Epic…</button>}>
     <WriteBlocked reason={why} />
     {store.listNote && !store.reading && <Notice tone="warning">{store.listNote}</Notice>}

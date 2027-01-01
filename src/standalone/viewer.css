@@ -11,3 +11,4 @@ body{background:var(--bg);color:var(--text)}
 .pv-search{min-width:220px}
 .pv-rows{min-width:0}
 @media (max-width:600px){.pv-main{padding:10px 16px 24px}.pv-heading{flex-wrap:wrap}.pv-search{min-width:0;width:100%}}
+@media print{.pv-main{padding:0}.pv-search,.pv-main button:not(.sort-button){display:none!important}.pv-main :is(.azure-table,.data-table-scroll,.viz-data-table){overflow:visible!important;max-height:none!important}.pv-main th{position:static}.pv-main tr{break-inside:avoid}}

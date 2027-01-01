@@ -3,7 +3,9 @@ import test from 'node:test'
 import { mapAzureWorkItem, savedBacklogItems } from '../src/azureRead.ts'
 import { validateBackup } from '../src/browserState.ts'
 import { defaultCapacitySettings } from '../src/capacity.ts'
-import { actualsBehind, actualsWindow, capacitySums, taskSums, teamCapacity, teamCapacityActualStatuses, teamCapacityPlanStatuses } from '../src/teamCapacity.ts'
+import { actualsBehind, actualsWindow, capacitySums, taskSums, teamCapacity, teamCapacityActualStatuses, teamCapacityPeriod, teamCapacityPlanStatuses } from '../src/teamCapacity.ts'
+import { defaultProfile } from '../src/calculationProfiles.ts'
+import { showsMonthOpen } from '../src/teamCapacityColumnSpecs.ts'
 import { actualsNotUpdatedBelowOf, normalizeCapacitySettings, planningNotCompletedBelowOf } from '../src/capacity.ts'
 import { applyCapacityPart, capacityPartProblem } from '../src/settingSaves.ts'
 import { groupTree } from '../src/tableGroups.ts'
@@ -86,6 +88,26 @@ test('Azure DevOps mapping and saved-scope validation retain explicitly recorded
   const restored = savedBacklogItems(state.azureWorkItems, scope, config)
   assert.equal(restored.find((entry) => entry.id === 93).completedWork, 0)
   assert.equal(teamCapacity({ ...input, items: restored }).rows.find((row) => row.name === 'Ana').ptoHours, 10)
+})
+
+test('CAP-65: sick, unplanned and other leave lower the available hours too, only the kinds the default profile takes off (TC-CAP-89)', () => {
+  const leave = [item(97, 'Feature', 'Ana - Sick leave', { parentId: 90 }), item(98, 'Feature', 'Ana - Unplanned leave', { parentId: 90 }), item(99, 'Feature', 'Ana - Jury duty', { parentId: 90 }),
+    task(971, 97, 'Ana', 40, 32), task(981, 98, 'Ana', 8), task(991, 99, 'Ana', 4, 0)]
+  const before = teamCapacity(input).rows[0], row = teamCapacity({ ...input, items: [...items, ...leave] }).rows[0]
+  assert.deepEqual([row.ptoHours, row.leaveHours, row.capacityHours], [10, 40, before.capacityHours - 40], 'actual 32, planned 8, a recorded 0')
+  assert.deepEqual(row.tasks.filter((entry) => entry.kind === 'leave').map((entry) => entry.id), [971, 981, 991])
+  assert.equal(teamCapacity({ ...input, items: [...items, ...leave] }).totals.leaveHours, 40)
+  const profile = { ...defaultProfile(input.settings), id: 'pto-only', builtIn: undefined, absenceKinds: ['PTO', 'Public holiday'] }
+  const only = teamCapacity({ ...input, items: [...items, ...leave], settings: { ...input.settings, calculationProfiles: [profile], defaultProfileId: 'pto-only' } }).rows[0]
+  assert.deepEqual([only.ptoHours, only.leaveHours, only.capacityHours], [10, 0, before.capacityHours])
+})
+
+test('CAP-84: the actual figures of a month that still runs are marked not finished, a finished month is not (TC-CAP-90)', () => {
+  const at = (now) => teamCapacity({ ...input, now: new Date(now) })
+  assert.deepEqual([at('2026-10-31T23:00:00Z').monthOpen, at('2026-10-31T23:00:00Z').rows[0].monthOpen, at('2026-11-01T00:00:00Z').monthOpen], [true, true, false])
+  assert.deepEqual([showsMonthOpen({ monthOpen: true, actualStatus: 'Capacity' }), showsMonthOpen({ monthOpen: true, actualStatus: 'No capacity' }), showsMonthOpen({ monthOpen: false, actualStatus: 'Capacity' })], [true, false, false])
+  const period = teamCapacityPeriod({ ...input, now: new Date('2026-10-12T00:00:00Z') }, [{ month: '2026-09' }, { month: '2026-10' }])
+  assert.deepEqual([period.monthOpen, period.rows[0].monthOpen], [true, true], 'a period with a running month')
 })
 
 // CAP-68 (KB-235, TC-CAP-38): new joiners whose Time tracking started (1 Dec 2026) is saved under a profile whose name
@@ -371,10 +393,10 @@ test('CAP-80: group subtotals are the sums of their members and add up to the To
   assert.equal(india.people, 2)
   assert.deepEqual(capacitySums(model.rows), model.totals, 'the Total / team row is the same sum over every row')
   // Utilization of a group: sum of planned ÷ sum of available — not the mean of the members' utilizations.
-  const synthetic = [{ capacityHours: 100, plannedHours: 100 }, { capacityHours: 50, plannedHours: 0 }].map((row) => ({ employedDays: 0, grossHours: 0, holidayHours: 0, ptoHours: 0, sharedHours: 0, actualHours: 0, remainingHours: row.capacityHours - row.plannedHours, planningNotCompleted: false, ...row }))
+  const synthetic = [{ capacityHours: 100, plannedHours: 100 }, { capacityHours: 50, plannedHours: 0 }].map((row) => ({ employedDays: 0, grossHours: 0, holidayHours: 0, ptoHours: 0, leaveHours: 0, sharedHours: 0, actualHours: 0, remainingHours: row.capacityHours - row.plannedHours, planningNotCompleted: false, ...row }))
   const sums = capacitySums(synthetic)
   assert.equal(Math.round(sums.plannedHours / sums.capacityHours * 1000) / 10, 66.7, '100 of 150 h, not the mean of 100 % and 0 %')
-  assert.deepEqual(capacitySums([]), { people: 0, employedDays: 0, grossHours: 0, holidayHours: 0, ptoHours: 0, sharedHours: 0, capacityHours: 0, plannedHours: 0, actualHours: 0, remainingHours: 0, planningNotCompleted: 0 })
+  assert.deepEqual(capacitySums([]), { people: 0, employedDays: 0, grossHours: 0, holidayHours: 0, ptoHours: 0, leaveHours: 0, sharedHours: 0, capacityHours: 0, plannedHours: 0, actualHours: 0, remainingHours: 0, planningNotCompleted: 0 })
 })
 
 test('CAP-80: a group of one member’s Tasks sums the Original estimate and Completed work that are recorded; none recorded stays empty (TC-CAP-51)', () => {

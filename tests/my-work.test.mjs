@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { isMine, isPending, matchesWork, mentions, myPendingWork, monthTaskCandidates, moveCandidates, assignablePeople, byFeatureNumber, monthTaskLinks, featureOf, absenceRowLabel, absenceLast } from '../src/myWork.ts'
+import { isMine, isPending, matchesWork, mentions, myPendingWork, monthTaskCandidates, moveCandidates, undatedCandidates, isWithoutSprint, assignablePeople, byFeatureNumber, monthTaskLinks, featureOf, absenceRowLabel, absenceLast } from '../src/myWork.ts'
 import { guardAzureWrites, ensureMonthTask, updateAzureWorkItem, workItemUpdatePatch, addChildWorkItem, requestAzure, createUserStory } from '../src/azureDevOps.ts'
 // CON-101: the write guard starts closed (as before the app loads the roles); these tests check the requests, so allow them.
 guardAzureWrites(() => true)
@@ -73,6 +73,14 @@ test('move candidates: only my pending User Stories in a past Sprint; current, f
   ]
   assert.deepEqual(moveCandidates([...items, ...extra], me, target, iterations, 37778, today).map(({ item }) => item.id), [5], 'Features, Tasks and Time Writing stories (#3, #18) are never moved; only other stories in Sprint 1 (past)')
   assert.deepEqual(moveCandidates(items, me, target, [], 37778, today), [], 'without iteration dates nothing is treated as past')
+  // TC-ATM-28 (ATM-35): a story with only the PI is offered apart, for the person to choose; a Sprint of any date is not.
+  assert.deepEqual(undatedCandidates([...items, ...extra], me, iterations, 37778).map(({ item }) => item.id), [15])
+  assert.deepEqual(undatedCandidates([...items, ...extra], me, iterations, 37778, 'active').map(({ item }) => item.id), [15].filter(() => extra[2].state === 'Active'))
+  assert.deepEqual(undatedCandidates([...items, ...extra], me, [], 37778), [], 'no iterations read: nothing is offered')
+  assert.equal(isWithoutSprint('Quality', iterations), true, 'the project root')
+  assert.equal(isWithoutSprint('Quality\\PI 2026.5', [{ path: 'Quality\\PI 2026.5' }]), true, 'listed without dates')
+  assert.equal(isWithoutSprint('Quality\\PI 2026.4', [{ path: 'Quality\\PI 2026.4', attributes: { finishDate: '2026-12-31' } }, ...iterations]), true, 'a PI with dates')
+  assert.equal(isWithoutSprint('Quality\\PI 2026.4\\Sprint 3', iterations), false); assert.equal(isWithoutSprint('Other\\Team', iterations), false, 'not known')
   const all = [...items, ...extra, item(17, 'User Story', 'Committed in past sprint', { ...ana, state: 'Committed' }), item(19, 'User Story', 'DT review', { parentId: 2, ...ana })]
   assert.deepEqual(moveCandidates(all, me, target, iterations, 37778, today, 'new').map(({ item }) => item.id), [5], 'New only')
   assert.deepEqual(moveCandidates(all, me, target, iterations, 37778, today, 'active').map(({ item }) => item.id), [19], 'Active only (#3 is a Time Writing story)')
@@ -127,15 +135,16 @@ test('updateAzureWorkItem sends only state / iteration, verifies by reading back
   await assert.rejects(updateAzureWorkItem(config, 'pat', 7, { state: 'Closed"; DROP' }, transport), /Invalid state/)
   const stubborn = { transport: async (request) => request.operation === 'items' ? { value: [raw(7, { 'System.WorkItemType': 'Task', 'System.Title': 'x', 'System.State': 'Active' })] } : {} }
   await assert.rejects(updateAzureWorkItem(config, 'pat', 7, { state: 'Closed' }, stubborn.transport), /reports Active/)
-  assert.deepEqual(workItemUpdatePatch({ state: 'Resolved', iterationPath: 'Q\\S' }), [{ op: 'add', path: '/fields/System.State', value: 'Resolved' }, { op: 'add', path: '/fields/System.IterationPath', value: 'Q\\S' }])
+  assert.deepEqual(workItemUpdatePatch({ state: 'Resolved', iterationPath: 'Q\\S', rev: 4 }), [{ op: 'test', path: '/rev', value: 4 }, { op: 'add', path: '/fields/System.State', value: 'Resolved' }, { op: 'add', path: '/fields/System.IterationPath', value: 'Q\\S' }])
 })
 
 test('Windows app proxy: work-item update is limited to state and iteration path', () => {
   const { azureWorkItemUpdateRequest } = createRequire(import.meta.url)('../electron/azure-devops.cjs')
-  const request = azureWorkItemUpdateRequest({ organization: 'org', project: 'Quality', team: 'T', pat: 'p', operation: 'update-work-item', workItemId: 7, state: 'Closed', iterationPath: 'Quality\\PI 2026.4\\Sprint 2', fields: { 'System.Title': 'hijack' } })
+  const request = azureWorkItemUpdateRequest({ organization: 'org', project: 'Quality', team: 'T', pat: 'p', operation: 'update-work-item', workItemId: 7, rev: 4, state: 'Closed', iterationPath: 'Quality\\PI 2026.4\\Sprint 2', fields: { 'System.Title': 'hijack' } })
   assert.equal(request.url, 'https://dev.azure.com/org/Quality/_apis/wit/workitems/7?api-version=7.1')
   assert.equal(request.options.method, 'PATCH')
-  assert.deepEqual(JSON.parse(request.options.body).map((op) => op.path), ['/fields/System.State', '/fields/System.IterationPath'])
+  assert.deepEqual(JSON.parse(request.options.body).map((op) => op.path), ['/rev', '/fields/System.State', '/fields/System.IterationPath'])
+  assert.throws(() => azureWorkItemUpdateRequest({ organization: 'org', project: 'Quality', team: 'T', pat: 'p', operation: 'update-work-item', workItemId: 7, state: 'Closed' }), /revision of the work item is not known/)
   assert.throws(() => azureWorkItemUpdateRequest({ organization: 'org', project: 'Quality', team: 'T', pat: 'p', operation: 'update-work-item', workItemId: 7 }), /Nothing/)
   assert.throws(() => azureWorkItemUpdateRequest({ organization: 'org', project: 'Quality', team: 'T', pat: 'p', operation: 'update-work-item', workItemId: 0, state: 'Closed' }), /Invalid work item/)
 })

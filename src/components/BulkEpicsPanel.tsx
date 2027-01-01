@@ -1,3 +1,4 @@
+import { auditActor } from '../auditActor'
 import { streamLabel } from '../streams'
 import { useEffect, useRef, useState } from 'react'
 import type { AzureWorkItem } from '../domain'
@@ -11,7 +12,7 @@ import { Notice, Panel, WriteBlocked } from './ui'
 
 // QV-59: Per stream (DP, IOCC, Content), the Epic its Create Features works under: a shared default (managers; saved to
 // Git with the planning data) and each person's own choice (this browser), which wins. The Feature setup of that Epic
-// gives the DoD, sets, stories and QE columns. No Epic is built in — a stream with neither is "not set" and its Create
+// gives the DoD, sets and stories. No Epic is built in — a stream with neither is "not set" and its Create
 // Features is disabled. SET-71: both are columns of the one table, with the Epic used.
 export function BulkEpicsPanel({ store, items, canManage, git }: { store: PageProps['store']; items: AzureWorkItem[]; canManage: boolean; git?: GitStorage }) {
   const shared = normalizeReleaseSourceSettings(store.state.releaseSourceSettings).bulkEpics ?? {}
@@ -37,11 +38,11 @@ export function BulkEpicsPanel({ store, items, canManage, git }: { store: PagePr
     const next = { ...(settings.bulkEpics ?? {}) }
     if (text.trim()) next[stream] = Number(text); else delete next[stream]
     state.releaseSourceSettings = { ...settings, bulkEpics: Object.keys(next).length ? next : undefined }
-    state.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'ReleaseSourceSettings', entityId: `bulk:${stream}`, detail: text.trim() ? `${stream} bulk creation under Epic #${text.trim()} (shared)` : `${stream} bulk creation Epic cleared (shared): not set` })
+    state.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: auditActor(), action: 'Update', entity: 'ReleaseSourceSettings', entityId: `bulk:${stream}`, detail: text.trim() ? `${stream} bulk creation under Epic #${text.trim()} (shared)` : `${stream} bulk creation Epic cleared (shared): not set` })
     return state
   })
   const saveMine = (stream: BulkStream, text: string) => { const next = { ...mine }; if (text.trim()) next[stream] = Number(text); else delete next[stream]; saveMyBulkEpics(next); setMine(next) }
-  return <Panel className="connection-panel bulk-epics" eyebrow="BULK CREATION" title="Bulk creation Epics" info={<ul><li>The Epic under which Create Features (Digital Platform, Interoperability, Content release tables) creates the Features; that Epic's Feature setup gives the DoD, release type sets, User Stories and the QE page (DPF-02).</li><li><strong>Shared:</strong> the default for everyone; Save commits it to Git straight away (with any other unsaved planning changes). <strong>Mine:</strong> your own choice in this browser, used instead of the shared one.</li><li>No Epic is built in: a stream with neither is not set, and its Create Features stays disabled until one is mapped.</li></ul>}>
+  return <Panel className="connection-panel bulk-epics" eyebrow="BULK CREATION" title="Bulk creation Epics" info={<ul><li>The Epic under which Create Features (Digital Platform, Interoperability, Content release tables) creates the Features; that Epic's Feature setup gives the DoD, release type sets and User Stories.</li><li><strong>Shared:</strong> the default for everyone; Save commits it to Git straight away (with any other unsaved planning changes). <strong>Mine:</strong> your own choice in this browser, used instead of the shared one.</li><li>No Epic is built in: a stream with neither is not set, and its Create Features stays disabled until one is mapped.</li></ul>}>
     <div className="azure-table"><table aria-label="Bulk creation Epics"><thead><tr><th>Stream</th><th>Shared</th><th>Mine</th><th>Used</th></tr></thead><tbody>
       {bulkStreamNames().map((stream) => {
         const used = bulkEpicFor(stream, shared, mine)

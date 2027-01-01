@@ -2,7 +2,7 @@ import { Util } from './components/Util'
 import { Pill, type BandTint } from './components/ui'
 import type { DataColumn } from './components/DataTable'
 import { bandOf, type Bands } from './dashboard'
-import { teamCapacityColumnSpecs, statusTone, utilOf, type ColumnContext, type TeamCapacityRow } from './teamCapacityColumnSpecs'
+import { monthOpenText, showsMonthOpen, teamCapacityColumnSpecs, statusTone, utilOf, type ColumnContext, type TeamCapacityRow } from './teamCapacityColumnSpecs'
 import type { TeamCapacityStatus } from './teamCapacity'
 
 // MYD-33, MYD-34: the columns of Team Capacity's table except Team member, built once for both pages (Team Capacity and the
@@ -22,7 +22,7 @@ export function teamCapacityColumns(context: ColumnContext, bands: Bands): DataC
   return teamCapacityColumnSpecs(context).map((spec): DataColumn<TeamCapacityRow> => {
     const column: DataColumn<TeamCapacityRow> = { id: spec.id, label: spec.label, value: spec.value, ...(spec.hint ? { hint: spec.hint } : {}), ...(spec.align ? { align: spec.align } : {}), ...(spec.groupable === false ? { groupable: false } : {}), ...(spec.shown ? { shown: spec.shown } : {}), ...(spec.actualBlock ? { cellClassName: actualBlock } : {}) }
     if (spec.kind === 'util') return { ...column, render: row => { const [hours, capacity] = spec.util!(row); return <Util value={utilOf(hours, capacity)} bands={bands} unit={false} /> } }
-    if (spec.kind === 'status') return { ...column, render: row => <Pill tone={statusTone[spec.value(row) as TeamCapacityStatus]}>{spec.text(row)}</Pill> }
+    if (spec.kind === 'status') return { ...column, render: row => <><Pill tone={statusTone[spec.value(row) as TeamCapacityStatus]}>{spec.text(row)}</Pill>{spec.id === 'actualStatus' && showsMonthOpen(row) && <small className="muted"> {monthOpenText}</small>}</> }
     if (spec.kind === 'counted') return { ...column, render: row => <span className={row.countedFromSource === 'own' ? undefined : 'muted'}>{spec.text(row)}</span>, exportValue: spec.text }
     if (spec.kind === 'adhoc') return { ...column, render: row => adhocCell(String(spec.text(row))), exportValue: row => spec.value(row) ?? '—' }
     return column

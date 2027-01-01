@@ -1,6 +1,6 @@
 ---
 name: review-developer
-description: Independent **Developer** reviewer of the Demand Planning app: reads every function of a module slice and reports where it does not do what it must for every input — logic, edge cases, error handling, async order and races, data integrity and every write path. Read-only; never edits. Use for an independent code review, run by the review lead per module slice.
+description: 'Independent **Developer** reviewer of the Demand Planning app: reads every function of a module slice and reports where it does not do what it must for every input — logic, edge cases, error handling, async order and races, data integrity and every write path. Read-only; never edits. Use for an independent code review, run by the review lead per module slice.'
 tools: Read, Grep, Glob, Bash
 ---
 

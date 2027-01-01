@@ -18,8 +18,8 @@ export const lockPath = (pageId: string, key: string) => {
 export const lockFolderOf = (pageId: string) => { if (!pageIdPattern.test(pageId)) throw new Error('Not a valid page id.'); return `${lockFolder}/${pageId}` }
 const iso = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value) && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : ''
 const short = (value: unknown, max: number) => typeof value === 'string' ? value.trim().slice(0, max) : ''
-// A lock file: anything that is not one (bad JSON, no time) reads as no lock — so a broken file never blocks a row
-// for ever (it is replaced by the next Edit, as an expired lock is).
+// A lock file; null for a text that is not one (bad JSON, no time). Such a file still counts as a lock for one timeout
+// after it was written (unreadableLock, M03-014), so it neither frees a row in use nor blocks it for ever.
 export function parseLock(text: string | null): RowLock | null {
   if (!text) return null
   try {
@@ -28,6 +28,7 @@ export function parseLock(text: string | null): RowLock | null {
     return at && expires && by ? { by, name: short(raw.name, 100) || by, at, expires, session: short(raw.session, 40) } : null
   } catch { return null }
 }
+export const unreadableLock = (written: number, timeoutMs: number): RowLock => ({ by: '(unreadable)', name: 'Someone (the lock file cannot be read)', at: new Date(written).toISOString(), expires: new Date(written + timeoutMs).toISOString(), session: '' })
 export const serializeLock = (lock: RowLock) => `${JSON.stringify({ schema: 1, kind: 'row-lock', ...lock })}\n`
 export const isExpired = (lock: RowLock, now: number) => Date.parse(lock.expires) <= now
 export function newLock(who: { by: string; name: string; session: string }, now: number, timeoutMs: number): RowLock {
@@ -91,15 +92,17 @@ export const draftLifeMs = 24 * 60 * minuteMs
 export interface RowDraft { scope: string; page: string; row: string; by: string; at: string; cells: Record<string, OnDemandValue>; base: Record<string, OnDemandValue> }
 type Store = Pick<Storage, 'getItem' | 'setItem'>
 const draftId = (draft: Pick<RowDraft, 'scope' | 'page' | 'row' | 'by'>) => `${draft.scope}|${draft.page}|${draft.row}|${draft.by.toLowerCase()}`
+// Drafts that this browser's storage refused (full or blocked): kept until the app closes.
+const unstored = new WeakMap<Store, RowDraft[]>()
 function readDrafts(storage: Store, now: number): RowDraft[] {
-  let list: unknown
-  try { list = JSON.parse(storage.getItem(draftKey) ?? '[]') } catch { list = [] }
+  let list: unknown = unstored.get(storage)
+  try { list ??= JSON.parse(storage.getItem(draftKey) ?? '[]') } catch { list = [] }
   const drafts = (Array.isArray(list) ? list : []).filter((entry): entry is RowDraft => Boolean(entry && typeof entry === 'object' && typeof entry.page === 'string' && typeof entry.row === 'string' && typeof entry.by === 'string' && typeof entry.at === 'string' && entry.cells && typeof entry.cells === 'object'))
   const fresh = drafts.filter((draft) => now - Date.parse(draft.at) < draftLifeMs)
   if (fresh.length !== drafts.length) writeDrafts(storage, fresh)
   return fresh
 }
-function writeDrafts(storage: Store, drafts: RowDraft[]) { try { storage.setItem(draftKey, JSON.stringify(drafts)) } catch { /* storage full or blocked: the draft is kept for this visit only */ } }
+function writeDrafts(storage: Store, drafts: RowDraft[]) { try { storage.setItem(draftKey, JSON.stringify(drafts)); unstored.delete(storage) } catch { unstored.set(storage, drafts) } }
 export function keepDraft(storage: Store, draft: RowDraft, now: number) {
   writeDrafts(storage, [...readDrafts(storage, now).filter((entry) => draftId(entry) !== draftId(draft)), draft])
 }

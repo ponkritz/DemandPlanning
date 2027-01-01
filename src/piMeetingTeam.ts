@@ -8,6 +8,7 @@
 // member's name, after the owner's. Story reviews never count toward Review completion. Pure: no DOM, Git or network
 // (the Discussions are read by usePiMeeting with readDiscussions and passed in).
 import { isMonthTask, timeWritingMonth } from './azureInsights.ts'
+import { personKey } from './capacity.ts'
 import { shownDateOf } from './azureDevOps.ts'
 import { formatDateTime } from './format.ts'
 import { commentsFrom, latestStoryReviewFor, reviewSplit, storyReviewHeadingIn, type Discussion, type SplitFrom } from './piReview.ts'
@@ -43,21 +44,27 @@ function underFeatures(items: readonly AzureWorkItem[]) {
 // PIR-102: the Team of each Feature — the owner (its Assigned To) first, then everyone Assigned To a User Story or Task
 // under it (not Removed), by name; hours: the Completed Work of the month Tasks of `months` they are assigned to (null
 // for everyone when the PI's months are not known). Unassigned items name nobody.
-export function featureTeams(items: readonly AzureWorkItem[], features: readonly { id: number; assignedTo: string }[], months: readonly string[] | null): Map<number, TeamMember[]> {
-  const under = underFeatures(items), teams = new Map<number, TeamMember[]>()
+// A person is their work email, else their name (letter case and spaces ignored); a name without an email is the one email
+// known for that name, so two people of one name stay apart and two spellings of one person count once.
+export function featureTeams(items: readonly AzureWorkItem[], features: readonly { id: number; assignedTo: string; assignedToEmail?: string }[], months: readonly string[] | null): Map<number, TeamMember[]> {
+  const under = underFeatures(items), teams = new Map<number, TeamMember[]>(), emailsOf = new Map<string, Set<string>>()
+  for (const item of items) if (item.assignedToEmail?.trim()) { const key = personKey(person(item.assignedTo)); emailsOf.set(key, (emailsOf.get(key) ?? new Set()).add(item.assignedToEmail.trim().toLowerCase())) }
+  const keyOf = (name: string, email: string | undefined) => { const known = emailsOf.get(personKey(name)); return email?.trim().toLowerCase() || (known?.size === 1 ? [...known][0] : personKey(name)) }
   for (const feature of features) {
-    const hours = new Map<string, number>()
+    const members = new Map<string, { name: string; hours: number }>()
     for (const item of under(feature.id)) {
       if (removed(item) || (item.workItemType !== 'User Story' && item.workItemType !== 'Task')) continue
       const name = person(item.assignedTo)
       if (!name) continue
-      const month = isMonthTask(item) ? timeWritingMonth(item.title) : undefined
-      hours.set(name, (hours.get(name) ?? 0) + (month && months?.includes(month) ? item.completedWork ?? 0 : 0))
+      const month = isMonthTask(item) ? timeWritingMonth(item.title) : undefined, key = keyOf(name, item.assignedToEmail)
+      const member = members.get(key) ?? { name, hours: 0 }
+      member.hours += month && months?.includes(month) ? item.completedWork ?? 0 : 0
+      members.set(key, member)
     }
-    const owner = person(feature.assignedTo)
-    const of = (name: string): number | null => months ? round(hours.get(name) ?? 0) : null
-    const others = [...hours.keys()].filter((name) => name !== owner).sort(byName)
-    const team: TeamMember[] = [...(owner ? [{ name: owner, hours: of(owner), owner: true }] : []), ...others.map((name) => ({ name, hours: of(name) }))]
+    const owner = person(feature.assignedTo), ownerKey = owner ? keyOf(owner, feature.assignedToEmail) : ''
+    const of = (hours: number): number | null => months ? round(hours) : null
+    const others = [...members].filter(([key]) => key !== ownerKey).map(([, member]) => member).sort((a, b) => byName(a.name, b.name))
+    const team: TeamMember[] = [...(owner ? [{ name: owner, hours: of(members.get(ownerKey)?.hours ?? 0), owner: true }] : []), ...others.map(({ name, hours }) => ({ name, hours: of(hours) }))]
     if (team.length) teams.set(feature.id, team)
   }
   return teams

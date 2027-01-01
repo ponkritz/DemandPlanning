@@ -27,7 +27,7 @@ export function ToolSetup() {
     <ColumnsPanel env={env} why={why} open={setDialog} />
     <SourcesPanel env={env} why={why} open={setDialog} />
     <TabsPanel env={env} why={why} open={setDialog} />
-    <Panel title="Team settings" info="The team default of the expiry window and the co-owners of the list, kept in the master list's file in Git. Each person may look at their own window on the Expiry list tab, where the owners may also set the team default."
+    <Panel title="Team settings" info="The default expiry window and the co-owners of the list."
       action={<button type="button" className="ghost" disabled={Boolean(why)} title={why || 'Change the team default and the co-owners'} onClick={() => setDialog({ kind: 'team' })}>Edit…</button>}>
       <SettingsSummary rows={[['Expiry window (team default)', `${file.defaultDays} days`], ['Co-owners', file.owners.length ? file.owners.join(', ') : 'Nobody yet — only Tool Owners change the list']]} />
       <WriteBlocked reason={why} />
@@ -50,7 +50,7 @@ export function ToolSetup() {
 }
 function SourcesPanel({ env, why, open }: { env: ToolValidationsEnv; why: string; open: (dialog: Dialog) => void }) {
   const file = env.store.shown
-  return <Panel title="Sources" info={<ul><li><strong>{toolListTabLabel}</strong>: the connection named “Tool Validations”; its tools are added to the master list whenever its data is fetched.</li><li><strong>Another Azure DevOps query</strong>, a <strong>Windchill export</strong> or a <strong>manual list</strong> (a Table page of the app, e.g. one added under On-Demand): read on its own page, shown on a tab of its own named after the source (Preview before merge: its rows as mapped, Merged or Not merged yet, and Merge into master list…; Source Mapping: its details — a Validation Documents source: Table · Source), a manual list's table page on the view <strong>Working Page</strong> of the same tab, and merged into the master list <strong>by themselves</strong> once the field mapping is saved and whenever the data changes (new tools added, known ones updated; a tool gone from the source stays); <strong>Merge into master list…</strong> merges on demand, shows what changes before it saves, and also marks tools gone from the source.</li><li>Each source is read with its <strong>field mapping</strong> — which field or column gives the tool name, version, validation date, validity period and due date. Until the mapping is saved, the app's guesses are used (marked “Guessed”).</li><li><strong>Category</strong>, asked when a source is added and changed in its Edit mapping…: only a <strong>Tool List</strong> feeds the master list. A <strong>Validation Documents</strong> source keeps its own tab with every column of its rows and never adds to or changes the master list; changed to Validation Documents, the tools it fed stay, marked “Not in source now” for it.</li></ul>}
+  return <Panel title="Sources" info={<ul><li><strong>{toolListTabLabel}</strong>: the connection named “Tool Validations”; its tools are added to the master list whenever its data is fetched.</li><li>Add <strong>another Azure DevOps query</strong>, a <strong>Windchill export</strong> or a <strong>manual list</strong> (a Table page). Each source has its own tab and merges into the master list by itself.</li><li>The <strong>field mapping</strong> says which column gives the tool, version, dates and validity. Until you save it, the app guesses (marked “Guessed”).</li><li><strong>Category</strong>: only a <strong>Tool List</strong> feeds the master list. <strong>Validation Documents</strong> are only shown. Change it with Edit mapping….</li></ul>}
     action={<button type="button" className="ghost" disabled={Boolean(why)} title={why || 'Add another source'} onClick={() => open({ kind: 'add-source' })}>＋ Add source…</button>}>
     <WriteBlocked reason={why} />
     <ToolListNotice env={env} />
@@ -123,7 +123,7 @@ const bandsText = (bands: HighlightBand[]) => bands.length ? bands.map((band) =>
 function HighlightsPanel({ env, why, open }: { env: ToolValidationsEnv; why: string; open: (dialog: Dialog) => void }) {
   const file = env.store.shown
   const counts = bandCounts(bandsOf(file), file.tools, utcToday())
-  return <Panel title="Due date highlights" info={<ul><li>The <strong>Master list</strong> and the <strong>Expiry list</strong> tint each tool's row in the colour of its band and name the band in the Due date cell: a tool is in a band when it is due within that many days from today (0: overdue or due today). An <strong>overdue</strong> tool is in the first band (the fewest days); when a tool fits several bands, the one with the fewest days wins. A tool without a due date is not highlighted.</li><li>The bands are the same for everyone, kept in {toolValidationsFile} in Git; the Tool Owner and the list's co-owners change them with <strong>Edit…</strong>.</li><li>Until they are saved the default bands are used: overdue or due today red, within 30 days amber, within 90 days yellow. Removing every band turns the highlighting off.</li></ul>}
+  return <Panel title="Due date highlights" info={<ul><li>A tool has the colour of its band when it is due within that many days (0: overdue or due today), on the <strong>Master list</strong> and the <strong>Expiry list</strong>. The band with the fewest days wins. No due date: no colour.</li><li>The bands are the same for everyone, kept in {toolValidationsFile} in Git; the Tool Owner and the list's co-owners change them with <strong>Edit…</strong>.</li><li>Default bands: overdue or due today red, 30 days amber, 90 days yellow. Without bands there are no colours.</li></ul>}
     action={<button type="button" className="ghost" disabled={Boolean(why)} title={why || 'Change the due date highlights'} onClick={() => open({ kind: 'highlights' })}>Edit…</button>}>
     <WriteBlocked reason={why} />
     {counts.length ? <div className="azure-table tool-highlights"><table><thead><tr><th>Band</th><th>Colour</th><th className="num">Tools now</th></tr></thead><tbody>
@@ -159,7 +159,7 @@ function HighlightsDialog({ env, onClose }: { env: ToolValidationsEnv; onClose: 
   }
   return <Modal title="Due date highlights" eyebrow="TOOL VALIDATIONS · SETTINGS" onClose={() => { if (!busy) onClose() }}>
     <form onSubmit={submit}>
-      <p className="muted">A tool due within a band's days from today (0: overdue or due today) is tinted in its colour on the Master list and the Expiry list, with the band named in its Due date cell. An overdue tool is in the band with the fewest days, and when a tool fits several bands the one with the fewest days wins. Up to {maxHighlights} bands; with none, nothing is highlighted.</p>
+      <p className="muted">A tool due within a band’s days (0: overdue or due today) gets its colour. The band with the fewest days wins. Up to {maxHighlights} bands; none: no colours.</p>
       {bands.length > 0 && <RequiredLegend />}
       {bands.length ? <div className="azure-table tool-highlights-edit"><table><thead><tr><th>Due within (days)<RequiredMark /></th><th>Colour</th><th>Actions</th></tr></thead><tbody>
         {bands.map((band, index) => <tr key={band.id}>

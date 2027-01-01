@@ -54,7 +54,7 @@ export function SavedMeetings({ meeting, git }: { meeting: PiMeeting; git?: Meet
   ]
   const unavailable = !git?.connected ? 'Git storage is not connected: saved meetings are listed here once it is (My settings → Connections).' : git.isSample || !listable ? 'Synthetic sample data is loaded: saved meetings are not read from Git.' : ''
   return <TablePanel title="PI Review Meetings" count={saved.state === 'done' ? `${saved.paths.length}` : undefined}
-    info={`The PI Review Meeting presentations of ${meeting.name} kept in the Git data repository (pi-review/meetings/), newest first. Each is a snapshot taken when it was built — it does not update. Conduct PI Meeting builds a new one: it is downloaded, and a copy is saved here unless you view as someone else, sample data is loaded, Git storage is not connected or your Git token is read-only. Open shows a file of this app version in a new tab, every slide one after another (to read or print); to present it with the keyboard, Download it and open the file — it opens in any browser, without the app or a login.`}
+    info={`The saved PI Review Meetings of ${meeting.name}, newest first. Each is a snapshot and does not update. Conduct PI Meeting downloads a new one and saves it here. Open shows every slide in a new tab, to read or print. To present, Download it: it opens in any browser, without a login.`}
     action={listable ? <button type="button" className="ghost" disabled={saved.state === 'loading'} onClick={meeting.refresh}>↻ Refresh</button> : undefined}>
     {meeting.shown && <WriteBlocked reason={meeting.saveWhy} />}
     {meeting.note && <Notice tone={meeting.note.tone}>{meeting.note.text}</Notice>}

@@ -33,6 +33,10 @@ export interface ColumnContext {
 }
 export const bandsOf = (settings: Pick<CapacitySettings, 'overloadedAt' | 'availableBelow'>): Bands => ({ overloadedAt: settings.overloadedAt, availableBelow: settings.availableBelow })
 
+// CAP-84: beside the Actual status of a month that still runs (its band is not final).
+export const monthOpenText = 'month not finished'
+export const showsMonthOpen = (row: Pick<TeamCapacityRow, 'monthOpen' | 'actualStatus'>) => row.monthOpen && ['Overloaded', 'Balanced', 'Capacity'].includes(row.actualStatus)
+
 export type ColumnKind = 'plain' | 'util' | 'status' | 'counted' | 'adhoc'
 export interface ColumnSpec {
   id: string
@@ -59,7 +63,7 @@ export function teamCapacityColumnSpecs({ settings, planBelow, actualsBelow, act
   // CAP-84: the ⓘ of the Plan status and Actual status columns, with the month's window and thresholds.
   const bandsText = `the Utilization bands (Admin → Capacity & time): Overloaded above ${settings.overloadedAt}%, Capacity below ${settings.availableBelow}%, Balanced between`
   const planStatusHint = `Planning not completed: planned work below ${planBelow}% of the available hours, no planned work included (set in Utilization bands). Otherwise the plan utilization against ${bandsText}; No capacity without available hours.`
-  const actualStatusHint = `Actuals not completed: actual work below ${actualsBelow}% of the month's planned work — checked only from ${formatDate(actualsWindow.from)} (the last seven days of the month) until the actuals closure on ${formatDate(actualsWindow.until)} (Month locks); set in Utilization bands. Otherwise the actual utilization against ${bandsText}; No capacity without available hours.`
+  const actualStatusHint = `Actuals not completed: actual work below ${actualsBelow}% of the month's planned work — checked only from ${formatDate(actualsWindow.from)} (the last seven days of the month) until the actuals closure on ${formatDate(actualsWindow.until)} (Month locks); set in Utilization bands. Otherwise the actual utilization against ${bandsText}; No capacity without available hours. “${monthOpenText}”: the month still runs, so the hours booked so far are compared with the whole month.`
   return [
     // CAP-80: Group by Role, Region, Plan status or Actual status (CAP-84) (no role / region: "(blank)", last).
     { id: 'role', label: 'Role', kind: 'plain', value: row => row.role ?? '—', shown: row => row.role ?? '', text: row => row.role ?? '—' },
@@ -67,6 +71,7 @@ export function teamCapacityColumnSpecs({ settings, planBelow, actualsBelow, act
     { id: 'countedFrom', label: 'Counted from', kind: 'counted', groupable: false, value: row => row.countedFrom ?? '', text: countedFromText },
     hoursColumn('gross', 'Full capacity (h)', row => row.grossHours),
     hoursColumn('pto', 'PTO (h)', row => row.ptoHours),
+    hoursColumn('leave', 'Other leave (h)', row => row.leaveHours),
     hoursColumn('holiday', 'Holiday (h)', row => row.holidayHours),
     hoursColumn('deductions', 'Standard deductions (h)', row => row.sharedHours),
     hoursColumn('available', 'Available (h)', row => row.capacityHours),

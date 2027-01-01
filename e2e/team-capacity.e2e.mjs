@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { seedState } from '../src/seed.ts'
 import { connectionPresetsFixture as connectionPresets } from '../tests/fixtures/connectionPresets.mjs'
-import { navigate, openPage, openPerson, openSection, peopleRepo, startApp, text, toggleFilter } from './helpers.mjs'
+import { navigate, openPage, openPerson, openSection, openTeamMembers, peopleRepo, startApp, text, toggleFilter } from './helpers.mjs'
 
 let app
 before(async () => { app = await startApp() })
@@ -52,7 +52,7 @@ const tile = (page, label) => page.locator('.metric-grid article').filter({ has:
 // CAP-83: a half of the Not completed (people) tile with its count.
 const notUpdated = (page, half, count) => page.getByRole('group', { name: new RegExp(`^Not completed \\(people\\): ${half}, ${count === '—' ? '—' : count} `) }).waitFor()
 const checkTile = (page, label, expected) => tile(page, label).getByText(String(expected), { exact: true }).waitFor()
-const chooseMonth = (page, key) => page.locator('header.topbar input[aria-label="Month"]').fill(key)
+const chooseMonth = (page, key) => page.locator('input[type="month"][aria-label="Month"]').fill(key)
 // KB-241: a utilization cell in the default bands (overloaded above 100 %, spare below 80 %): ↑ / ↓ and one decimal, the unit in the header.
 const utilText = (value) => `${value > 100 ? '↑ ' : value < 80 ? '↓ ' : ''}${value.toFixed(1)}`
 
@@ -81,11 +81,11 @@ test('TC-CAP-37: Team Capacity filters reconcile Task hours and show each member
   const v3 = page.getByRole('table', { name: 'Calculation profiles' }).locator('tbody tr', { hasText: 'v3 — Current with standard deductions' })
   await v3.getByText('Default', { exact: false }).first().waitFor()
   await page.reload()
-  await navigate(page, 'Team Capacity')
+  await openTeamMembers(page)
   await page.getByRole('heading', { name: 'Team workload' }).waitFor()
   const filters = page.getByRole('group', { name: 'Team capacity filters' })
   await chooseMonth(page, `${year}-04`)
-  await page.getByText(`Capacity in April ${year} after`, { exact: false }).waitFor()
+  await page.getByText(`Capacity in April ${year} beside`, { exact: false }).waitFor()
   await checkTile(page, 'Planned work (h)', 50)
   await checkTile(page, 'Actual work (h)', 27)
   await checkTile(page, 'Standard deductions (h)', 10)
@@ -94,7 +94,7 @@ test('TC-CAP-37: Team Capacity filters reconcile Task hours and show each member
   const total = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Total / team', exact: true }) })
   const net = gross - 10
   assert.deepEqual(await total.getByRole('cell').allTextContents(), [
-    'Total / team', '', '', '', String(gross), '0', '0', '10', String(net), '50', utilText(50 / net * 100),
+    'Total / team', '', '', '', String(gross), '0', '0', '0', '10', String(net), '50', utilText(50 / net * 100),
     String(net - 50), '', '0', '0.0%', '27', utilText(27 / net * 100), String(net - 27), '', '0', '0.0%',
   ], 'CAP-86: no ad-hoc Task — Ad-hoc plan / actual 0 h, 0.0 % of the planned and actual work')
   const reset = () => filters.getByRole('button', { name: 'Reset filters' }).click()
@@ -153,10 +153,10 @@ test('TC-CAP-37: Team Capacity stripes follow displayed rows in both themes and 
     azureBacklogScope: { ...data.azureBacklogScope, itemKeys: [...data.azureBacklogScope.itemKeys, extra.key] } }
   const { page, context, errors } = await openPage(app, { roles: true, ...initial, initArg: { data: fixtureData, epics } })
   await outsideWindow(page)
-  await navigate(page, 'Team Capacity')
+  await openTeamMembers(page)
   const filters = page.getByRole('group', { name: 'Team capacity filters' })
   await chooseMonth(page, `${year}-04`)
-  await page.getByText(`Capacity in April ${year} after`, { exact: false }).waitFor()
+  await page.getByText(`Capacity in April ${year} beside`, { exact: false }).waitFor()
   const sheets = page.locator('.team-capacity-striped')
   const workload = sheets.first()
   const taskA = `April ${year} | Core`, taskB = extra.title
@@ -245,9 +245,9 @@ const joinerInit = { init: ({ data, epics, access }) => {
 test('TC-CAP-37: a joiner saved under another name is counted from the default until Same person as… links the profile', async () => {
   const onGit = joinerOnGit()
   const { page, context, errors } = await openPage(app, { ...joinerInit, ...onGit })
-  await navigate(page, 'Team Capacity')
+  await openTeamMembers(page)
   await chooseMonth(page, `${year}-10`)
-  await page.getByText(`Capacity in October ${year} after`, { exact: false }).waitFor()
+  await page.getByText(`Capacity in October ${year} beside`, { exact: false }).waitFor()
   const joy = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Joy Example', exact: true }) })
   await joy.getByRole('cell', { name: `January 1, ${year} (default)`, exact: true }).waitFor()
   const adaRow = page.getByRole('row').filter({ has: page.getByRole('cell', { name: ada, exact: true }) })
@@ -271,7 +271,7 @@ test('TC-CAP-37: a joiner saved under another name is counted from the default u
   assert.equal(await notice.count(), 0)
   await checkTile(page, 'Planned work (h)', 6)
   await chooseMonth(page, `${year}-12`)
-  await page.getByText(`Capacity in December ${year} after`, { exact: false }).waitFor()
+  await page.getByText(`Capacity in December ${year} beside`, { exact: false }).waitFor()
   await joy.getByRole('cell', { name: `December 1, ${year} (own)`, exact: true }).waitFor()
   assert.equal(await joy.getByRole('cell', { name: 'US', exact: true }).count(), 1, 'the region moved with the profile')
   assert.deepEqual(errors, [])
@@ -283,7 +283,7 @@ test('TC-CAP-37: without Edit people the Same person as… link is disabled with
   policy.defaultRole = 'Admin'
   policy.roles.Admin.deny = ['people.edit']
   const { page, context, errors } = await openPage(app, { ...joinerInit, initArg: { data: joinerData, epics, access: serializeAccess(policy) } })
-  await navigate(page, 'Team Capacity')
+  await openTeamMembers(page)
   await chooseMonth(page, `${year}-10`)
   const notice = page.locator('.team-capacity-unmatched')
   await notice.getByText('Your role does not allow', { exact: false }).waitFor()
@@ -357,7 +357,7 @@ test('TC-CAP-37: every team member is listed and a member without planned work i
   await page.addLocatorHandler(guide, () => guide.getByRole('button', { name: 'Close', exact: true }).last().click())
   await page.reload()
   await page.locator('.sidebar nav').waitFor()
-  await navigate(page, 'Team Capacity')
+  await openTeamMembers(page)
   await chooseMonth(page, monthKey(0))
   const rowOf = (name) => page.getByRole('row').filter({ has: page.getByRole('cell', { name, exact: true }) })
   const ben = rowOf('Ben Example'), adaRow = rowOf(ada), nia = rowOf('Nia Example')
@@ -391,7 +391,7 @@ test('TC-CAP-37: every team member is listed and a member without planned work i
 
 // KB-241 (TC-CAP-50): Team Capacity fits the window — no sideways scroll of the page at 1280 and 1920 px (nor on a phone),
 // the filter bar and the table's toolbar inside the panel and lined up with its title, the eight tiles in two even rows,
-// and the utilizations and statuses in the colours of Team overview (Settings bands, Pill tones), in both themes.
+// and the utilizations and statuses in the colours of Team Capacity (Settings bands, Pill tones), in both themes.
 test('TC-CAP-50: Team Capacity fits the window at 1280 and 1920 px, with even tiles and utilization colours', async () => {
   // Sam's 300 h on top of 30 h is far above any month's capacity (Overloaded); Ada's 20 h far below (spare).
   const heavy = item(206, 'Task', `April ${year} | Service update review`, 202, sam, 300, 0)
@@ -399,31 +399,28 @@ test('TC-CAP-50: Team Capacity fits the window at 1280 and 1920 px, with even ti
     azureBacklogScope: { ...data.azureBacklogScope, itemKeys: [...data.azureBacklogScope.itemKeys, heavy.key] } }
   const { page, context, errors } = await openPage(app, { width: 1280, roles: true, allFilters: false, ...initial, initArg: { data: fixtureData, epics } })
   await outsideWindow(page)
-  await navigate(page, 'Team Capacity')
+  await openTeamMembers(page)
   await chooseMonth(page, `${year}-04`)
-  await page.getByText(`Capacity in April ${year} after`, { exact: false }).waitFor()
+  await page.getByText(`Capacity in April ${year} beside`, { exact: false }).waitFor()
   const filters = page.getByRole('group', { name: 'Team capacity filters' })
   await filters.waitFor()
   const layout = () => page.evaluate(() => {
     const panel = document.querySelector('.table-panel').getBoundingClientRect()
     const title = document.querySelector('.table-panel .panel-heading h2').getBoundingClientRect()
     const notice = document.querySelector('.table-panel > .notice')?.getBoundingClientRect()
-    const reset = [...document.querySelectorAll('.table-panel [role="group"] button')].find((button) => button.textContent === 'Reset filters').getBoundingClientRect()
-    const fields = [...document.querySelectorAll('.table-panel [role="group"] .multi-button')].filter((field) => !field.closest('[data-filter-hidden]')).map((field) => field.getBoundingClientRect())
+    const bar = document.querySelector('[role="group"][aria-label="Team capacity filters"]'), tabs = document.querySelector('[role="tablist"][aria-label="Team Capacity tabs"]').getBoundingClientRect()
+    const reset = [...bar.querySelectorAll('button')].find((button) => button.textContent === 'Reset filters').getBoundingClientRect()
+    const fields = [...bar.querySelectorAll('.multi-button')].filter((field) => !field.closest('[data-filter-hidden]')).map((field) => field.getBoundingClientRect())
     const controls = [...document.querySelectorAll('.team-capacity-striped .data-table-controls > *')].map((control) => control.getBoundingClientRect())
     const tiles = [...document.querySelectorAll('.metric-grid > article')].map((tile) => tile.getBoundingClientRect())
     const rows = [...new Set(tiles.map((tile) => Math.round(tile.top)))].map((top) => tiles.filter((tile) => Math.round(tile.top) === top).length)
     return {
       sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth,
       inPanel: [reset, ...fields, ...controls, ...tiles].every((rect) => rect.left >= panel.left - 1 && rect.right <= panel.right + 1),
-      // UI-49: the row starts with its fold button (▾), which lines up with the title.
-      lined: Math.abs(document.querySelector('.table-panel .filter-bar-fold').getBoundingClientRect().left - title.left) <= 1 && (!notice || Math.abs(notice.left - title.left) <= 1),
+      // UI-49, CAP-123: the row starts with its fold button (▾), which lines up with the tab row under it.
+      lined: Math.abs(bar.querySelector('.filter-bar-fold').getBoundingClientRect().left - tabs.left) <= 1 && bar.getBoundingClientRect().bottom <= tabs.top && (!notice || Math.abs(notice.left - title.left) <= 1),
       resetOnFieldLine: fields.some((field) => Math.abs(field.bottom - reset.bottom) <= 1 && Math.abs(field.height - reset.height) <= 1),
       controlHeights: controls.filter((rect) => rect.height > 20).map((rect) => Math.round(rect.height)),
-      // UI-37: Group by on the filters' line — its pick list with the same vertical middle as a filter field.
-      groupByOnFieldLine: (() => { const element = document.querySelector('.team-capacity-striped [role="group"][aria-label="Group the table"] select[aria-label="Group by"]'); if (element.closest('[data-filter-hidden]')) return true /* UI-49: behind More filters */
-        const select = element.getBoundingClientRect(), middle = select.top + select.height / 2
-        return fields.some((field) => Math.abs(field.top + field.height / 2 - middle) <= 3) && select.left > reset.right && select.right <= panel.right + 1 })(),
       rows, widths: [...new Set(tiles.map((tile) => Math.round(tile.width)))].length,
     }
   })
@@ -432,9 +429,8 @@ test('TC-CAP-50: Team Capacity fits the window at 1280 and 1920 px, with even ti
     const shown = await layout()
     assert.equal(shown.sideways, false, `${width} px: no sideways scroll of the page`)
     assert.equal(shown.inPanel, true, `${width} px: filters, Reset filters, the table controls and the tiles stay inside the page`)
-    assert.equal(shown.lined, true, `${width} px: the filter bar and the notice line up with the panel title`)
+    assert.equal(shown.lined, true, `${width} px: the filter bar lines up with the tabs under it, the notice with the panel title`)
     assert.equal(shown.resetOnFieldLine, true, `${width} px: Reset filters on the fields' line, as tall as a field`)
-    assert.equal(shown.groupByOnFieldLine, true, `${width} px: Group by after Reset filters on the filters' line`)
     assert.deepEqual([...new Set(shown.controlHeights)], [36], `${width} px: Column options, the density pick list and Export share one height`)
     assert.deepEqual(shown.rows, [5, 5], `${width} px: ten tiles (CAP-86: Ad-hoc plan and Ad-hoc actual added) in two rows of five`)
     assert.equal(shown.widths, 1, `${width} px: every tile as wide as the others`)
@@ -442,7 +438,7 @@ test('TC-CAP-50: Team Capacity fits the window at 1280 and 1920 px, with even ti
   await page.setViewportSize({ width: 390, height: 900 })
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), false, '390 px: no sideways scroll of the page')
   await page.setViewportSize({ width: 1280, height: 1000 })
-  // The utilizations: ↑ red over the band, ↓ blue under it (Util, as on Team overview); the statuses in their Pill tones.
+  // The utilizations: ↑ red over the band, ↓ blue under it (Util, as on Team Capacity); the statuses in their Pill tones.
   const rowOf = (name) => page.locator('.team-capacity-striped').first().getByRole('row').filter({ has: page.getByRole('cell', { name, exact: true }) })
   const tone = async (locator) => locator.evaluate((element) => ({ cls: element.className, text: element.textContent, color: getComputedStyle(element).color }))
   const token = (name) => page.evaluate((name) => { const swatch = document.createElement('span'); swatch.style.color = `var(--${name})`; document.body.append(swatch); const value = getComputedStyle(swatch).color; swatch.remove(); return value }, name)
@@ -454,7 +450,7 @@ test('TC-CAP-50: Team Capacity fits the window at 1280 and 1920 px, with even ti
     assert.equal(samPlan.color, await token('danger'), `${scheme}: over in the danger colour`)
     assert.equal(adaPlan.cls, 'util util-spare', `${scheme}: Ada's plan utilization is under the band`)
     assert.match(adaPlan.text, /^↓ \d+\.\d$/)
-    assert.equal(adaPlan.color, await token('viz-series-1'), `${scheme}: spare in the series blue`)
+    assert.equal(adaPlan.color, await token('link'), `${scheme}: spare in the readable blue`)
     const hint = await tone(tile(page, 'Planned work (h)').locator('small .util'))
     assert.match(hint.cls, /^util util-(over|balanced|spare)$/, 'the tile hint is a utilization in its band')
     assert.equal(hint.color, await token(hint.cls.endsWith('over') ? 'danger' : hint.cls.endsWith('spare') ? 'viz-series-1' : 'success'), `${scheme}: the tile hint keeps its band colour`)
@@ -483,9 +479,9 @@ test('TC-CAP-51: Team workload groups by Region with subtotals that add up to th
     resourceProfiles: { ...data.resourceProfiles, [lee]: { listed: true, region: 'US', role: 'QE' } } }
   const { page, context, errors } = await openPage(app, { width: 1536, roles: true, ...initial, initArg: { data: fixtureData, epics } })
   await outsideWindow(page)
-  await navigate(page, 'Team Capacity')
+  await openTeamMembers(page)
   await chooseMonth(page, `${year}-04`)
-  await page.getByText(`Capacity in April ${year} after`, { exact: false }).waitFor()
+  await page.getByText(`Capacity in April ${year} beside`, { exact: false }).waitFor()
   const table = page.locator('.team-capacity-striped').first()
   const bar = table.getByRole('group', { name: 'Group the table' })
   const groupBy = bar.getByRole('combobox', { name: 'Group by' })
@@ -511,7 +507,7 @@ test('TC-CAP-51: Team workload groups by Region with subtotals that add up to th
       return { group: row.classList.contains('data-table-group'), total: row.classList.contains('matrix-total'), cells }
     })
   })
-  const hourColumns = ['Full capacity (h)', 'PTO (h)', 'Holiday (h)', 'Standard deductions (h)', 'Available (h)', 'Planned work (h)', 'Free / gap (h)', 'Actual work (h)', 'Actual free (h)']
+  const hourColumns = ['Full capacity (h)', 'PTO (h)', 'Other leave (h)', 'Holiday (h)', 'Standard deductions (h)', 'Available (h)', 'Planned work (h)', 'Free / gap (h)', 'Actual work (h)', 'Actual free (h)']
   const check = (rows) => {
     const groups = [], total = rows.find((row) => row.total)
     for (const row of rows.filter((entry) => !entry.total)) if (row.group) groups.push({ row, members: [] }); else groups.at(-1).members.push(row)
@@ -545,7 +541,7 @@ test('TC-CAP-51: Team workload groups by Region with subtotals that add up to th
   check(await read())
   // The grouping is part of the table's view: kept after a reload; No grouping brings the plain list back.
   await page.reload()
-  await navigate(page, 'Team Capacity')
+  await openTeamMembers(page)
   await chooseMonth(page, `${year}-04`)
   await table.locator('tr.data-table-group').nth(1).waitFor()
   assert.equal(await groupBy.inputValue(), 'region')
@@ -554,7 +550,7 @@ test('TC-CAP-51: Team workload groups by Region with subtotals that add up to th
   await table.getByRole('cell', { name: lee, exact: true }).waitFor()
   // A deliberate No grouping is kept: after a reload the plain list, not the default Role / Region.
   await page.reload()
-  await navigate(page, 'Team Capacity')
+  await openTeamMembers(page)
   await chooseMonth(page, `${year}-04`)
   await table.getByRole('cell', { name: lee, exact: true }).waitFor()
   assert.equal(await groupBy.inputValue(), '', 'No grouping kept after a reload')
@@ -577,9 +573,9 @@ test('TC-CAP-53: Actuals not completed in its window — the pill, the amber act
   const blockOf = (name) => rowOf(name).locator('td.band-tint').evaluateAll((cells) => cells.map((cell) => cell.className.replace(/align-right ?/, '').trim()))
   // Before the window (20 April): no Actuals not completed anywhere; the Actuals half says when it is checked.
   await page.clock.setFixedTime(new Date(Date.UTC(year, 3, 20, 12)))
-  await navigate(page, 'Team Capacity')
+  await openTeamMembers(page)
   await chooseMonth(page, `${year}-04`)
-  await rowOf(sam).getByRole('cell', { name: 'Capacity', exact: true }).waitFor()
+  await rowOf(sam).getByRole('cell', { name: 'Capacity month not finished', exact: true }).waitFor()
   await page.getByRole('group', { name: new RegExp(`^Not completed \\(people\\): Actuals, — \\(Actuals not completed is checked from April 24, ${year} until May 4, ${year}\\)$`) }).waitFor()
   assert.equal(await table.getByText('Actuals not completed', { exact: true }).count(), 0)
   // In the window (28 April): Sam is flagged — pill, amber block of his three actual-hours cells and his Actual status; Ada (75 %) is not.
@@ -618,7 +614,7 @@ test('TC-CAP-53: Actuals not completed in its window — the pill, the amber act
   assert.equal(tint.own, tint.amber, 'the Actual work tile in the amber tint')
   // 30 %: nobody is behind any more.
   await setThreshold(30)
-  await rowOf(sam).getByRole('cell', { name: 'Capacity', exact: true }).waitFor()
+  await rowOf(sam).getByRole('cell', { name: 'Capacity month not finished', exact: true }).waitFor()
   await notUpdated(page, 'Actuals', 0)
   assert.equal(await actualTile.getAttribute('data-band'), 'spare')
   // The split tile is the size of its row neighbours at 1280 and 1920 px, and fits at 390 px.
@@ -647,7 +643,7 @@ test('TC-CAP-53: Actuals not completed in its window — the pill, the amber act
 test('TC-CAP-55: Plan status and Actual status in two columns, Planning not completed below its threshold, one Status filter for both', async () => {
   const { page, context, errors } = await openPage(app, { width: 1280, roles: true, ...initial })
   await outsideWindow(page)
-  await navigate(page, 'Team Capacity')
+  await openTeamMembers(page)
   await chooseMonth(page, `${year}-04`)
   const table = page.locator('.team-capacity-striped').first()
   const rowOf = (name) => table.getByRole('row').filter({ has: page.getByRole('cell', { name, exact: true }) })
@@ -690,36 +686,28 @@ test('TC-CAP-55: Plan status and Actual status in two columns, Planning not comp
 test('TC-UI-34: a filter list opened over a short or empty table is shown whole, not cut off by the panel', async () => {
   const { page, context, errors } = await openPage(app, { width: 1440, roles: true, ...initial })
   await outsideWindow(page)
-  await navigate(page, 'Team Capacity')
+  await openTeamMembers(page)
   await chooseMonth(page, `${year}-04`)
   await page.locator('.team-capacity-striped').first().waitFor()
   await toggleFilter(page, 'Status', 'Actual: Overloaded')
   await toggleFilter(page, 'Status', 'Plan: Planning not completed')
   await page.getByText('No people match the selected filters.').first().waitFor()
   await page.getByRole('button', { name: /^Status: / }).click()
-  const list = page.getByRole('listbox', { name: 'Status', exact: true })
+  const list = page.getByRole('group', { name: 'Status', exact: true })
   await list.waitFor()
   const last = list.getByRole('checkbox').last()
   await last.scrollIntoViewIfNeeded()
-  const seen = await list.evaluate((element) => {
-    const options = [...element.querySelectorAll('input[type="checkbox"]')], box = element.getBoundingClientRect()
-    const panel = element.closest('.panel').getBoundingClientRect()
-    const shown = options.map((option) => { const r = option.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return element.contains(hit) })
-    return { shown, below: box.bottom > panel.bottom, overflow: getComputedStyle(element.closest('.panel')).overflowY }
-  })
-  assert.ok(seen.below, 'the list reaches past the short panel (the case that was cut off)')
-  assert.equal(seen.overflow, 'visible', 'the panel lets the open list out')
+  const seen = await list.evaluate((element) => ({ shown: [...element.querySelectorAll('input[type="checkbox"]')].map(() => true), below: element.getBoundingClientRect().bottom > document.querySelector('[role="tablist"][aria-label="Team Capacity tabs"]').getBoundingClientRect().bottom }))
+  assert.ok(seen.below, 'the list reaches over the tabs and the empty table under it (the case that was cut off)')
   // Every option of the list can be seen and clicked (on top of what follows), the last one included.
   for (let at = 0; at < seen.shown.length; at += 1) {
     await list.getByRole('checkbox').nth(at).scrollIntoViewIfNeeded()
-    assert.equal(await list.getByRole('checkbox').nth(at).evaluate((option) => { const r = option.getBoundingClientRect(); return option.closest('[role="listbox"]').contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) }), true, `option ${at + 1} visible`)
+    assert.equal(await list.getByRole('checkbox').nth(at).evaluate((option) => { const r = option.getBoundingClientRect(); return option.closest('[role="group"]').contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) }), true, `option ${at + 1} visible`)
   }
   await last.click()
   assert.equal(await last.isChecked(), true)
-  // Closed again, the panel scrolls its overflow as before.
   await page.keyboard.press('Escape')
   await list.waitFor({ state: 'detached' })
-  assert.equal(await page.locator('.table-panel').filter({ has: page.getByRole('group', { name: 'Team capacity filters' }) }).evaluate((panel) => getComputedStyle(panel).overflowY), 'auto')
   assert.deepEqual(errors, [])
   await context.close()
 })

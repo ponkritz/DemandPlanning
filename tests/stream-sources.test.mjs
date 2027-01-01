@@ -109,15 +109,13 @@ test('STR-43, STR-45: Download (Excel) — a stream’s rows of every source, ea
   assert.deepEqual([...new Set(shown.map((row) => `${row[col('Source')]} · ${row[col('Source type')]}`))].sort(), ['Content · Azure DevOps', 'Labels extra · Azure DevOps', 'Model exports · Manual upload'])
 })
 
-test('STR-43: an Admin’s entered counts still apply where the stream’s own mapping has no data; Clean up duplicates never offers a further source (TC-STR-45)', async () => {
+test('STR-43: a stream whose own mapping has no data counts its further source, not counts typed in before; Clean up duplicates never offers a further source (TC-STR-45)', async () => {
   const { cleanupCandidates } = await import('../src/connectionCleanup.ts')
-  // IOCC without its own connection: the counts an Admin entered for October are its counts (QV-58), further sources included.
+  // IOCC without its own connection: only the further source counts (QV-58).
   const settings = { countOverrides: { IOCC: { '2026-10': { completed: 7, supported: 5 } } }, streamSources: { IOCC: [{ kind: 'windchill', name: 'Model exports' }] } }
   const iocc = defaultStreamReleases({ azureSources: [], releaseSourceSettings: settings, windchillSources: [models] }, [], '2026-10').find((stream) => stream.name === 'IOCC')
   assert.equal(iocc.noData, 'not set up', 'the stream’s data state stays its own mapping’s')
-  assert.deepEqual([completedCount(iocc), supportedCount(iocc)], [7, 5])
-  const noEntry = defaultStreamReleases({ azureSources: [], releaseSourceSettings: { streamSources: settings.streamSources }, windchillSources: [models] }, [], '2026-10').find((stream) => stream.name === 'IOCC')
-  assert.equal(completedCount(noEntry), 2, 'nothing entered: the further source counts')
+  assert.equal(completedCount(iocc), 2)
   // A connection named after a stream that the stream does not read would be "Not used"; read as a further source it is kept.
   const extra = { id: 'x2', reason: 'Content extra', viewName: 'Content extra', role: 'reference', url: 'https://x.example.invalid/q2', query: 'q2' }
   const roles = [{ profile: extra, stream: { name: 'Content', rule: 'title' }, role: 'unused' }]

@@ -27,8 +27,8 @@ export function PersonHistory({ log, name, names, email }: { log: PeopleLogState
 
 // PAL-09: what the log proves, and what it does not.
 const changeLogInfo = <>
-  <p>The log records the changes saved <strong>by this app</strong> in People &amp; access from this release on, and the changes filled in from the Git history (Fill the log from Git history…, marked "from Git history").</p>
-  <p><strong>Who</strong> is the work email set in My settings on the saver's computer: it is not verified (CON-41). An entry from Git history names the app user of the commit, else the commit's author name.</p>
+  <p>Changes saved <strong>by this app</strong> in People &amp; access, and those filled in from the Git history (marked "from Git history").</p>
+  <p><strong>Who</strong>: the work email of My settings, not verified. From Git history: the app user of the commit, else its author.</p>
   <p>Anyone with write access to the data repository can edit the files in {logFolderName}/ outside the app: the <strong>Git history</strong> of {logFolderName}/ is the record of such edits.</p>
   <p>Being hidden in the app does not keep the files from people who can read the repository.</p>
 </>

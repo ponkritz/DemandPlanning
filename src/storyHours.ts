@@ -6,7 +6,7 @@
 // setup" (by default Tool Owner, Admin and Scrum Master). Read strictly, written sorted, saved queued and merged by Feature
 // (GIT-17). Only Feature IDs, on/off, a display name and a time are kept: never an e-mail address, a token or a PAT.
 // Pure: no DOM, Git or network.
-import { mergeKeyed, type Merge } from './gitSaveQueue.ts'
+import { cannotJoin, cannotMerge, mergeKeyed, type Merge } from './gitSaveQueue.ts'
 
 export const storyHoursFile = 'story-hours.json'
 export const storyHoursKind = 'story-hours'
@@ -20,7 +20,7 @@ export const emptyStoryHours = (): StoryHoursFile => ({ schema: 1, kind: storyHo
 const record = (value: unknown): Record<string, unknown> | null => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
 const clean = (value: unknown, max: number) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : ''
 const who = (value: unknown) => { const text = clean(value, 120); return !text ? 'unknown' : text.includes('@') ? 'someone' : text }
-const isoTime = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value) && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : new Date(0).toISOString()
+const isoTime = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(value) && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : ''
 const featureKey = /^[1-9]\d{0,9}$/
 
 // The strict reader: anything that is not the file is refused as a whole with the reason (the setting in use stays as it
@@ -55,13 +55,13 @@ export function serializeStoryHours(file: StoryHoursFile): string {
 }
 const safeParse = (text: string | null) => { if (!text) return null; try { return parseStoryHours(text) } catch { return null } }
 // GIT-17: two saves meanwhile — by Feature: a Feature only one save changed takes that change; one both changed takes the
-// later save's. A merge that is not a valid file keeps the later save.
+// later save's. A merge that is not a valid file is refused (GIT-73).
 export const mergeStoryHoursText: Merge = (baseText, mineText, theirsText, mineLater) => {
   const base = safeParse(baseText), mine = safeParse(mineText), theirs = safeParse(theirsText)
-  if (!mine || !theirs) return mineText
+  if (!mine || !theirs) return cannotMerge(mineText, theirsText)
   const merged = mergeKeyed(base?.features ?? null, mine.features, theirs.features, mineLater)
   const epics = mergeKeyed(base?.epics ?? (base ? {} : null), mine.epics ?? {}, theirs.epics ?? {}, mineLater)
-  try { return serializeStoryHours({ schema: 1, kind: storyHoursKind, features: merged, epics }) } catch { return mineLater ? mineText : theirsText }
+  try { return serializeStoryHours({ schema: 1, kind: storyHoursKind, features: merged, epics }) } catch (failure) { return cannotJoin(failure) }
 }
 
 // BKL-55: whether a Feature tracks hours per User Story (a Feature not in the file does not).

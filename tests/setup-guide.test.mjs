@@ -108,3 +108,17 @@ test('NAV-103: before the Time Writing connection is known the step takes the or
   const storage = { getItem: () => JSON.stringify({ 'https://dev.azure.com/example-org': 'x', 'https://tfs.example.com/coll': 'y' }) }
   assert.deepEqual(savedCloudOrganizations(storage), ['example-org'], 'cloud organizations only, never the token')
 })
+
+test('NAV-103: before Git is connected a dev.azure.com server of the shared list is the Time Writing step — no second step (TC-NAV-69)', () => {
+  const row = (name, key) => ({ type: 'ado', key, name, where: key.slice(8), uses: [], timeWriting: false })
+  const backlog = row('Time Writing - Backlog', 'https://dev.azure.com/org-a'), other = row('Releases', 'https://dev.azure.com/org-b')
+  const pats = (connections, tokens = []) => setupSteps({ ...base, connections, tokens, organizations: tokens.length ? ['org-a'] : [] }).filter((step) => step.id === 'pat')
+  const [step, ...more] = pats([git, onPrem, other, backlog])
+  assert.deepEqual([step.title, step.required, step.state, step.askOrganization, more.length], ['Time Writing - Backlog', true, 'todo', undefined, 0])
+  const [saved] = pats([git, other, backlog], [backlog.key])
+  assert.deepEqual([saved.state, saved.awaitsGit, saved.needsEmail], ['todo', true, undefined], 'the token waits for the Git storage')
+  assert.equal(pats([git, other])[0].title, 'Releases', 'the only dev.azure.com server')
+  assert.deepEqual(pats([git, other, row('Backlog', 'https://dev.azure.com/org-c')]), [], 'not known which one: each server keeps its own step')
+  assert.ok(pats([git, onPrem])[0].askOrganization, 'no dev.azure.com server in the list: the organization is asked')
+  assert.equal(setupSteps({ ...base, connections: [git, onPrem, other, backlog] }).length, 6, 'four connections, Fetch data and the region')
+})

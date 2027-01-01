@@ -1,11 +1,12 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { Role } from '../access'
 import { recordJob } from '../backgroundJobs'
-import { broadcastsNow, dismissedFor, dismissFor, emptyBroadcasts, isTask, maxShown, parseBroadcasts, setBroadcasts, shownBroadcasts, subscribeBroadcasts, type Broadcast, type BroadcastLink } from '../broadcasts'
+import { broadcastsNow, dismissedFor, dismissId, dismissFor, emptyBroadcasts, isTask, maxShown, occurrence, parseBroadcasts, setBroadcasts, shownBroadcasts, subscribeBroadcasts, type Broadcast, type BroadcastLink } from '../broadcasts'
 import { utcToday } from '../businessTime'
 import { freeStartSlot, startSlotHolder, subscribeStartSlot, takeStartSlot } from '../piReviewMove'
 import { useNow } from '../useNow'
 import type { GitStorage } from '../useGitStorage'
+import { ReminderGuideDialog, type GuideGit } from './WindchillGuide'
 import { Modal, Notice, WriteBlocked } from './ui'
 
 type Shown = { id: string } & Broadcast
@@ -38,7 +39,7 @@ const setPhase = (next: Phase) => { if (phase === next || phase === 'closed') re
 // BRD-16, BRD-17: a task assigned to me (by my name) pops up once per opening of the app, after the other start pop-ups
 // (waiting) and never together with the PI review pop-ups (the shared start slot), as the PI review reminder; its notice
 // has Mark as done instead of Dismiss; Mark as done saves my name and the time to Git and it is gone for me.
-export function BroadcastBanner({ git, roles, person, me, nav, waiting, onShown }: { git: Pick<GitStorage, 'accessScope' | 'status' | 'readBroadcasts' | 'markBroadcastDone' | 'readOnly' | 'isSample'>; roles: readonly Role[]; person: string; me: string; nav: PageLinks; waiting: boolean; onShown?: (open: boolean) => void }) {
+export function BroadcastBanner({ git, roles, person, me, nav, waiting, onShown }: { git: GuideGit & Pick<GitStorage, 'readBroadcasts' | 'markBroadcastDone'>; roles: readonly Role[]; person: string; me: string; nav: PageLinks; waiting: boolean; onShown?: (open: boolean) => void }) {
   const file = useSyncExternalStore(subscribeBroadcasts, broadcastsNow)
   const today = utcToday(useNow(60000))
   const [own, setOwn] = useState(() => ({ person, ids: dismissedFor(person) }))
@@ -46,6 +47,7 @@ export function BroadcastBanner({ git, roles, person, me, nav, waiting, onShown 
   const [all, setAll] = useState(false)
   const [saving, setSaving] = useState('')
   const [failure, setFailure] = useState('')
+  const [guideOf, setGuideOf] = useState<Broadcast | null>(null)
   const { accessScope: scope, readBroadcasts } = git, gitLoading = git.status === 'loading'
   useEffect(() => {
     if (!scope || gitLoading) return
@@ -63,35 +65,39 @@ export function BroadcastBanner({ git, roles, person, me, nav, waiting, onShown 
   useEffect(() => { if (shownPhase === 'closed' || (shownPhase === 'open' && !due)) freeStartSlot('broadcast') }, [shownPhase, due])
   const open = due && shownPhase === 'open' && slot === 'broadcast'
   useEffect(() => { onShown?.(open) }, [open, onShown])
-  if (!shown.length) return null
+  const guide = guideOf?.guide && <ReminderGuideDialog message={guideOf.message} steps={guideOf.guide} git={git} onClose={() => setGuideOf(null)} />
+  if (!shown.length) return guide || null
   const blocked = git.isSample ? 'Synthetic sample data is loaded: nothing is saved to Git.' : git.readOnly ? 'Your Git storage token can only read: ask for one that can write.' : !me.trim() ? 'Your name in Azure DevOps is not known.' : ''
-  const dismiss = (id: string) => { setOwn({ person, ids: dismissFor(person, id, Object.keys(file.broadcasts)) }); if (shown.length < 2) setAll(false) }
+  // BRD-40: a repeating broadcast is dismissed for this occurrence only.
+  const dismiss = (entry: Shown) => { setOwn({ person, ids: dismissFor(person, dismissId(entry.id, entry), Object.entries(file.broadcasts).map(([id, other]) => dismissId(id, occurrence(other, today)))) }); if (shown.length < 2) setAll(false) }
   async function done(entry: Shown) {
     if (blocked || saving) return
     setSaving(entry.id); setFailure('')
     try {
       const result = await git.markBroadcastDone(entry.id, me, new Date().toISOString())
       setBroadcasts(parseBroadcasts(result.text))
-      recordJob(`broadcasts:${Date.now()}`, 'Broadcasts', { text: `Saved to Git: you marked “${entry.message.slice(0, 60)}” as done.` })
+      recordJob(`broadcasts:${Date.now()}`, 'Reminders', { text: `Saved to Git: you marked “${entry.message.slice(0, 60)}” as done.` })
       if (tasks.length < 2) setPhase('closed')
     } catch (error) { setFailure(`Not saved: ${error instanceof Error ? error.message : String(error)}`) } finally { setSaving('') }
   }
   const doneButton = (entry: Shown) => <button type="button" className="ghost" disabled={Boolean(blocked) || Boolean(saving)} title={blocked || undefined} aria-label={`Mark “${entry.message.slice(0, 60)}” as done`} onClick={() => void done(entry)}>{saving === entry.id ? 'Saving…' : 'Mark as done'}</button>
-  const item = (entry: Shown) => <Notice key={entry.id} tone={entry.severity} className="broadcast"><span className="broadcast-text">{entry.message}</span> <Links links={entry.links} nav={nav} onOpen={() => setAll(false)} />{' '}
-    {isTask(entry) ? <>{doneButton(entry)}{blocked && <small className="muted"> {blocked}</small>}</> : <button type="button" className="text-button" aria-label={`Dismiss the broadcast “${entry.message.slice(0, 60)}”`} onClick={() => dismiss(entry.id)}>Dismiss</button>}</Notice>
-  return <section className="data-notices broadcasts" aria-label="Broadcasts">
+  const guideButton = (entry: Shown) => entry.guide && <button type="button" className="text-button" aria-label={`How to do “${entry.message.slice(0, 60)}”`} onClick={() => setGuideOf(entry)}>How to do it →</button>
+  const item = (entry: Shown) => <Notice key={entry.id} tone={entry.severity} className="broadcast"><span className="broadcast-text">{entry.message}</span> <Links links={entry.links} nav={nav} onOpen={() => setAll(false)} /> {guideButton(entry)}{' '}
+    {isTask(entry) ? <>{doneButton(entry)}{blocked && <small className="muted"> {blocked}</small>}</> : <button type="button" className="text-button" aria-label={`Dismiss the reminder “${entry.message.slice(0, 60)}”`} onClick={() => dismiss(entry)}>Dismiss</button>}</Notice>
+  return <section className="data-notices broadcasts" aria-label="Reminders">
     {shown.slice(0, maxShown).map(item)}
     {shown.length > maxShown && <button type="button" className="text-button" onClick={() => setAll(true)}>＋{shown.length - maxShown} more</button>}
     {failure && !open && <Notice tone="error">{failure}</Notice>}
-    {all && <Modal eyebrow="BROADCASTS" title={`${shown.length} broadcasts`} form={false} onClose={() => setAll(false)}>
+    {guide}
+    {all && !guide && <Modal eyebrow="REMINDERS" title={`${shown.length} reminders`} form={false} onClose={() => setAll(false)}>
       {shown.map(item)}
       <div className="modal-actions"><button type="button" className="ghost" onClick={() => setAll(false)}>Close</button></div>
     </Modal>}
-    {open && !all && <Modal eyebrow="BROADCAST" title={tasks.length === 1 ? 'A task for you' : `${tasks.length} tasks for you`} form={false} onClose={() => setPhase('closed')}>
+    {open && !all && !guide && <Modal eyebrow="REMINDER" title={tasks.length === 1 ? 'A task for you' : `${tasks.length} tasks for you`} form={false} onClose={() => setPhase('closed')}>
       {tasks.map((entry) => <div key={entry.id} className="broadcast-task">
         <p><strong>{entry.message}</strong></p>
         <p className="muted">From {entry.by}. It stays at the top of every page until you mark it as done.</p>
-        <div className="button-row"><Links links={entry.links} nav={nav} onOpen={() => setPhase('closed')} />{tasks.length > 1 && doneButton(entry)}</div>
+        <div className="button-row"><Links links={entry.links} nav={nav} onOpen={() => setPhase('closed')} />{guideButton(entry)}{tasks.length > 1 && doneButton(entry)}</div>
       </div>)}
       {failure && <Notice tone="error">{failure}</Notice>}
       <div className="modal-actions"><WriteBlocked reason={blocked} /><button type="button" className="ghost" onClick={() => setPhase('closed')}>Later</button>{tasks.length === 1 && <button type="button" className="primary" autoFocus disabled={Boolean(blocked) || Boolean(saving)} aria-label={`Mark “${tasks[0].message.slice(0, 60)}” as done`} onClick={() => void done(tasks[0])}>{saving ? 'Saving…' : 'Mark as done'}</button>}</div>

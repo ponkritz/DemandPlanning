@@ -39,8 +39,8 @@ More: [Getting started](USER-GUIDE.md#getting-started).
 
 ![Home with the synthetic sample](user-guide/images/home.png)
 
-- **Home** has one tile per area. Click a tile, or one of its small buttons to go straight to a page. The search box at the top right of Home filters tiles and pages as you type.
-- **The menu** on the left groups the pages: Data Insights, My Work, Release Details, On-Demand, Data & governance and Admin. You see only what your roles may open.
+- **Home** starts with the pages that matter most for your role. Every other page is in the groups under them. The search box at the top filters pages as you type.
+- **The menu** on the left groups the pages: Data Insights, My Work, Release Details, On-Demand, Documentation and Admin. You see only what your roles may open.
 
 The top bar, from left to right:
 
@@ -51,7 +51,8 @@ The top bar, from left to right:
 - **The month** — on pages that show one month (not Home), the month the page shows; type or pick another.
 - **Person** — on pages about one person, whose data you see.
 - **☀ Light / Dark / Auto** — the theme.
-- **Your initial** (the round button at the far right) — click it for **My settings**, **Take the tour**, **User guide** and Search pages and settings (**Ctrl K**).
+- **Search the app…** — finds a page, a setting, a work item or an answer (**Ctrl K**).
+- **Your initial** (the round button at the far right) — click it for **My settings**, **Take the tour**, **User guide** and **Troubleshooting**.
 - **⟳ n running** — appears once a save has started; click it for the details of each job (**Background jobs**).
 
 **A greyed-out button says why**, in a line next to it: your role, Git storage not connected, the sample loaded, or someone else editing the row.

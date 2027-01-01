@@ -1,12 +1,14 @@
+import { calendarDaysFor } from './holidayCalendar.ts'
 import {
-  absenceKind, actualsNotUpdatedBelowOf, planningNotCompletedBelowOf, capacityModel, defaultTeamCapacityDeductions, employedDays, inScope, isNpraTask, datesKeyOf, personKey, profileKeyOf, profileOf,
+  absenceKind, actualsNotUpdatedBelowOf, planningNotCompletedBelowOf, capacityModel, defaultTeamCapacityDeductions, employedDays, inScope, isNpraTask, onePerPerson, datesKeyOf, personKey, profileKeyOf, profileOf,
   regions, resourceRoles, roleExclusion, sharedTimeOf,
   type CapacitySettings, type Region, type ResourceRole,
 } from './capacity.ts'
+import { itemIndex, parentsOf } from './itemChain.ts'
 import { isTrainingWorkBy, rulesOf } from './bucketRules.ts'
 import { utcToday } from './businessTime.ts'
 import { actualsLockDate, actualsLocked, type LockSettings } from './planningLock.ts'
-import { defaultProfile, standardDeductionsFor } from './calculationProfiles.ts'
+import { absenceKindsOf, defaultProfile, standardDeductionsFor } from './calculationProfiles.ts'
 import type { AzureWorkItem } from './domain.ts'
 import { isImportedRow } from './adhocFigures.ts'
 
@@ -42,6 +44,7 @@ export const teamCapacityActualStatuses = ['Actuals not completed', 'Overloaded'
 // date of Month locks, MON-07: by default the actuals lock day of the next month; locked early: closed), in UTC (NAV-51).
 // Before it the month is still being worked; after it the actuals can no longer be updated.
 export function actualsWindow(month: string, settings: LockSettings, now = new Date()) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return { from: '', until: '', open: false }
   const [year, index] = month.split('-').map(Number), last = new Date(Date.UTC(year, index, 0)).getUTCDate()
   const from = `${month}-${String(last - 6).padStart(2, '0')}`, until = actualsLockDate(settings, month)
   return { from, until, open: utcToday(now) >= from && !actualsLocked(settings, month, now) }
@@ -65,27 +68,13 @@ export interface TeamCapacityTask {
   epicId?: number
   originalEstimate?: number
   completedWork?: number
-  kind: 'work' | 'pto' | 'holiday' | 'shared' | 'other'
+  kind: 'work' | 'pto' | 'leave' | 'holiday' | 'shared' | 'other'
   // CAP-79: a row of the imported Historical hours (HIS-05) — no link, not in Azure DevOps.
   imported?: boolean
 }
 
 const recordedHours = (value: number | undefined) => value != null && Number.isFinite(value) && value >= 0 ? value : undefined
 const matches = <T>(values: readonly T[] | undefined, value: T | undefined) => !values?.length || (value !== undefined && values.includes(value))
-
-function taskChain(task: AzureWorkItem, byId: ReadonlyMap<number, AzureWorkItem>) {
-  const chain: AzureWorkItem[] = []
-  const seen = new Set([task.id])
-  let parentId = task.parentId
-  while (parentId != null && !seen.has(parentId)) {
-    const parent = byId.get(parentId)
-    if (!parent) break
-    chain.push(parent)
-    seen.add(parent.id)
-    parentId = parent.parentId
-  }
-  return chain
-}
 
 // CAP-69: the day a person's capacity is counted from — their own Time tracking started (found by CAP-68, and the name it
 // is saved under when that is not the Azure DevOps name), else the default Time tracking started, else none.
@@ -98,12 +87,12 @@ export function countedFromOf(name: string, settings: CapacitySettings): { count
 
 // The sums of members' rows: the Total / team row and the tiles over every row shown, and (CAP-80) the subtotals of a
 // group of Team workload over the group's rows — the same sums, so the groups of one level add up to the Total row.
-type CapacityFigures = { employedDays: number; grossHours: number; holidayHours: number; ptoHours: number; sharedHours: number; capacityHours: number; plannedHours: number; actualHours: number; remainingHours: number; planningNotCompleted: boolean }
+type CapacityFigures = { employedDays: number; grossHours: number; holidayHours: number; ptoHours: number; leaveHours: number; sharedHours: number; capacityHours: number; plannedHours: number; actualHours: number; remainingHours: number; planningNotCompleted: boolean }
 export function capacitySums(rows: readonly CapacityFigures[]) {
   const sum = (key: Exclude<keyof CapacityFigures, 'planningNotCompleted'>) => rows.reduce((hours, person) => hours + person[key], 0)
   return {
     people: rows.length, employedDays: sum('employedDays'), grossHours: sum('grossHours'), holidayHours: sum('holidayHours'),
-    ptoHours: sum('ptoHours'), sharedHours: sum('sharedHours'), capacityHours: sum('capacityHours'),
+    ptoHours: sum('ptoHours'), leaveHours: sum('leaveHours'), sharedHours: sum('sharedHours'), capacityHours: sum('capacityHours'),
     plannedHours: sum('plannedHours'), actualHours: sum('actualHours'), remainingHours: sum('remainingHours'),
     planningNotCompleted: rows.filter((person) => person.planningNotCompleted).length,
   }
@@ -123,15 +112,20 @@ export function taskSums(tasks: readonly Pick<TeamCapacityTask, 'originalEstimat
   return { originalEstimate: sum('originalEstimate'), completedWork: sum('completedWork') }
 }
 
-export function teamCapacity({ items, month, settings, people = [], now = new Date() }: TeamCapacityInput, filter: TeamCapacityFilter = {}) {
+export function teamCapacity({ items: source, month, settings, people = [], now = new Date() }: TeamCapacityInput, filter: TeamCapacityFilter = {}) {
+  const items = onePerPerson([...source], settings) // one row per person, however Azure DevOps spells them
   const check = actualsWindow(month, settings, now), actualsBelow = actualsNotUpdatedBelowOf(settings), planBelow = planningNotCompletedBelowOf(settings)
+  // CAP-84: the month still runs (or has not started): its actual hours are only those booked so far.
+  const monthOpen = month >= utcToday(now).slice(0, 7)
   // This view calculates the selected month's capacity from source data, independently of frozen utilization figures.
-  const base = capacityModel([...items], month, { ...settings, figureLocks: undefined })
+  const base = capacityModel(items, month, { ...settings, figureLocks: undefined })
   const profiles = settings.profiles ?? {}
   const rules = rulesOf(settings)
   const deductions = settings.teamCapacityDeductions ?? defaultTeamCapacityDeductions
   // CAP-74: Team Capacity follows the default calculation profile.
-  const takesDeductions = defaultProfile(settings).minusStandardDeductions === true
+  const profile = defaultProfile(settings), takesDeductions = profile.minusStandardDeductions === true
+  const leaveKinds = profile.treatment.absence === 'deduct' ? absenceKindsOf(profile) : [], notDeducted = new Set<string>()
+  const employed = (name: string) => { const profile = profileOf(name, settings); return { joinedOn: profile?.joinedOn ?? (settings.defaultJoinedOn || undefined), leftOn: profile?.leftOn } }
   const holidays = base.sharedTime.filter((entry) => entry.kind === 'holiday')
   const live = new Map(base.people.map((person) => [person.name, person]))
   // KB-238: a profile whose dates another spelling takes (datesKeyOf) is that person too — one row, not a second one.
@@ -163,7 +157,7 @@ export function teamCapacity({ items, month, settings, people = [], now = new Da
   const roster = [...names].sort((a, b) => a.localeCompare(b)).flatMap((name) => {
     const profile = profileOf(name, settings)
     if (!name.trim() || name === 'Unassigned' || profile?.removed || roleExclusion(name, settings)) return []
-    const days = live.get(name)?.employedDays ?? employedDays(month, { joinedOn: profile?.joinedOn ?? (settings.defaultJoinedOn || undefined), leftOn: profile?.leftOn })
+    const days = live.get(name)?.employedDays ?? employedDays(month, employed(name))
     return days ? [{ name, region: profile?.region, role: profile?.role, employedDays: days, ...countedFromOf(name, settings) }] : []
   })
   // CAP-70 (KB-236): profiles with a Time tracking started or Left on that no Azure DevOps name of the fetched data finds
@@ -176,11 +170,13 @@ export function teamCapacity({ items, month, settings, people = [], now = new Da
   // CAP-66: Stream is the one filter of the work hours — no Product owner filter (an old caller's
   // `owners` is not read).
   const keepsStream = (key: string) => matches(filter.streams, key)
+  // Per person: the work Tasks the Stream filter leaves out (the panel's “n of m tasks”).
+  const otherStreams = new Map<string, number>()
   const taskGroups = new Map(roster.map((person) => [person.name, [] as TeamCapacityTask[]]))
   const active = new Map(items.filter((entry) => entry.state.trim().toLowerCase() !== 'removed').map((entry) => [entry.key, entry]))
-  const byId = new Map([...active.values()].map((entry) => [entry.id, entry]))
+  const index = itemIndex(active.values())
   for (const task of base.monthlyTasks) {
-    const chain = taskChain(task, byId)
+    const chain = parentsOf(task, index)
     const story = chain.find((entry) => entry.workItemType === 'User Story')
     const feature = chain.find((entry) => entry.workItemType === 'Feature')
     const epic = chain.find((entry) => entry.workItemType === 'Epic')
@@ -198,11 +194,12 @@ export function teamCapacity({ items, month, settings, people = [], now = new Da
       kind = shared.kind === 'holiday' ? 'holiday' : 'shared'
     } else if (underAbsence && !training) {
       const absence = absenceKind([task.title, ...chain.filter((entry) => entry.workItemType !== 'Epic').map((entry) => entry.title)], rules)
-      kind = absence === 'PTO' ? 'pto' : absence === 'Public holiday' ? 'holiday' : 'other'
+      kind = absence === 'PTO' ? 'pto' : absence === 'Public holiday' ? 'holiday' : 'leave'
+      if (kind === 'leave' && !leaveKinds.includes(absence)) notDeducted.add(task.key)
     } else if (training || isNpraTask(task, chain, rules)) {
       kind = 'other'
     }
-    if (kind === 'work' && !keepsStream(epic?.key ?? 'unmapped')) continue
+    if (kind === 'work' && !keepsStream(epic?.key ?? 'unmapped')) { const person = task.assignedTo || feature?.assignedTo || 'Unassigned'; otherStreams.set(person, (otherStreams.get(person) ?? 0) + 1); continue }
     // CAP-79: an imported row's stand-in Epic or Feature (negative ID, HIS-05) has no ID to show; a real one keeps its ID.
     const realId = (entry?: AzureWorkItem) => entry && entry.id > 0 ? entry.id : undefined
     tasks.push({ id: task.id, key: task.key, title: task.title, url: historical ? '' : task.url, parentId: task.parentId,
@@ -217,8 +214,10 @@ export function teamCapacity({ items, month, settings, people = [], now = new Da
     const own = live.get(person.name)?.streams ?? []
     const streams = own.filter((stream) => keepsStream(stream.key))
     const grossHours = person.employedDays * settings.hoursPerDay
-    const holidayHours = live.get(person.name)?.absenceByKind['Public holiday'] ?? holidays.reduce((hours, rule) => hours + (inScope(rule.scope, person.region) ? rule.hours : 0), 0)
-    const ptoHours = tasks.reduce((hours, task) => hours + (task.kind === 'pto' ? task.completedWork ?? task.originalEstimate ?? 0 : 0), 0)
+    const holidayHours = live.get(person.name)?.absenceByKind['Public holiday'] ?? [...holidays.filter((rule) => rule.item && inScope(rule.scope, person.region)), ...calendarDaysFor(settings, month, person.region, employed(person.name))].reduce((hours, rule) => hours + rule.hours, 0)
+    // CAP-65: PTO, and the other leave (sick, unplanned, other absence) of the kinds the default profile takes off.
+    const leaveOf = (kind: TeamCapacityTask['kind']) => tasks.reduce((hours, task) => hours + (task.kind === kind && !notDeducted.has(task.key) ? task.completedWork ?? task.originalEstimate ?? 0 : 0), 0)
+    const ptoHours = leaveOf('pto'), leaveHours = leaveOf('leave')
     const plannedHours = streams.reduce((hours, stream) => hours + stream.planned, 0)
     const actualHours = streams.reduce((hours, stream) => hours + stream.work, 0)
     // CAP-86: the ad-hoc part of the planned and actual work shown (the same streams, the Stream filter applied).
@@ -226,7 +225,7 @@ export function teamCapacity({ items, month, settings, people = [], now = new Da
     const adhocActualHours = streams.reduce((hours, stream) => hours + (stream.adhocWork ?? 0), 0)
     // CAP-74: the standard deductions pro-rated by the working days employed, when the default profile takes them off (v3).
     const sharedHours = takesDeductions ? standardDeductionsFor(settings, person.employedDays, base.workingDays) : 0
-    const capacityHours = Math.max(0, grossHours - holidayHours - ptoHours - sharedHours)
+    const capacityHours = Math.max(0, grossHours - holidayHours - ptoHours - leaveHours - sharedHours)
     // CAP-72: the person's own planned work of the month (every counted stream, not only the filtered ones).
     const ownPlannedHours = own.reduce((hours, stream) => hours + stream.planned, 0)
     // CAP-84, CAP-85: the own planned work below the set share of the available hours — no planned work at all included.
@@ -240,11 +239,11 @@ export function teamCapacity({ items, month, settings, people = [], now = new Da
     const actualsNotCompleted = actualsBehind(ownPlannedHours, ownActualHours, check.open, actualsBelow)
     const planStatus: TeamCapacityPlanStatus = capacityHours <= 0 ? 'No capacity' : planningNotCompleted ? 'Planning not completed' : bandStatus(planUtil, settings)
     const actualStatus: TeamCapacityActualStatus = capacityHours <= 0 ? 'No capacity' : actualsNotCompleted ? 'Actuals not completed' : bandStatus(actualUtil, settings)
-    return { ...person, grossHours, holidayHours, ptoHours, sharedHours, capacityHours, plannedHours, actualHours, adhocPlannedHours, adhocActualHours, remainingHours: capacityHours - plannedHours, ownPlannedHours, ownActualHours, planningNotCompleted, planStatus, actualStatus, tasks, history }
+    return { ...person, otherStreamTasks: otherStreams.get(person.name) ?? 0, monthOpen, grossHours, holidayHours, ptoHours, leaveHours, sharedHours, capacityHours, plannedHours, actualHours, adhocPlannedHours, adhocActualHours, remainingHours: capacityHours - plannedHours, ownPlannedHours, ownActualHours, planningNotCompleted, planStatus, actualStatus, tasks, history }
   }).filter((row) => matches(filter.planStatuses, row.planStatus) && matches(filter.actualStatuses, row.actualStatus))
   const totals = capacitySums(rows)
   return {
-    month, workingDays: base.workingDays, rows, deductions, totals,
+    month, monthOpen, workingDays: base.workingDays, rows, deductions, totals,
     // CAP-86: the ad-hoc sums of the rows shown; history — the month's hours come from imported Historical hours (CAP-79),
     // which carry no ad-hoc mark, so its ad-hoc figures are shown as "—".
     adhocTotals: adhocSums(rows), history,
@@ -297,14 +296,15 @@ export function teamCapacityPeriod(input: Omit<TeamCapacityInput, 'month'>, slic
   const months = counted.map((month) => ({ model: teamCapacity({ ...input, month }, rowFilter) }))
   const last = months[months.length - 1].model
   const { settings } = input
-  const summed = ['grossHours', 'holidayHours', 'ptoHours', 'sharedHours', 'capacityHours', 'plannedHours', 'actualHours', 'adhocPlannedHours', 'adhocActualHours', 'remainingHours', 'ownPlannedHours', 'ownActualHours'] as const
+  const summed = ['grossHours', 'holidayHours', 'ptoHours', 'leaveHours', 'sharedHours', 'capacityHours', 'plannedHours', 'actualHours', 'adhocPlannedHours', 'adhocActualHours', 'remainingHours', 'ownPlannedHours', 'ownActualHours'] as const
   const merged = new Map<string, PeriodRow & { flagged: boolean }>()
   for (const { model } of months) for (const row of model.rows) {
     const known = merged.get(row.name)
     const flagged = row.actualStatus === 'Actuals not completed'
     if (!known) { merged.set(row.name, { ...row, tasks: [...row.tasks], flagged }); continue }
+    known.otherStreamTasks += row.otherStreamTasks
     for (const key of summed) known[key] += row[key]
-    known.employedDays += row.employedDays; known.tasks.push(...row.tasks); known.flagged ||= flagged; known.history ||= row.history
+    known.employedDays += row.employedDays; known.tasks.push(...row.tasks); known.flagged ||= flagged; known.history ||= row.history; known.monthOpen ||= row.monthOpen
     // The latest month's region and role (People can change them between months).
     known.region = row.region; known.role = row.role
   }
@@ -326,6 +326,7 @@ export function teamCapacityPeriod(input: Omit<TeamCapacityInput, 'month'>, slic
     ...last,
     month: last.month, workingDays: months.reduce((days, { model }) => days + model.workingDays, 0), rows, totals,
     adhocTotals: adhocSums(rows), history: months.some(({ model }) => model.history),
+    monthOpen: months.some(({ model }) => model.monthOpen),
     actualsWindow: (open ?? last).actualsWindow,
     actualsNotCompleted: rows.filter((row) => row.actualStatus === 'Actuals not completed').length,
     teamActualsNotCompleted: months.some(({ model }) => model.actualsWindow.open && model.teamActualsNotCompleted),

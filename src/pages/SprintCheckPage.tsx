@@ -2,9 +2,9 @@ import { listJobs, runInBackground, subscribeJobs } from '../backgroundJobs'
 import { useState, useSyncExternalStore } from 'react'
 import { EmptyState, Notice, Page, Panel, Pill, WriteBlocked } from '../components/ui'
 import { useWriteBlock } from '../useCan'
-import { betweenSuffix, sprintRecheck, todaysIterationPairs, readAzureIterations, updateAzureWorkItem, type AzureIteration, type IterationPair } from '../azureDevOps'
+import { betweenSuffix, sprintRecheck, todaysIterationPairs, readAzureIterations, readChildItems, updateAzureWorkItem, type AzureIteration, type IterationPair } from '../azureDevOps'
 import { capacityContext } from '../capacity'
-import { canActivateHere, isMine, moveCandidates, stateCheckChildren, nextStateFor, stateChecks, type MoveStates, type StateCheck } from '../myWork'
+import { canActivateHere, isMine, moveCandidates, undatedCandidates, stateCheckChildren, nextStateFor, stateChecks, type MoveStates, type StateCheck } from '../myWork'
 import { activateFeatureOf, closeRelated } from '../closeChain'
 import { closeChosen, closeTree, storyCloseRows, type CloseRow, type closeSelection } from '../closeList'
 import { CloseItemsDialog } from '../components/CloseItemsDialog'
@@ -52,6 +52,8 @@ export function SprintCheckPage({ azure, store, my }: { azure: AzureWorkspace; s
   const [pairs, setPairs] = useState<Pair[] | null>(null)
   const [target, setTarget] = useState('')
   const [skipMove, setSkipMove] = useState<Set<number>>(new Set())
+  // ATM-35: the stories without a Sprint chosen to move; none is chosen at first.
+  const [pickMove, setPickMove] = useState<Set<number>>(new Set())
   const [iterations, setIterations] = useState<AzureIteration[]>([])
   const [moveStates, setMoveStates] = useState<MoveStates>('both')
   // ATM-29: State checks as a backlog tree — each row expands to the items below it.
@@ -64,6 +66,13 @@ export function SprintCheckPage({ azure, store, my }: { azure: AzureWorkspace; s
   const blocked = azure.isSample ? 'Synthetic sample data is loaded: changes to Azure DevOps are disabled.' : !config || !pat.trim() ? 'Connect the Time Writing connection (with its PAT) to change items in Azure DevOps.' : ''
   // Both lists in ascending ID order.
   const toMove = (target ? moveCandidates(azure.items, my.me, target, iterations, absenceEpicId, undefined, moveStates) : []).toSorted((a, b) => a.item.id - b.item.id)
+  const clearPicks = () => { setSkipMove(new Set()); setPickMove(new Set()) }
+  const undated = (target ? undatedCandidates(azure.items, my.me, iterations, absenceEpicId, moveStates) : []).toSorted((a, b) => a.item.id - b.item.id)
+  // ATM-35: another person's stories (chosen with Person) are never ticked for you, and the question names them.
+  const self = !my.chosenName || Boolean(my.me.email) || !azure.creatorEmail.trim()
+  const ticked = (id: number) => self ? !skipMove.has(id) : pickMove.has(id)
+  const tick = (id: number, on: boolean) => { const [set, add] = self ? [setSkipMove, !on] as const : [setPickMove, on] as const; set((current) => { const next = new Set(current); if (add) next.add(id); else next.delete(id); return next }) }
+  const chosen = [...toMove.filter(({ item }) => ticked(item.id)), ...undated.filter(({ item }) => pickMove.has(item.id))]
   // State checks over the shown person's Features and User Stories (see stateChecks).
   const checks = my.known ? stateChecks(azure.items, my.me, absenceEpicId) : []
   const checkText: Record<StateCheck['kind'], (check: StateCheck) => string> = {
@@ -99,9 +108,9 @@ export function SprintCheckPage({ azure, store, my }: { azure: AzureWorkspace; s
     // Feature was set to Active with it, related items were closed or a write failed.
     const outcome = { failed: 0, others: 0 }
     try {
-      const updated = await updateAzureWorkItem(config, pat, item.id, { state }); azure.applyWorkItems([updated], 'State check', `#${item.id} ${item.state} → ${updated.state}`); note({ tone: 'success', text: `#${item.id} is now ${updated.state}.` })
+      const updated = await updateAzureWorkItem(config, pat, item.id, { state }, undefined, item); azure.applyWorkItems([updated], 'State check', `#${item.id} ${item.state} → ${updated.state}`); note({ tone: 'success', text: `#${item.id} is now ${updated.state}.` })
       // ATM-28: a User Story set Active makes its New Feature Active too.
-      if (state === 'Active' && updated.workItemType === 'User Story') { outcome.failed = 1; const feature = await activateFeatureOf(config, pat, azure.items, updated); outcome.failed = 0; if (feature) { outcome.others += 1; azure.applyWorkItems([feature], 'State check', `#${feature.id} → ${feature.state}`); note({ tone: 'success', text: `Feature #${feature.id} is now ${feature.state} too.` }) } }
+      if (state === 'Active' && updated.workItemType === 'User Story') { try { const feature = await activateFeatureOf(config, pat, azure.items, updated); if (feature) { outcome.others += 1; azure.applyWorkItems([feature], 'State check', `#${feature.id} → ${feature.state}`); note({ tone: 'success', text: `Feature #${feature.id} is now ${feature.state} too.` }) } } catch (failure) { outcome.failed += 1; note({ tone: 'error', text: `The Feature could not be set to Active: ${failure instanceof Error ? failure.message : 'update failed'}` }) } }
       // Closing the last open User Story offers to close its Feature too (closeChain).
       if (state === 'Closed') { const result = await closeRelated(config, pat, azure.items, updated, (question) => askConfirm({ eyebrow: 'AZURE DEVOPS WRITE', title: 'Close the related items too?', body: question, action: 'Close related items' })); outcome.others += result.closed.length; outcome.failed += result.failed.length; if (result.closed.length) { azure.applyWorkItems(result.closed, 'State check', result.closed.map((entry) => `#${entry.id} → ${entry.state}`).join(', ')); note({ tone: 'success', text: `Also closed ${result.closed.map((entry) => `#${entry.id}`).join(', ')}.` }) } for (const text of [...result.skipped, ...result.failed]) note({ tone: result.failed.includes(text) ? 'error' : 'info', text }) }
       if (fetchAfterSave(outcome)) { note({ tone: 'info', text: 'Refreshing data…' }); await azure.refresh() }
@@ -116,7 +125,10 @@ export function SprintCheckPage({ azure, store, my }: { azure: AzureWorkspace; s
     setBusy(`check-${item.id}`)
     try {
       // SPD-09: only the Feature's Iteration Path was written (read back and merged): nothing is fetched again.
-      const updated = await updateAzureWorkItem(config, pat, item.id, { iterationPath: pi }); azure.applyWorkItems([updated], 'State check', `#${item.id} ${item.iterationPath} → ${updated.iterationPath}`); note({ tone: 'success', text: `#${item.id} is now in ${shortPath(updated.iterationPath)}.` })
+      // ATM-30: the User Stories are read again: the move is still due only when their Active ones are still in that PI.
+      const stories = await readChildItems(config, pat, item.id), others = azure.items.filter((entry) => entry.parentId !== item.id)
+      if (!stateChecks([...others, ...stories], my.me, absenceEpicId).some((check) => check.kind === 'feature-old-pi' && check.item.id === item.id && check.targetPi === pi)) throw new Error('its User Stories changed in Azure DevOps meanwhile, so the move is no longer due. Nothing was changed.')
+      const updated = await updateAzureWorkItem(config, pat, item.id, { iterationPath: pi }, undefined, item); azure.applyWorkItems([updated], 'State check', `#${item.id} ${item.iterationPath} → ${updated.iterationPath}`); note({ tone: 'success', text: `#${item.id} is now in ${shortPath(updated.iterationPath)}.` })
     }
     catch (failure) { note({ tone: 'error', text: `#${item.id}: ${failure instanceof Error ? failure.message : 'update failed'}` }); await azure.refresh() }
     finally { setBusy('') }
@@ -130,7 +142,7 @@ export function SprintCheckPage({ azure, store, my }: { azure: AzureWorkspace; s
       const all = await readAzureIterations(config, pat)
       setIterations(all)
       const found = todaysIterationPairs(all) // NAV-59: between Sprints, the last ended Sprint
-      setPairs(found); setTarget(found[0]?.sprint.path ?? ''); setSkipMove(new Set())
+      setPairs(found); setTarget(found.length === 1 ? found[0].sprint.path : ''); clearPicks()
       if (!found.length) note({ tone: 'error', text: 'No current Sprint found: no team iteration with start and finish dates covering today under a PI.' })
     } catch (failure) { note({ tone: 'error', text: failure instanceof Error ? failure.message : 'Could not read iterations.' }) }
     finally { setBusy('') }
@@ -138,8 +150,8 @@ export function SprintCheckPage({ azure, store, my }: { azure: AzureWorkspace; s
 
   async function moveAll() {
     if (blocked || !config || !target) return
-    const rows = toMove.filter(({ item }) => !skipMove.has(item.id))
-    if (!rows.length || !(await askConfirm({ eyebrow: 'AZURE DEVOPS WRITE', title: `Move ${rows.length} item${rows.length === 1 ? '' : 's'}?`, body: `${rows.length === 1 ? '1 item moves' : `${rows.length} items move`} to ${shortPath(target)} in Azure DevOps.`, action: `Move ${rows.length} item${rows.length === 1 ? '' : 's'}` }))) return
+    const rows = chosen
+    if (!rows.length || !(await askConfirm({ eyebrow: 'AZURE DEVOPS WRITE', title: `Move ${rows.length} item${rows.length === 1 ? '' : 's'}${self ? '' : ` of ${my.me.name}`}?`, body: `${self ? '' : `These are ${my.me.name}’s User Stories, not yours. `}${rows.length === 1 ? '1 item moves' : `${rows.length} items move`} to ${shortPath(target)} in Azure DevOps.`, action: `Move ${rows.length} item${rows.length === 1 ? '' : 's'}` }))) return
     // A background job: the page stays usable; the top bar shows progress and the result.
     const started = runInBackground('bulk:move', `Move ${rows.length} item${rows.length === 1 ? '' : 's'} to ${shortPath(target)}`, async (progress) => {
       // NAV-59: the Sprint chosen is checked again right before the first write.
@@ -149,7 +161,7 @@ export function SprintCheckPage({ azure, store, my }: { azure: AzureWorkspace; s
       const updated: AzureWorkItem[] = [], failed: string[] = []
       for (const [index, { item }] of rows.entries()) {
         progress(`Moving ${index + 1} of ${rows.length}…`)
-        try { updated.push(await updateAzureWorkItem(config, pat, item.id, { iterationPath: target })) } catch (failure) { failed.push(`#${item.id}: ${failure instanceof Error ? failure.message : 'failed'}`) }
+        try { updated.push(await updateAzureWorkItem(config, pat, item.id, { iterationPath: target }, undefined, item)) } catch (failure) { failed.push(`#${item.id}: ${failure instanceof Error ? failure.message : 'failed'}`) }
       }
       azure.applyWorkItems(updated, 'Move to current sprint', `${updated.length} item(s) moved to ${target}`)
       const text = `${updated.length} moved to ${shortPath(target)}.${failed.length ? ` ${failed.length} failed — ${failed.join(' · ')}` : ''}`
@@ -165,25 +177,26 @@ export function SprintCheckPage({ azure, store, my }: { azure: AzureWorkspace; s
     <section className="me-bar">
       <div><span className="eyebrow">WORK ASSIGNED TO</span><strong>{my.me.name ?? my.me.email ?? 'Not set'}</strong>{my.me.email && <small>{my.me.email}</small>}</div>
     </section>
-    {!my.known ? <EmptyState title="Who are you in Azure DevOps?" detail="Set the Feature creator email on your Time Writing connection, or choose your name with Person at the top right." />
+    {!my.known ? <EmptyState title="Who are you in Azure DevOps?" detail="Set your work email in My settings, or choose your name with Person at the top right." />
       : <>
         {blocked && <Notice tone="warning">{blocked}</Notice>}
         {log.map((entry, index) => <Notice key={index} tone={entry.tone}>{entry.text}</Notice>)}
         <div className="sprint-full">
-          <Panel className="action-card" eyebrow="SPRINT" title="Move to current PI + Sprint" info="Finds today’s Sprint (and its PI) from the team’s iteration dates, then moves your User Stories in the chosen states (New, Active or both) that are still in a past Sprint. Stories already in the current or a future Sprint, Features, Tasks and Time Writing stories (operational, not work) are not touched.">
+          <Panel className="action-card" eyebrow="SPRINT" title="Move to current PI + Sprint" info="Moves your User Stories in the chosen states from past Sprints to today’s Sprint and its PI. Stories with only a PI are listed too, not ticked. Features, Tasks and Time Writing stories stay.">
             {!pairs ? <button type="button" className="primary" disabled={Boolean(blocked) || busy === 'sprint'} onClick={() => void findSprint()}>{busy === 'sprint' ? 'Reading iterations…' : 'Find current Sprint'}</button>
               : !pairs.length ? <EmptyState title="No current Sprint found." detail="Check the team’s iteration dates in Azure DevOps." />
                 : <>
-                  <div className="view-switch" role="group" aria-label="States to move"><span>States</span><div className="segmented">{([['new', 'New'], ['active', 'Active'], ['both', 'Both']] as const).map(([value, text]) => <button key={value} type="button" aria-pressed={moveStates === value} onClick={() => { setMoveStates(value); setSkipMove(new Set()) }}>{text}</button>)}</div></div>
-                  <label>Target<select value={target} onChange={(event) => { setTarget(event.target.value); setSkipMove(new Set()) }}>{pairs.map((pair) => <option key={pair.sprint.path} value={pair.sprint.path}>{pair.pi.name} › {pair.sprint.name} ({pair.sprint.attributes?.startDate?.slice(0, 10)} – {pair.sprint.attributes?.finishDate?.slice(0, 10)}){betweenSuffix(pair)}</option>)}</select></label>
-                  {toMove.length ? <ul className="pick-list">{toMove.map(({ item }) => <li key={item.id}><label className="check"><input type="checkbox" checked={!skipMove.has(item.id)} onChange={(event) => setSkipMove((current) => { const next = new Set(current); if (event.target.checked) next.delete(item.id); else next.add(item.id); return next })} /><Pill>{item.workItemType}</Pill><ItemLink item={item} /> {item.title}<small>{shortPath(item.iterationPath)}</small></label></li>)}</ul> : <p className="muted">All your pending items are already in this Sprint.</p>}
-                  <div className="button-row"><WriteBlocked reason={moveWhy} /><button type="button" className="primary" title={moveWhy || undefined} disabled={Boolean(blocked) || Boolean(moveWhy) || moving || !toMove.some(({ item }) => !skipMove.has(item.id))} onClick={() => void moveAll()}>{moving ? 'Moving…' : ((count) => `Move ${count} item${count === 1 ? '' : 's'}`)(toMove.filter(({ item }) => !skipMove.has(item.id)).length)}</button></div>
+                  <div className="view-switch" role="group" aria-label="States to move"><span>States</span><div className="segmented">{([['new', 'New'], ['active', 'Active'], ['both', 'Both']] as const).map(([value, text]) => <button key={value} type="button" aria-pressed={moveStates === value} onClick={() => { setMoveStates(value); clearPicks() }}>{text}</button>)}</div></div>
+                  <label>Target<select value={target} onChange={(event) => { setTarget(event.target.value); clearPicks() }}>{!target && <option value="">Choose a Sprint…</option>}{pairs.map((pair) => <option key={pair.sprint.path} value={pair.sprint.path}>{pair.pi.name} › {pair.sprint.name} ({pair.sprint.attributes?.startDate?.slice(0, 10)} – {pair.sprint.attributes?.finishDate?.slice(0, 10)}){betweenSuffix(pair)}</option>)}</select></label>
+                  {toMove.length ? <ul className="pick-list">{toMove.map(({ item }) => <li key={item.id}><label className="check"><input type="checkbox" checked={ticked(item.id)} onChange={(event) => tick(item.id, event.target.checked)} /><Pill>{item.workItemType}</Pill><ItemLink item={item} /> {item.title}<small>{shortPath(item.iterationPath)}</small></label></li>)}</ul> : <p className="muted">None of your pending items is in a past Sprint.</p>}
+                  {undated.length > 0 && <><p><strong>Without a Sprint</strong> (only a PI). Tick the ones to move:</p><ul className="pick-list" aria-label="User Stories without a Sprint">{undated.map(({ item }) => <li key={item.id}><label className="check"><input type="checkbox" checked={pickMove.has(item.id)} onChange={(event) => setPickMove((current) => { const next = new Set(current); if (event.target.checked) next.add(item.id); else next.delete(item.id); return next })} /><Pill>{item.workItemType}</Pill><ItemLink item={item} /> {item.title}<small>{shortPath(item.iterationPath)}</small></label></li>)}</ul></>}
+                  <div className="button-row"><WriteBlocked reason={moveWhy} /><button type="button" className="primary" title={moveWhy || undefined} disabled={Boolean(blocked) || Boolean(moveWhy) || moving || !chosen.length} onClick={() => void moveAll()}>{moving ? 'Moving…' : ((count) => `Move ${count} item${count === 1 ? '' : 's'}`)(chosen.length)}</button></div>
                 </>}
           </Panel>
           {/* BKL-61: the one-off move of the Time Writing items still at the project root to the current PI + Sprint. */}
           <MoveTimeWritingPanel azure={azure} me={my.me} blocked={blocked} />
         </div>
-        <Panel className="action-card state-checks" eyebrow="CHECK" title="State checks" info="Your Features and User Stories whose state does not match their children: all User Stories Closed → close the Feature; all Tasks Closed → close the User Story; an Active Feature needs at least one Active User Story; an Active Feature still in an older PI than its Active User Stories is moved to their PI. A Feature is closed only from Active. Time Writing stories and month Tasks are operational, not work: they are listed below a check, marked “Time Writing · not counted”, but never checked nor counted.">
+        <Panel className="action-card state-checks" eyebrow="CHECK" title="State checks" info="Items whose state does not match their children: all children Closed → close the parent; an Active Feature needs an Active User Story and moves to its PI. Only Active Features are closed. Time Writing items are listed, not counted.">
           {checks.length > 0 && <WriteBlocked reason={write.note('work.state', 'work.move')} />}
           {checks.length ? <div className="backlog-table-scroll"><table className="backlog-table state-tree" aria-label="State checks">
             <thead><tr><th style={{ width: 70 }}>ID</th><th>Title</th><th style={{ width: 110 }}>State</th><th style={{ width: 150 }}>Assigned To</th><th>Check</th><th style={{ width: 200 }} aria-label="Action" /></tr></thead>

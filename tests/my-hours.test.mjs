@@ -30,7 +30,7 @@ const context = { settings, planBelow: 50, actualsBelow: 50, actualsWindow: { fr
 const specs = teamCapacityColumnSpecs(context)
 
 test('MYD-33: the shared column list is every column of Team Capacity except Team member, in Team Capacity\'s order, with the units in the headers (TC-MYD-19)', () => {
-  assert.deepEqual(specs.map((spec) => spec.label), ['Role', 'Region', 'Counted from', 'Full capacity (h)', 'PTO (h)', 'Holiday (h)', 'Standard deductions (h)', 'Available (h)', 'Planned work (h)', 'Plan utilization (%)', 'Free / gap (h)', 'Plan status', 'Ad-hoc plan (h)', 'Ad-hoc plan (%)', 'Actual work (h)', 'Actual utilization (%)', 'Actual free (h)', 'Actual status', 'Ad-hoc actual (h)', 'Ad-hoc actual (%)'])
+  assert.deepEqual(specs.map((spec) => spec.label), ['Role', 'Region', 'Counted from', 'Full capacity (h)', 'PTO (h)', 'Other leave (h)', 'Holiday (h)', 'Standard deductions (h)', 'Available (h)', 'Planned work (h)', 'Plan utilization (%)', 'Free / gap (h)', 'Plan status', 'Ad-hoc plan (h)', 'Ad-hoc plan (%)', 'Actual work (h)', 'Actual utilization (%)', 'Actual free (h)', 'Actual status', 'Ad-hoc actual (h)', 'Ad-hoc actual (%)'])
   assert.equal(new Set(specs.map((spec) => spec.id)).size, specs.length, 'ids are unique')
   assert.ok(specs.filter((spec) => spec.label.endsWith('(h)') || spec.label.endsWith('(%)')).every((spec) => spec.align === 'right'), 'numbers right-aligned')
   assert.match(specs.find((spec) => spec.id === 'status').hint, /Planning not completed: planned work below 50%/)

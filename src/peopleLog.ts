@@ -124,7 +124,7 @@ export function placeEntries(files: LogFileRead[], fresh: LogEntry[], limit = ma
 // v7.0.0) are bookkeeping, not changes a manager makes, and are left out on purpose (tests/people-log.test.mjs keeps
 // this list complete: a new profile field must be added here or to unloggedProfileFields).
 export const loggedProfileFields = ['region', 'role', 'peopleManager', 'reportsTo', 'joinedOn', 'leftOn', 'removed'] as const
-export const unloggedProfileFields = ['listed', 'email'] as const
+export const unloggedProfileFields = ['sample', 'listed', 'email'] as const
 type LoggedField = typeof loggedProfileFields[number]
 const profileValue = (profile: ResourceProfile | undefined, field: LoggedField) => { const value = profile?.[field]; return typeof value === 'boolean' ? (value ? 'yes' : '') : cut(value ?? '') }
 

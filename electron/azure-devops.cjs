@@ -48,9 +48,10 @@ function azureReadRequest(input) {
   } else if (input.operation === 'updates') {
     // Owner decision 10: one work item's history, read only, to find when it was finished.
     if (!Number.isSafeInteger(input.workItemId) || input.workItemId < 1) throw new Error('Invalid work item.')
+    if (input.skip != null && (!Number.isSafeInteger(input.skip) || input.skip < 0 || input.skip > 2000)) throw new Error('Invalid page.')
     endpoint = `_apis/wit/workItems/${input.workItemId}/updates`
   } else throw new Error('Only read operations are supported.')
-  return { url: `${base}/${endpoint}?api-version=${apiVersion(input)}${input.operation === 'query' ? `&$top=${/\bFROM\s+WorkItemLinks\b/i.test(input.query) ? 20000 : 1000}` : ''}${input.operation === 'iteration-tree' ? '&$depth=10' : ''}${input.operation === 'updates' ? '&$top=200' : ''}${input.operation === 'saved-query' ? '&$top=5001' : ''}${input.operation === 'saved-queries' ? '&$depth=2' : ''}`, options: {
+  return { url: `${base}/${endpoint}?api-version=${apiVersion(input)}${input.operation === 'query' ? `&$top=${/\bFROM\s+WorkItemLinks\b/i.test(input.query) ? 20000 : 1000}` : ''}${input.operation === 'iteration-tree' ? '&$depth=10' : ''}${input.operation === 'updates' ? `&$top=200${input.skip ? `&$skip=${input.skip}` : ''}` : ''}${input.operation === 'saved-query' ? '&$top=5001' : ''}${input.operation === 'saved-queries' ? '&$depth=2' : ''}`, options: {
     method: body ? 'POST' : 'GET', redirect: 'error',
     headers: { Authorization: `Basic ${Buffer.from(`:${input.pat.trim()}`).toString('base64')}`, Accept: 'application/json', 'Content-Type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
@@ -114,6 +115,13 @@ function azureFeatureRequest(input) {
   } }
 }
 
+// Every change of an existing item starts with a test of the revision it was read at: Azure DevOps refuses the patch when
+// someone changed the item meanwhile. A request without a revision is refused.
+function revisionTest(input) {
+  if (!Number.isSafeInteger(input.rev) || input.rev < 1) throw new Error('The revision of the work item is not known. Nothing was changed.')
+  return { op: 'test', path: '/rev', value: input.rev }
+}
+
 // Deliberately constrained write: Monthly effort can update only the two scheduling
 // fields on a known Time Writing User Story; it cannot send an arbitrary JSON patch.
 function azureTimeWritingEffortRequest(input) {
@@ -122,6 +130,7 @@ function azureTimeWritingEffortRequest(input) {
   if (!Number.isSafeInteger(input.workItemId) || input.workItemId < 1 || (input.planHours == null && input.actualHours == null) || (input.planHours != null && (!Number.isFinite(input.planHours) || input.planHours < 0 || input.planHours > 1000000)) || (input.actualHours != null && (!Number.isFinite(input.actualHours) || input.actualHours < 0 || input.actualHours > 1000000)) || (input.tags != null && (typeof input.tags !== 'string' || input.tags.length > 100000))) throw new Error('Invalid Original Estimate or Completed Work.')
   const base = projectBase(input)
   const patch = [
+    revisionTest(input),
     ...(input.planHours == null ? [] : [{ op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.OriginalEstimate', value: input.planHours }]),
     ...(input.actualHours == null ? [] : [{ op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.CompletedWork', value: input.actualHours }]),
     ...(input.tags ? [{ op: 'add', path: '/fields/System.Tags', value: input.tags }] : []),
@@ -141,6 +150,7 @@ function azureWorkItemUpdateRequest(input) {
   if (state !== undefined && (typeof state !== 'string' || !state.trim() || state.length > 64 || !/^[\p{L}\p{N} _-]+$/u.test(state))) throw new Error('Invalid state.')
   if (iterationPath !== undefined && (typeof iterationPath !== 'string' || !iterationPath.trim() || iterationPath.length > 4096 || /\p{Cc}/u.test(iterationPath))) throw new Error('Invalid iteration path.')
   const patch = [
+    revisionTest(input),
     ...(state === undefined ? [] : [{ op: 'add', path: '/fields/System.State', value: state }]),
     ...(iterationPath === undefined ? [] : [{ op: 'add', path: '/fields/System.IterationPath', value: iterationPath }]),
   ]
@@ -256,6 +266,7 @@ async function requestAzureDevOps(input, fetchImpl = fetch) {
   if (response.status >= 300 && response.status < 400) throw new Error('Azure DevOps redirected the request (usually to a sign-in page). Check the PAT and that PATs are enabled on this server.')
   if (response.status === 401) throw new Error('PAT rejected or expired. Check Work Items (Read) access.')
   if (input.operation === 'edit-work-item' && (response.status === 412 || response.status === 409)) throw new Error(`#${input.workItemId} was changed in Azure DevOps since you opened it. Nothing was saved: open it again to see the changes, then edit.`)
+  if ((input.operation === 'update-work-item' || input.operation === 'update-time-writing-effort') && (response.status === 412 || response.status === 409)) throw new Error(`#${input.workItemId} was changed in Azure DevOps meanwhile. Nothing was saved for it: refresh, then try again.`)
   // PIR-06: Azure DevOps asked to slow down; the status and Retry-After go in the message (the web app reads them back).
   if (response.status === 429 && !writing) { const seconds = Number(response.headers.get('retry-after')); throw new Error(`Azure DevOps is limiting requests (429).${Number.isFinite(seconds) && seconds >= 0 && String(response.headers.get('retry-after') ?? '').trim() ? ` Retry after ${Math.ceil(seconds)} s.` : ''}`) }
   if (response.status === 403) throw new Error(`Access denied by Azure DevOps. Check Work Items (${writing ? 'Read & Write' : 'Read'}) scope and project permissions.`)
@@ -270,7 +281,11 @@ async function requestAzureDevOps(input, fetchImpl = fetch) {
   }
   if (!response.ok) throw new Error(writing && !input.validateOnly ? `${creating ? 'Create' : 'Update'} returned ${response.status}. Check Azure DevOps before retrying.` : `Azure DevOps returned ${response.status}. No data was imported.`)
   if (!(response.headers.get('content-type') ?? '').includes('application/json')) throw new Error('Azure DevOps returned a sign-in page. Check the PAT.')
-  return response.json()
+  try { return await response.json() }
+  catch {
+    // The answer stopped halfway: a write may have been saved all the same.
+    throw new Error(writing && !input.validateOnly ? `${creating ? 'Creation' : 'Update'} could not be confirmed. Check the Azure DevOps work item before retrying.` : 'The answer of Azure DevOps stopped halfway. Try again.')
+  }
 }
 
 module.exports = { assertWritableBase, azureReadRequest, azureFeatureRequest, azureTimeWritingEffortRequest, azureWorkItemUpdateRequest, azureEditRequest, azureCommentsRequest, requestAzureDevOps }

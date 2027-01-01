@@ -79,8 +79,16 @@ test('DMS-21: the job runs once a day per person — the day is kept after its c
   let checked = 0
   assert.equal(startDpMilestoneSprintsJob({ ...base, plans: [], onChecked: () => checked++ }), false)
   assert.equal(checked, 1, 'nothing due: checked')
-  startDpMilestoneSprintsJob({ ...base, onChecked: () => checked++, run: () => true })
-  assert.equal(checked, 2, 'started: checked')
+  // Started: the day counts as done once the job read what it needed, not while it runs or when a read failed.
+  let work, stopped = 0
+  const started = { ...base, onChecked: () => checked++, onStopped: (steps) => { stopped += steps.length }, run: (_key, _label, job) => { work = job; return true } }
+  startDpMilestoneSprintsJob({ ...started, readIterations: async () => { throw new Error('offline') } })
+  assert.equal(checked, 1, 'started: not checked yet')
+  await assert.rejects(work(() => undefined), /offline/)
+  assert.deepEqual([checked, stopped], [1, 1], 'a failed read: the day stays open and the step is due again')
+  startDpMilestoneSprintsJob({ ...started, readIterations: async () => [sprint], read: async () => [{ ...prd(), state: 'Closed' }], readChildren: async () => [] })
+  await work(() => undefined)
+  assert.equal(checked, 2, 'read: checked')
   startDpMilestoneSprintsJob({ ...base, onChecked: () => checked++, run: () => false })
   assert.equal(checked, 2, 'not started (another job runs): not checked, tried again at the next fetch')
   const hook = readFileSync(new URL('../src/useDpMilestoneSprints.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')

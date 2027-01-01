@@ -44,7 +44,7 @@ export function StreamSourcesDialog({ store, stream, profiles, windchill, onClos
   return <Modal eyebrow="STREAM MAPPING · SOURCES" title={`Edit the sources of ${labelOf(stream)}`} wide onClose={onClose}>
     <form onSubmit={(event) => { event.preventDefault(); save() }}>
       {list.length > 0 && <RequiredLegend />}
-      <p className="muted">The stream's own mapping (the connection or export named like it) is its first source and stays as it is. Every source listed here is added: its releases of the month count for {labelOf(stream)} as Completed (and Supported where the stream counts Supported Releases), and a release already found in an earlier source of the stream (the same name and release number) counts once. The stream's menu entry opens its first source. Connections are those of the shared setup (not your own Other views), so everyone counts the same.</p>
+      <p className="muted">The releases of every source below count for {labelOf(stream)}, on top of its own connection. A release found twice counts once. Only shared connections can be a source, so everyone counts the same.</p>
       {list.map((ref, index) => { const status = sourceStatus(ref, stream, profiles, windchill); return <fieldset key={index} className="stream-source-edit">
         <legend>Source {index + 2}</legend>
         <label>Kind<select aria-label={`Source ${index + 2} kind`} value={ref.kind} onChange={(event) => change(index, { kind: event.target.value as StreamSourceRef['kind'], name: '', rule: undefined })}>

@@ -71,6 +71,21 @@ export async function headOf(config: GitConfig, token: string, branch: string, f
   return { commit, tree }
 }
 
+// OND-35: the time on GitHub's own clock. A browser may not read the answer's Date header, so a commit is made that no
+// branch points to (GitHub dates it, and removes it later); nothing in the repository changes.
+const timeOf = (value: unknown) => { const time = typeof value === 'string' ? Date.parse(value) : NaN; if (!Number.isFinite(time)) throw new Error('GitHub returned no time.'); return time }
+export async function serverNow(config: GitConfig, token: string, fetchImpl: Fetch = gitFetch): Promise<number> {
+  assertNotViewingAs()
+  const head = await headOf(config, token, config.branch, fetchImpl)
+  const made = await sendJson<{ committer?: { date?: unknown } }>(fetchImpl, 'POST', `${repoUrl(config)}/git/commits`, token, { message: signMessage('Read the time (on no branch)'), tree: head.tree, parents: [head.commit] }, config, 'read the time')
+  return timeOf(made.committer?.date)
+}
+// When a file was last written, on GitHub's clock.
+export async function writtenAt(config: GitConfig, token: string, fetchImpl: Fetch = gitFetch): Promise<number> {
+  const list = await getJson<{ commit?: { committer?: { date?: unknown } } }[]>(fetchImpl, `${repoUrl(config)}/commits?path=${encodeURIComponent(config.path)}&sha=${encodeURIComponent(config.branch)}&per_page=1`, token, config, `read the history of ${config.path}`)
+  return timeOf(list[0]?.commit?.committer?.date)
+}
+
 // OND-32, OND-33: many files as ONE commit on the data branch — files written (text) or deleted (null) — or nothing at
 // all. build(commit) makes the files from the repository as it is at that commit (read with ref = that commit); the
 // commit is made on top of it and the branch moved only if nobody committed meanwhile (no force). When someone did, it

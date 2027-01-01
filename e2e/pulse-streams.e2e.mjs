@@ -22,7 +22,7 @@ test('TC-QV-47: Pulse Check — S&S IT not counted: greyed and marked, left out 
   await page.locator('input[type=file]').first().setInputFiles(fixture('windchill-export.csv'))
   await page.locator('.panel').filter({ has: page.locator('h2, h3', { hasText: /^Releases/ }) }).first().waitFor()
   await navigate(page, 'Pulse Check')
-  await page.locator('header.topbar input[type=month]').fill('2026-11')
+  await page.getByLabel('Month', { exact: true }).fill('2026-11')
   await page.getByRole('tab', { name: /^Releases ·/ }).click()
   const supported = page.locator('.supported-summary')
   await supported.waitFor()
@@ -31,7 +31,7 @@ test('TC-QV-47: Pulse Check — S&S IT not counted: greyed and marked, left out 
 
   // Leave S&S IT out: still listed, greyed and marked; the total ignores it.
   await toggleFilter(page, filterLabel, 'Service Platform')
-  await supported.getByText('October 2026 · 0 supported releases').waitFor()
+  await supported.getByText('October 2026 · no stream has data yet').waitFor()
   const line = supported.locator('li.not-counted', { hasText: 'Service Platform [4]' })
   await line.waitFor()
   assert.match(await text(line), /^Not counted Service Platform \[4\]/)
@@ -53,7 +53,7 @@ test('TC-QV-47: Pulse Check — S&S IT not counted: greyed and marked, left out 
   assert.match(csv, /Service Platform.*Not counted/)
 
   // The Quarter view: the same choice; the stream greyed, the total, tile and Change without it.
-  await page.locator('.pulse-period select').first().selectOption('quarter')
+  await page.getByLabel('Period', { exact: true }).selectOption('quarter')
   const releases = page.locator('.panel').filter({ has: page.locator('h2', { hasText: /^Releases · Q4 2026 vs Q3 2026/ }) }).first()
   await releases.waitFor()
   const greyed = releases.locator('tbody tr.not-counted', { hasText: 'Service Platform' })
@@ -71,7 +71,7 @@ test('TC-QV-47: Pulse Check — S&S IT not counted: greyed and marked, left out 
   await page.getByRole('button', { name: 'Reset filters' }).click()
   await releases.locator('tbody tr.not-counted').waitFor({ state: 'detached' })
   assert.doesNotMatch(await text(total), /^Total 0 0/)
-  await page.locator('.pulse-period select').first().selectOption('month')
+  await page.getByLabel('Period', { exact: true }).selectOption('month')
   assert.deepEqual(errors, [])
   await context.close()
 })

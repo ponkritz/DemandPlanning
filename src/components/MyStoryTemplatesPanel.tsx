@@ -43,7 +43,7 @@ export function MyStoryTemplatesPanel({ email, viewingAs, items, epicFile }: { e
   ]
   const newButton = <button type="button" className="ghost" disabled={Boolean(blocked)} title={blocked || undefined} onClick={startNew}>＋ New template…</button>
 
-  return <Panel className="admin-section my-story-templates" eyebrow="ONLY YOU · THIS BROWSER" title="My templates" info="User Story templates of your own: the same fields as a shared template. Only you see them — they are kept in this browser on this computer, not in Git or a backup — and the New User Story form and Your own User Story on New Feature offer them after the shared ones, labelled “Mine”. The shared templates above stay as they are.">
+  return <Panel className="admin-section my-story-templates" eyebrow="ONLY YOU · THIS BROWSER" title="My templates" info="Your own User Story templates. Only you see them, on this computer.">
     <WriteBlocked reason={blocked} />
     {mine.templates.length ? <DataTable id="my-story-templates" columns={columns} rows={mine.templates} rowKey={(item) => item.id} exportName="My User Story templates" defaultSort={{ id: 'title' }}
       actions={newButton} status={`${mine.templates.length} of ${maxMyStoryTemplates} templates of your own`} empty={<EmptyState title="No template of your own." />} />

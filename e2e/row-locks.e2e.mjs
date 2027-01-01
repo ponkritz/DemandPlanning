@@ -95,7 +95,7 @@ test('TC-OND-33: two people on a page of row files — convert as Tool Owner, a 
   await openConq(owner.page)
   await (await menuOf(owner.page, 'page CoNQ')).getByRole('menuitem', { name: 'Convert to row files…' }).click()
   const convert = owner.page.getByRole('dialog', { name: 'Convert to row files' })
-  assert.match(await text(convert), /Convert CoNQ with its 2 rows from the single file on-demand\/conq\.json to one file per row in on-demand\/conq\//)
+  assert.match(await text(convert), /Convert CoNQ with its 2 rows from on-demand\/conq\.json to one file per row in on-demand\/conq\//)
   await shoot(owner.page, 'convert-popup', convert)
   await convert.getByRole('button', { name: 'Convert 2 rows' }).click()
   await convert.waitFor({ state: 'detached' })

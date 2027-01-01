@@ -110,15 +110,15 @@ test('PGB-90, PGB-93, PGB-97: My Playground in the shared menu — for everyone,
   assert.deepEqual(parseMenuLayout(JSON.stringify({ schema: 1, kind: 'menu-layout', groups: { [playgroundGroup]: { acceptsPages: false, owners: ['x@example.com'] } }, pages: {} })).groups[playgroundGroup], { acceptsPages: true, owners: [] })
   // ↑ ↓: it moves like any group.
   const up = moveGroup(layout, playgroundGroup, -1)
-  assert.equal(menuGroups(up).at(-1).id, 'data-governance')
+  assert.equal(menuGroups(up).at(-1).id, 'documentation')
   // A layout saved with an order of every group before My Playground existed keeps that order (it goes last).
-  const older = { schema: 1, kind: 'menu-layout', groups: Object.fromEntries(['my-work', 'data-insights', 'i-d-board', 'release-details', 'other-views', 'on-demand', 'data-governance'].map((id, index) => [id, { order: index + 1, acceptsPages: id === 'on-demand', owners: [] }])), pages: {} }
+  const older = { schema: 1, kind: 'menu-layout', groups: Object.fromEntries(['my-work', 'data-insights', 'i-d-board', 'release-details', 'other-views', 'on-demand', 'documentation'].map((id, index) => [id, { order: index + 1, acceptsPages: id === 'on-demand', owners: [] }])), pages: {} }
   const parsed = parseMenuLayout(JSON.stringify(older))
   assert.equal(hasGroupOrder(parsed), true)
-  assert.deepEqual(menuGroups(parsed).map((group) => group.id), ['my-work', 'data-insights', 'i-d-board', 'release-details', 'other-views', 'on-demand', 'data-governance', playgroundGroup])
+  assert.deepEqual(menuGroups(parsed).map((group) => group.id), ['my-work', 'data-insights', 'i-d-board', 'release-details', 'other-views', 'on-demand', 'documentation', playgroundGroup])
   // PGB-97: a shared page placed in My Playground (by hand or an older app) shows in On-Demand; none is moved there.
   const hand = parseMenuLayout(JSON.stringify({ schema: 1, kind: 'menu-layout', groups: {}, pages: { audits: { type: 'table', group: playgroundGroup, order: 1, icon: '▦', owners: [] } } }))
-  assert.equal(placementOf(hand, 'audits').group, 'on-demand')
+  assert.equal(placementOf(hand, 'audits').group, 'data-insights')
   assert.match(moveReason(viewer({ manager: true }), hand, 'audits', playgroundGroup), /each person’s own pages only/)
 })
 

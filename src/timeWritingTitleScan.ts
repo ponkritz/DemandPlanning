@@ -80,8 +80,9 @@ export async function checkOwnFeatureTitles(input: { config: AzureConfig; pat: s
   const due = suspectFeatures(input.items, input.absenceEpicId).filter((entry) => input.featureIds.has(entry.feature.id) && !checkedThisSession.has(`${entry.feature.id}@${entry.feature.changedDate ?? ''}`)).slice(0, limit)
   const renamed: AzureWorkItem[] = []
   for (const { feature } of due) {
-    checkedThisSession.add(`${feature.id}@${feature.changedDate ?? ''}`)
-    try { renamed.push(...await syncTimeWritingTitles(input.config, input.pat, feature.id, transport)) } catch { /* silent (BKL-36): the next save or page load tries again */ }
+    const mark = `${feature.id}@${feature.changedDate ?? ''}`
+    checkedThisSession.add(mark)
+    try { renamed.push(...await syncTimeWritingTitles(input.config, input.pat, feature.id, transport)) } catch { checkedThisSession.delete(mark) /* silent (BKL-36): the next save or page load tries again */ }
   }
   return renamed
 }

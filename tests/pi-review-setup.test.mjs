@@ -121,9 +121,9 @@ test('PIR-19: the strict reader refuses a file that is not a usable setup; the m
   const merged = parsePiFormSetup(mergePiFormText(base, serializePiFormSetup(mine), serializePiFormSetup(theirs), true))
   assert.deepEqual(merged.fields.map((field) => field.id), ['learnings', 'struggles', 'move', 'review', 'remarks', 'f-1', 'f-2'])
   assert.equal(merged.fields[0].label, 'What we learned')
-  // Both added the same heading: not a valid setup, so the later save is kept.
+  // Both added the same heading: not a valid setup, so the save is refused (GIT-73).
   const clash = builtInFormSetup(); clash.fields.push({ id: 'f-3', label: 'Owner too', heading: 'Owner', type: 'longtext', options: [], required: false, defaultValue: '', help: '' })
-  assert.equal(mergePiFormText(base, serializePiFormSetup(clash), serializePiFormSetup(theirs), true), serializePiFormSetup(clash))
+  assert.throws(() => mergePiFormText(base, serializePiFormSetup(clash), serializePiFormSetup(theirs), true), /do not fit together.*own heading/)
   assert.deepEqual(setupChanges(builtInFormSetup(), changed()), ['added Customer impact', 'added Confidence', 'removed Struggles', 'changed What we learned', 'changed Move to next PI', 'new order'])
 })
 
@@ -131,7 +131,7 @@ test('CON-114, PIR-31: who may change the form setup, and why not (TC-CON-71)', 
   const policy = defaultPolicy()
   for (const role of ['Tool Owner', 'Scrum Master']) assert.ok(policy.roles[role].actions.includes('pireview.setup'), role)
   for (const role of ['Admin', 'Product Owner', 'People Manager', 'Team Member']) assert.ok(!policy.roles[role].actions.includes('pireview.setup'), role)
-  assert.match(serializeAccess(policy), /"permissions": 17/)
+  assert.match(serializeAccess(policy), /"permissions": 21/)
   // A file written before permissions 8: Scrum Master and Tool Owner get it as the starting matrix does; saved again, a
   // cell set to Not set stays so.
   const v7 = JSON.parse(serializeAccess(policy)); v7.permissions = 7
@@ -207,7 +207,7 @@ test('PIR-29, SET-26, SET-27, SET-42: the PI Review form is the part Review form
   assert.equal(shownSettingsTab('my', can()), 'my')
   assert.deepEqual(resolveSettings('epics', 'pireview'), { tab: 'pireview', section: 'form' }, 'SET-42: the former section opens the tab Review form')
   assert.deepEqual(resolveSettings('epics', 'lists'), { tab: 'epics', section: 'lists' })
-  // Search pages and settings lists only the sections the viewer may open (App filters it by settingsPagesFor and sectionAllowed).
+  // Search the app lists only the sections the viewer may open (App filters it by settingsPagesFor and sectionAllowed).
   const found = searchSettings('pi review form')
   assert.equal(found[0]?.tab, 'pireview'); assert.equal(found[0]?.page, 'PI Review → Setup'); assert.equal(found[0]?.section, 'form')
   assert.equal(sectionAllowed('pireview', 'form', can()), false, 'nothing found without the permission')

@@ -5,7 +5,7 @@ import { parseInline, parseMarkdown, plainText } from '../src/markdown.ts'
 
 // The user guide (DOC-12…DOC-14, TC-DOC-04): docs/USER-GUIDE.md, its screenshots in docs/user-guide/images and its clips
 // (WebM with a PNG poster) in docs/user-guide/media — every picture and clip it shows exists, every file there is shown,
-// every chapter is listed, its links land, it is the first document of the Documentation page, and every picture is
+// every chapter is listed, its links land, it is the first document of the Tool Documentation page, and every picture is
 // made by the screenshot script from synthetic data.
 const docs = new URL('../docs/', import.meta.url)
 const guide = readFileSync(new URL('USER-GUIDE.md', docs), 'utf8').replace(/\r\n/g, '\n') // Windows checkouts have CRLF
@@ -73,7 +73,7 @@ test('DOC-12: the guide describes the features of its build: no placeholder is l
   assert.doesNotMatch(guide, /\*\*Display\*\*/, 'the chart editor has no Display group any more')
 })
 
-test('DOC-12, DOC-14: the user guide is the first document of the Documentation page, and every picture is made by the screenshot script', () => {
+test('DOC-12, DOC-14: the user guide is the first document of the Tool Documentation page, and every picture is made by the screenshot script', () => {
   const bundled = readFileSync(new URL('../src/docs/list.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.match(bundled, /export const docList: DocEntry\[\] = \[\n {2}\{ file: 'USER-GUIDE.md', label: 'User guide'/)
   for (const path of images) assert.ok(script.includes(`'${path.slice('user-guide/images/'.length, -4)}'`), `${path} is made by scripts/user-guide-shots.mjs`)
@@ -115,7 +115,7 @@ test('DOC-16: the Quick start has its three sections, shows only pictures and th
   }
 })
 
-test('DOC-16: the Quick start is the second document of the Documentation page, and the user guide shows its clip', () => {
+test('DOC-16: the Quick start is the second document of the Tool Documentation page, and the user guide shows its clip', () => {
   const bundled = readFileSync(new URL('../src/docs/list.ts', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
   assert.match(bundled, /export const docList: DocEntry\[\] = \[\n {2}\{ file: 'USER-GUIDE.md', label: 'User guide', phase: 'Start here' \},\n {2}\{ file: 'QUICK-START.md', label: 'Quick start', phase: 'Start here' \},\n/)
   assert.ok(videos.some((video) => video.src === 'user-guide/media/clip-first-steps.webm'), 'Getting started shows the clip')

@@ -4,7 +4,7 @@
 // changed by the roles with "PI Review: set up the review form" (Scrum Master and Tool Owner by default). Without the
 // file the built-in form applies (the form of PIR-13). The field "Move to next PI" keeps its special behaviour: Yes /
 // No, the PI it moves to ({PI} in its heading) and the reason; it can be relabelled but not removed.
-import { mergeKeyed, merge3, type Merge } from './gitSaveQueue.ts'
+import { cannotJoin, cannotMerge, mergeKeyed, merge3, shortId, type Merge } from './gitSaveQueue.ts'
 import { builtInSectionOf, isReviewShow, modeShow, piPlaceholder, reviewedPiPlaceholder, reviewModes, showOfValue, type ReviewShow } from './piReview.ts'
 import { columnsError, typeLabel, type ColumnDraft, type OnDemandType } from './onDemand.ts'
 import { meetingSettingsProblems, mergeMeetingSettings, parseMeetingSettings, sameMeetingSettings, serializeMeetingSettings, type MeetingSettings } from './piMeetingSettings.ts'
@@ -32,7 +32,22 @@ export interface PiFormField { id: string; label: string; heading: string; type:
 // PIR-218: meetingDates — the day of the PI Review meeting per PI ("PI 26.4" → "2026-12-15"), set on Admin → PI Review
 // setup → Dates and reminders; read strictly (an entry whose key is not "PI <number>" or whose day is not a real YYYY-MM-DD is left
 // out, never refusing the file); missing in older files (and without the file): no meeting date is known.
-export interface PiFormSetup { schema: 1 | 2; kind: typeof piFormKind; fields: PiFormField[]; reviewStart?: string; reminderDays?: number; meetingDates?: Record<string, string>; meeting?: MeetingSettings; changedAt?: string; changedBy?: string }
+export interface PiFormSetup { schema: 1 | 2; kind: typeof piFormKind; fields: PiFormField[]; reviewStart?: string; reminderDays?: number; meetingDates?: Record<string, string>; meeting?: MeetingSettings; former?: FormerHeading[]; changedAt?: string; changedBy?: string }
+// PIR-20: former — the headings of fields removed or renamed since: reviews written with them are still split at them.
+export interface FormerHeading { id: string; heading: string }
+export const maxFormerHeadings = 60
+const validFormer = (entry: unknown): entry is FormerHeading => { const { id, heading } = (entry ?? {}) as Partial<FormerHeading>; return typeof id === 'string' && (isBuiltInField(id) || /^f-[a-z0-9]{1,20}$/.test(id)) && typeof heading === 'string' && heading.trim().length > 0 && heading.length <= maxHeading && !/[:\r\n#*_<>]/.test(heading) }
+// The former headings of a list, once each, without the headings in use.
+function formerOf(fields: readonly PiFormField[], entries: readonly unknown[]): FormerHeading[] {
+  const seen = new Set(fields.map((field) => headingKey(field.heading)))
+  return entries.filter(validFormer).map(({ id, heading }) => ({ id, heading: heading.trim() })).filter(({ heading }) => { const key = headingKey(heading); if (seen.has(key)) return false; seen.add(key); return true }).slice(-maxFormerHeadings)
+}
+// The setup to save, with the headings the one before had and this one no longer has.
+export function withFormerHeadings(next: PiFormSetup, before: PiFormSetup | null | undefined): PiFormSetup {
+  const former = formerOf(next.fields, [...(before?.former ?? []), ...(next.former ?? []), ...(before?.fields ?? []).map(({ id, heading }) => ({ id, heading }))])
+  const { former: _former, ...rest } = next
+  return former.length ? { ...rest, former } : rest
+}
 // PIR-33: the default start (21 Sep 2026), defined with the Discussions it filters.
 export { defaultReviewStart } from './piReview.ts'
 // PIR-33: a calendar day written YYYY-MM-DD (a real day of 2000…2099).
@@ -96,7 +111,7 @@ export function rekeyShows(before: readonly string[], after: readonly string[], 
 // PIR-194: the editor's check — every value of the Review meeting advice says what it shows in the meeting.
 export function showProblems(field: Pick<PiFormField, 'options' | 'shows' | 'label'> | undefined): string[] {
   if (!field) return []
-  const missing = field.options.filter((option) => option.trim() && !field.shows?.[option] && !showOfValue({ options: field.options }, option))
+  const missing = field.options.filter((option) => option.trim() && !(field.shows && Object.hasOwn(field.shows, option) && field.shows[option]) && !showOfValue({ options: field.options }, option))
   return missing.map((option) => `${field.label || 'The Review meeting advice'}: choose what “${option}” shows in the PI Review Meeting.`)
 }
 export const builtInFormSetup = (): PiFormSetup => ({ schema: 1, kind: piFormKind, fields: builtInFields() })
@@ -106,9 +121,10 @@ export const builtInSetup: PiFormSetup = builtInFormSetup()
 export const setupOf = (store: { setup?: PiFormSetup }): PiFormSetup => store.setup ?? builtInSetup
 export const fieldOf = (setup: PiFormSetup, id: string) => setup.fields.find((field) => field.id === id)
 export const customFields = (setup: PiFormSetup) => setup.fields.filter((field) => !isBuiltInField(field.id))
-// A new field's id: "f-" and a short unique part.
+// A new field's id: "f-" and eight random characters, so two people who add a field at the same time never get the same
+// id (the merge is by id: GIT-73, M07-006).
 export const customIdPattern = /^f-[a-z0-9]{1,20}$/
-export function newFieldId(taken: readonly string[]) { for (let index = taken.length + 1; ; index += 1) { const id = `f-${index}`; if (!taken.includes(id)) return id } }
+export function newFieldId(taken: readonly string[], random: () => number = Math.random) { for (;;) { const id = `f-${shortId(8, random)}`; if (!taken.includes(id)) return id } }
 
 // PIR-21: a heading compared with another — letter case, spaces and a final "?" ignored; {PI} as one PI.
 const headingKey = (heading: string) => heading.trim().replace(/\s+/g, ' ').replace(/\s*\?$/, '').replace(piPlaceholder, 'PI 1').replace(reviewedPiPlaceholder, 'PI 1').toLowerCase()
@@ -222,6 +238,9 @@ export function parsePiFormSetup(source: string): PiFormSetup {
   const meetingDates = cleanMeetingDates(input.meetingDates)
   const meeting = input.meeting === undefined ? undefined : parseMeetingSettings(input.meeting, piFormFile)
   const setup: PiFormSetup = { schema: meeting ? 2 : 1, kind: piFormKind, fields, ...(typeof input.reviewStart === 'string' ? { reviewStart: input.reviewStart } : {}), ...(isReminderDays(input.reminderDays) ? { reminderDays: input.reminderDays } : {}), ...(meetingDates ? { meetingDates } : {}), ...(meeting ? { meeting } : {}), ...(typeof input.changedAt === 'string' && input.changedAt ? { changedAt: input.changedAt } : {}), ...(typeof input.changedBy === 'string' && input.changedBy.trim() ? { changedBy: input.changedBy.trim().slice(0, 200) } : {}) }
+  // PIR-20: read leniently — a former heading that cannot be used is left out, never refusing the file.
+  const former = formerOf(fields, Array.isArray(input.former) ? input.former : [])
+  if (former.length) setup.former = former
   const problems = setupProblems(setup)
   if (problems.length) throw new Error(`${piFormFile} cannot be used: ${problems.join(' ')}`)
   return setup
@@ -230,15 +249,15 @@ export function serializePiFormSetup(setup: PiFormSetup): string {
   const fields = setup.fields.map((field) => ({ id: field.id, label: field.label.trim(), heading: field.heading.trim(), type: field.type, ...(field.type === 'dropdown' ? { options: field.options.map((option) => option.trim()) } : {}), required: field.required, ...(field.defaultValue ? { defaultValue: field.defaultValue } : {}), ...(field.help.trim() ? { help: field.help.trim() } : {}), ...(field.type === 'dropdown' && field.shows && Object.keys(field.shows).length ? { shows: field.shows } : {}) }))
   // PIR-58: schema 2 only when the meeting settings differ from the defaults.
   const meeting = setup.meeting ? serializeMeetingSettings(setup.meeting) : undefined
-  return `${JSON.stringify({ schema: meeting ? 2 : 1, kind: piFormKind, fields, ...(setup.reviewStart ? { reviewStart: setup.reviewStart } : {}), ...(isReminderDays(setup.reminderDays) ? { reminderDays: setup.reminderDays } : {}), ...(cleanMeetingDates(setup.meetingDates) ? { meetingDates: cleanMeetingDates(setup.meetingDates) } : {}), ...(meeting ? { meeting } : {}), ...(setup.changedAt ? { changedAt: setup.changedAt } : {}), ...(setup.changedBy ? { changedBy: setup.changedBy } : {}) }, null, 2)}\n`
+  return `${JSON.stringify({ schema: meeting ? 2 : 1, kind: piFormKind, fields, ...(setup.reviewStart ? { reviewStart: setup.reviewStart } : {}), ...(isReminderDays(setup.reminderDays) ? { reminderDays: setup.reminderDays } : {}), ...(cleanMeetingDates(setup.meetingDates) ? { meetingDates: cleanMeetingDates(setup.meetingDates) } : {}), ...(meeting ? { meeting } : {}), ...(setup.former?.length ? { former: setup.former.map(({ id, heading }) => ({ id, heading })) } : {}), ...(setup.changedAt ? { changedAt: setup.changedAt } : {}), ...(setup.changedBy ? { changedBy: setup.changedBy } : {}) }, null, 2)}\n`
 }
 const safeParse = (source: string | null) => { if (!source) return null; try { return parsePiFormSetup(source) } catch { return null } }
 // GIT-17: two saves of the form setup meanwhile — the fields by id (both sides' changes kept; where both changed one
 // field, the later save wins), the order of the side that changed it (the later one when both did), fields only one side
-// has added kept at the end. A merge that is not a valid setup (e.g. both added the same heading) keeps the later save.
+// has added kept at the end. A merge that is not a valid setup (e.g. both added the same heading) is refused (GIT-73).
 export const mergePiFormText: Merge = (baseText, mineText, theirsText, mineLater) => {
   const base = safeParse(baseText), mine = safeParse(mineText), theirs = safeParse(theirsText)
-  if (!mine || !theirs) return mineText
+  if (!mine || !theirs) return cannotMerge(mineText, theirsText)
   const byId = (setup: PiFormSetup | null) => setup ? Object.fromEntries(setup.fields.map((field) => [field.id, field])) : null
   const fields = mergeKeyed(byId(base), byId(mine)!, byId(theirs)!, mineLater)
   const order = merge3(base?.fields.map((field) => field.id), mine.fields.map((field) => field.id), theirs.fields.map((field) => field.id), mineLater) ?? mine.fields.map((field) => field.id)
@@ -254,7 +273,9 @@ export const mergePiFormText: Merge = (baseText, mineText, theirsText, mineLater
   // save's when both did), so Edit groups… and Edit meeting presentation… saved meanwhile both survive.
   const meeting = sameMeetingSettings(mine.meeting, theirs.meeting) ? mine.meeting : mergeMeetingSettings(base?.meeting, mine.meeting, theirs.meeting, mineLater)
   const merged: PiFormSetup = { schema: meeting ? 2 : 1, kind: piFormKind, fields: ordered.map((id) => fields[id]), ...(reviewStart ? { reviewStart } : {}), ...(reminderDays !== undefined ? { reminderDays } : {}), ...(meetingDates ? { meetingDates } : {}), ...(meeting ? { meeting } : {}), ...(later.changedAt ? { changedAt: later.changedAt } : {}), ...(later.changedBy ? { changedBy: later.changedBy } : {}) }
-  try { return serializePiFormSetup(parsePiFormSetup(serializePiFormSetup(merged))) } catch { return mineLater ? mineText : theirsText }
+  const former = formerOf(merged.fields, [...(theirs.former ?? []), ...(mine.former ?? [])])
+  if (former.length) merged.former = former
+  try { return serializePiFormSetup(parsePiFormSetup(serializePiFormSetup(merged))) } catch (failure) { return cannotJoin(failure) }
 }
 
 // ---- who may change it (CON-114) ----

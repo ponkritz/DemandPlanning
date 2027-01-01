@@ -78,7 +78,8 @@ export function fileColumns(sheet: WorkbookSheet): FileColumns {
   const start = sheet.rows.findIndex((row) => row.some((cell) => (cell ?? '').trim()))
   if (start < 0) return { header: -1, columns: [], rows: 0, rowIdLeftOut: false, refused: 'The file is empty.' }
   const data = sheet.rows.slice(start + 1).filter((row) => row.some((cell) => (cell ?? '').trim()))
-  const width = Math.max(sheet.rows[start].length, ...data.map((row) => row.length))
+  // A loop: a file may hold more rows than a function call takes arguments.
+  const width = data.reduce((most, row) => Math.max(most, row.length), sheet.rows[start].length)
   const used = new Set<string>()
   const columns: FileColumn[] = []
   let rowIdLeftOut = false
@@ -120,7 +121,7 @@ const asColumnDraft = (draft: StartDraft): ColumnDraft => ({ id: draft.id, name:
 export function startError(page: Pick<OnDemandPage, 'columns' | typeof pageLookups>, drafts: StartDraft[]): string {
   const reserved = drafts.find((draft) => headerKey(draft.name) === headerKey(rowIdHeader))
   if (reserved) return `“${rowIdHeader}” is kept for the row’s ID in the template and the upload: give the column another name.`
-  return columnsError([...columnDrafts(page.columns), ...drafts.map(asColumnDraft)], 'column', page[pageLookups])
+  return columnsError([...columnDrafts(page.columns), ...drafts.map(asColumnDraft)], 'column', page[pageLookups], page.columns)
 }
 // The page with the new columns added after its own (OND-142: the columns as they are in Git when the save runs). A
 // new column whose name the page has meanwhile is refused with the reason (nothing saved).
@@ -140,7 +141,7 @@ export function renamedSheet(sheet: WorkbookSheet, header: number, drafts: Start
 }
 // OND-138, OND-140: what saving would do — the page with the new columns, the sheet renamed and the upload's plan over it
 // (every row checked for the columns as chosen; on a new page every row is added).
-export function planWithColumns(page: OnDemandPage, sheet: WorkbookSheet, header: number, drafts: StartDraft[], options: { locked?: Set<string> } = {}): UploadPlan {
+export function planWithColumns(page: OnDemandPage, sheet: WorkbookSheet, header: number, drafts: StartDraft[], options: { locked?: Set<string>; fileName?: string } = {}): UploadPlan {
   return planUpload(withNewColumns(page, drafts), renamedSheet(sheet, header, drafts), options)
 }
 // The header index of each column the page does not have (Upload Excel…, OND-140), in the file's order; a "Row ID" or

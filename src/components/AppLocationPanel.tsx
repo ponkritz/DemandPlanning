@@ -21,7 +21,7 @@ export function AppLocationPanel({ git, canEdit, by }: { git: Pick<GitStorage, '
   const [editing, setEditing] = useState(false)
   const repo = location.repo || builtInRepo
   const links = desktopDownloadsFor(repo)
-  return <Panel className="admin-section" eyebrow="SHARED · TOOL OWNER" title="App address" info="Where the app lives. When the app moves (a new web address, or the repository is transferred), set the new place here: every copy shows “This app has moved to …” with the link, and the desktop download links follow the repository. The desktop app takes its updates from the new repository only when this build allows it (the repository variable ALLOW_UPDATE_SOURCE_CHANGE) and the person confirms it on their computer." action={<button type="button" className="ghost" disabled={Boolean(canEdit)} title={canEdit || undefined} onClick={() => setEditing(true)}>Edit…</button>}>
+  return <Panel className="admin-section" eyebrow="SHARED · TOOL OWNER" title="App address" info="Set the new address when the app moves. Every copy then says “This app has moved to …” with a link." action={<button type="button" className="ghost" disabled={Boolean(canEdit)} title={canEdit || undefined} onClick={() => setEditing(true)}>Edit…</button>}>
     <SettingsSummary rows={[
       ['Web address', location.webUrl ? <a href={location.webUrl} target="_blank" rel="noopener noreferrer">{location.webUrl}</a> : `Not moved (this copy: ${currentWebUrl() || 'the desktop app'})`],
       ['GitHub repository', location.repo ? location.repo : `${builtInRepo} (built in)`],
@@ -51,7 +51,7 @@ function EditAppLocation({ location, by, onClose, onSave }: { location: AppLocat
   const why = problem || (unchanged ? 'Nothing is changed yet.' : '')
   return <Modal eyebrow="SETTINGS · APP ADDRESS" title="Where the app lives" onClose={onClose}>
     <form onSubmit={(event) => { event.preventDefault(); if (why || busy) return; setBusy(true); setError(''); onSave(next()).catch((failure: unknown) => { setError(failure instanceof Error ? failure.message : String(failure)); setBusy(false) }) }}>
-      <label>Web address<input type="url" value={webUrl} onChange={(event) => setWebUrl(event.target.value)} placeholder="https://new-owner.github.io/DemandPlanning/" /><small>Starts with this copy's address. Change it to the new address when the app has moved; every other copy then says “This app has moved to …”.</small></label>
+      <label>Web address<input type="url" value={webUrl} onChange={(event) => setWebUrl(event.target.value)} placeholder="https://new-owner.github.io/DemandPlanning/" /><small>Change it when the app has moved.</small></label>
       <label>GitHub repository<input value={repo} onChange={(event) => setRepo(event.target.value)} placeholder="owner/name" /><small>owner/name of the repository the app is released from (its desktop-latest release). The desktop download links follow it at once.</small></label>
       <Notice tone="warning">The desktop app takes its updates from a new repository only if this build allows it (repository variable ALLOW_UPDATE_SOURCE_CHANGE = true) and each person confirms it in the desktop app. Set a repository only once it publishes the desktop-latest release.</Notice>
       {error && <Notice tone="error">{error}</Notice>}

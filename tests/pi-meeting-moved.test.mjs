@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { clearHistories, historyOf, historyPis, isLaterPi, isSamePi, movedCandidates, movedFeatures, movedLabel, movedPi, movedReadNote, readHistories, wasInPi } from '../src/piMeetingMoved.ts'
+import { clearHistories, historyOf, historyPis, isLaterPi, isSamePi, movedCandidates, movedEarlyNote, movedFeatures, movedLabel, movedPi, movedReadNote, readHistories, wasInPi } from '../src/piMeetingMoved.ts'
 import { meetingFeatures, meetingSlides } from '../src/piMeeting.ts'
 import { carriedForward, carriedTo, carryStreak, meetingExec } from '../src/piMeetingData.ts'
 import { executiveLines } from '../src/piMeetingExec.ts'
@@ -50,10 +50,10 @@ test('PIR-91, PIR-95: the candidates are the Features now in a later PI — not 
   assert.deepEqual(ids(piFeatures(items, pi, { absenceEpicId: 999 })), [201])
 })
 
-const update = (oldValue, newValue, more = {}) => ({ revisedDate: '2026-11-01T00:00:00Z', fields: { 'System.IterationPath': { ...(oldValue ? { oldValue } : {}), newValue }, ...more } })
+const update = (oldValue, newValue, at) => ({ revisedDate: '2026-11-01T00:00:00Z', fields: { 'System.IterationPath': { ...(oldValue ? { oldValue } : {}), newValue }, ...(at ? { 'System.ChangedDate': { newValue: `${at}T10:00:00Z` } } : {}) } })
 test('PIR-91: the history shows the Iteration Path in the PI — old or new value, a Sprint, letter case, a renamed parent, another year spelling; no IterationPath change: none (TC-PIR-94)', () => {
   // Created in a Sprint of PI 26.4, moved to PI 27.1.
-  assert.deepEqual(historyPis([update('', 'p\\PI 26.4\\Sprint 1'), update('p\\PI 26.4\\Sprint 1', 'p\\PI 26.4\\Sprint 3'), update('p\\PI 26.4\\Sprint 3', 'p\\PI 27.1')]), ['p\\PI 26.4', 'p\\PI 27.1'])
+  assert.deepEqual(historyPis([update('', 'p\\PI 26.4\\Sprint 1'), update('p\\PI 26.4\\Sprint 1', 'p\\PI 26.4\\Sprint 3'), update('p\\PI 26.4\\Sprint 3', 'p\\PI 27.1', '2026-11-05')]), [{ pi: 'p\\PI 26.4', until: '2026-11-05' }, { pi: 'p\\PI 27.1' }])
   // Only the old value tells (the first revision was not returned with the path).
   assert.equal(wasInPi(historyPis([update('P\\pi 26.4', 'p\\PI 27.1')]), pi), true)
   // A renamed parent node and a four-digit year: still PI 26.4.
@@ -62,7 +62,7 @@ test('PIR-91: the history shows the Iteration Path in the PI — old or new valu
   assert.equal(isSamePi('Q\\Program Increment 26.4', 'p\\PI 26.4'), true)
   // Moved back and forth: 27.1 → 26.4 → 27.2 — in the PI, once.
   const pis = historyPis([update('', 'p\\PI 27.1'), update('p\\PI 27.1', 'p\\PI 26.4'), update('p\\PI 26.4', 'p\\PI 27.1'), update('p\\PI 27.1', 'p\\PI 27.2')])
-  assert.deepEqual(pis, ['p\\PI 27.1', 'p\\PI 26.4', 'p\\PI 27.2'])
+  assert.deepEqual(pis.map((stay) => stay.pi), ['p\\PI 27.1', 'p\\PI 26.4', 'p\\PI 27.2'])
   assert.equal(wasInPi(pis, pi), true)
   // Never in PI 26.4: no IterationPath change at all, other fields only, a path without a PI, another PI only.
   assert.deepEqual(historyPis([{ fields: { 'System.State': { oldValue: 'New', newValue: 'Active' } } }, { revisedDate: 'x' }]), [])
@@ -71,12 +71,34 @@ test('PIR-91: the history shows the Iteration Path in the PI — old or new valu
   assert.equal(wasInPi(historyPis([update('p\\PI 26.41', 'p\\PI 27.1')]), pi), false, 'PI 26.41 is not PI 26.4')
   // The moved Features with the PI they are in now; a candidate without a history left out and counted.
   const candidates = movedCandidates(items, pi, { absenceEpicId: 999 })
-  const history = { 202: ['p\\PI 26.4', 'p\\PI 27.1'], 203: ['p\\PI 26.3', 'p\\PI 27.2'] }
-  const found = movedFeatures(candidates, pi, (item) => history[item.id])
+  const history = { 202: [{ pi: 'p\\PI 26.4' }, { pi: 'p\\PI 27.1' }], 203: [{ pi: 'p\\PI 26.3' }, { pi: 'p\\PI 27.2' }] }
+  const found = movedFeatures(candidates, pi, { history: (item) => history[item.id] })
   assert.deepEqual(found.moved.map((entry) => [entry.item.id, entry.movedTo]), [[202, 'PI 27.1']])
   assert.equal(found.unread, 1, '209: no history known')
   assert.equal(movedPi('p\\pi 2027.1'), 'PI 2027.1')
   assert.equal(movedLabel('PI 27.1'), 'Moved to PI 27.1')
+})
+
+test('PIR-91, PIR-93: a Feature counts as moved out only when it was in the PI after the PI started; the job result says how many left before (TC-PIR-422)', () => {
+  const dated = [{ name: 'PI 26.4', path: 'p\\PI 26.4', attributes: { startDate: '2026-09-21T00:00:00Z', finishDate: '2026-12-20T00:00:00Z' } }, { name: 'PI 26.3', path: 'p\\PI 26.3', attributes: { startDate: '2026-06-22T00:00:00Z', finishDate: '2026-09-20T00:00:00Z' } }]
+  const candidates = movedCandidates(items, pi, { absenceEpicId: 999 })
+  const stays = {
+    202: historyPis([update('p\\PI 26.3', 'p\\PI 26.4', '2026-08-01'), update('p\\PI 26.4\\Sprint 1', 'p\\PI 26.4\\Sprint 2', '2026-09-30'), update('p\\PI 26.4\\Sprint 2', 'p\\PI 27.1', '2026-09-21')]), // the first day counts
+    203: historyPis([update('p\\PI 26.4', 'p\\PI 27.2', '2026-09-20')]), // the day before the start does not
+    209: historyPis([update('p\\PI 26.4', 'p\\PI 27.1')]), // no date: counted, the move itself is certain
+  }
+  const history = (item) => stays[item.id]
+  const found = movedFeatures(candidates, pi, { iterations: dated, history })
+  assert.deepEqual(found.moved.map((entry) => [entry.item.id, entry.pis]), [[202, ['p\\PI 26.3', 'p\\PI 26.4', 'p\\PI 27.1']], [209, ['p\\PI 26.4', 'p\\PI 27.1']]])
+  assert.deepEqual([found.early, found.unread], [[203], 0])
+  // Put back in the PI while it ran: the last time it left decides.
+  const back = historyPis([update('p\\PI 26.4', 'p\\PI 27.2', '2026-08-01'), update('p\\PI 27.2', 'p\\PI 26.4', '2026-10-01'), update('p\\PI 26.4', 'p\\PI 27.2', '2026-10-09')])
+  assert.deepEqual(movedFeatures(candidates.slice(1, 2), pi, { iterations: dated, history: () => back }).moved.length, 1)
+  // Without the PI's dates every Feature that was in it counts, as before.
+  assert.deepEqual(movedFeatures(candidates, pi, { history }).moved.length, 3)
+  assert.equal(movedEarlyNote(0), '')
+  assert.equal(movedEarlyNote(1), ' 1 Feature left this PI or the previous one before it started: not counted there.')
+  assert.match(movedEarlyNote(2), /^ 2 Features left this PI/)
 })
 
 test('PIR-93: the histories are read with the existing updates read, a few at a time, once per page load; a failed or blocked read is left out with the count and why (TC-PIR-95)', async () => {
@@ -90,7 +112,7 @@ test('PIR-93: the histories are read with the existing updates read, a few at a 
   assert.deepEqual(calls.map((call) => call[0]), ['updates', 'updates', 'updates'], 'only the updates read (a GET)')
   assert.deepEqual([result.read, result.failed], [2, 1])
   assert.equal(progress.at(-1), '3 of 3')
-  assert.deepEqual(historyOf(candidates[0]), ['p\\PI 26.4', 'p\\PI 27.1'])
+  assert.deepEqual(historyOf(candidates[0]).map((stay) => stay.pi), ['p\\PI 26.4', 'p\\PI 27.1'])
   assert.equal(historyOf(candidates[2]), undefined, 'a failed read is not kept')
   const found = movedFeatures(candidates, pi)
   assert.deepEqual([found.moved.map((entry) => entry.item.id), found.unread], [[202], 1])

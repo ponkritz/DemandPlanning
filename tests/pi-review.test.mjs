@@ -152,6 +152,8 @@ test('PIR-07: the latest comment is the newest by date and time, whoever wrote i
   assert.equal(latestComment([comment(5, '2026-11-20T09:00:00+01:00'), comment(4, '2026-11-20T08:30:00Z')]).id, 4, 'offsets compared as instants')
   assert.equal(latestComment([comment(7, '2026-11-20T09:00:00Z'), comment(8, '2026-11-20T09:00:00Z')]).id, 8)
   assert.equal(latestComment([comment(9, 'not a date'), comment(1, '2020-01-01T00:00:00Z')]).id, 1, 'an unreadable date counts as oldest')
+  // PIR-07 (M07-015): an edited review counts by its edit, the date the page shows.
+  assert.equal(latestComment([{ ...comment(1, '2026-10-01T09:00:00Z'), updated: '2026-10-10T09:00:00Z' }, comment(2, '2026-10-05T09:00:00Z', 'Lead')]).id, 1)
   assert.equal(latestComment([]), undefined)
 })
 

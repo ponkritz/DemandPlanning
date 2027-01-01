@@ -92,6 +92,8 @@ export function cleanFields(input: unknown, lists: ValueList[]): EpicField[] {
     return { label, type: type === 'list' && !known ? 'text' as const : type, ...(known ? { list } : {}), ifEmpty: oneOf(field?.ifEmpty, ['optional', 'warn', 'block'] as const, 'optional'), into: oneOf(field?.into, ['description', 'title', 'both'] as const, 'description'), ...(source ? { source } : {}), ...(classRules ? { classRules } : {}) }
   }).filter((field) => { const key = fieldKey(field.label); if (!key || seen.has(key)) return false; seen.add(key); return true }).slice(0, maxEpicFields)
 }
+// EPS-13 (M06-012): the labels of an Epic's fields that a save would drop — blank, used twice, or Feature / Month (cleanFields).
+export const labelProblems = (fields: readonly Pick<EpicField, 'label'>[]) => fields.filter((field, index) => { const key = fieldKey(field.label); return !key || key === 'feature' || key === 'month' || fields.findIndex((other) => fieldKey(other.label) === key) !== index }).map((field) => field.label.trim() || '(no label)')
 // EPS-11: a Product Owner reads strictly — a work email (one @, no spaces, at most 254, kept in lower case) and a display
 // name (text, 255; the email's name part when none is given); anything else is no Product Owner.
 export function cleanProductOwner(input: unknown): ProductOwner | undefined {

@@ -49,9 +49,9 @@ The process is **incremental**: every change goes through the whole life cycle i
 | Maintenance | 6 | 7.3.9 (changes) | Every change is a pull request with its documents; the daily dependency check; [KNOWN-ISSUES.md](KNOWN-ISSUES.md) as the problem log | Pull request history; KNOWN-ISSUES.md |
 | Risk management | 7 | 7.3.3 (inputs), 7.1 | [DFMEA.md](DFMEA.md) (design failures) and [SECURITY-ASSESSMENT.md](SECURITY-ASSESSMENT.md) (threats, risks, mitigations), each control traced to requirements and tests | The two documents, reviewed per pull request |
 | Configuration management | 8 | 4.2.4, 7.3.10 (file) | Git (`main` protected by CI), semantic version in `package.json`, frozen lockfile, build number and revision in every build, tagged releases | Repository; `build-info.json` |
-| Problem resolution | 9 | 8.3, 8.5.2 | KNOWN-ISSUES.md (known bugs KB, open issues OI, accepted limitations LIM) with severity, status and the fixing pull request, in two parts: §1 Open and §2 Fixed | KNOWN-ISSUES.md; pull requests |
+| Problem resolution | 9 | 8.3, 8.5.2 | KNOWN-ISSUES.md (known bugs KB, open issues OI, accepted limitations LIM) with severity, status and the fixing pull request; fixed ones in FIXED-ISSUES.md | KNOWN-ISSUES.md; FIXED-ISSUES.md; pull requests |
 | Design review | — | 7.3.5 | The pull request review before merge covers code, documents, traceability and the risk documents; CI must be green | Review and merge record on GitHub |
-| Design and development file | — | 7.3.10 | The Validation Package: all documents in `docs/`, bundled with the build and shown in the app | The Documentation page of the running build |
+| Design and development file | — | 7.3.10 | The Validation Package: all documents in `docs/`, bundled with the build and shown in the app | The Tool Documentation page of the running build |
 
 ## 4. Change procedure (one pull request)
 
@@ -62,10 +62,10 @@ Every change — feature, fix, dependency update, document correction — follow
 3. **Design and code.** Implement with a header comment per file that states the rule; keep the component inventory (SOFTWARE-COMPONENTS.md) current when a file is added, removed or repurposed.
 4. **Tests.** Add or change the L1 unit test, the TEST-PLAN.md §6 case (steps, expected results), the §7 coverage row and, where the case is a user scenario, the E2E scenario and the UAT day.
 5. **Documents.** Write in Simple English and put the detail in TECHNICAL-DESIGN.md (§12). Update README.md and any other `docs/` file that describes the changed area; add one change note in `docs/changes/` (bump type and release-notes text) instead of changing the version; the traceability matrix and the row counts are written by CI after the merge (CI-09, CI-11).
-6. **Checks before pushing.** `npx tsc -b`, `pnpm lint`, `pnpm test` (which includes the traceability and validation-package checks), `pnpm -s build:web`, and `pnpm test:e2e` when the change touches the UI.
+6. **Checks before pushing.** `npx tsc -b`, `pnpm lint`, `pnpm test` (which includes the traceability and validation-package checks), `pnpm -s build:web`, and `pnpm test:e2e:changed` (the scenarios of what changed, CI-24).
 7. **Pull request.** Describe the change and its test plan; CI runs the change-note check, lint, version check, unit tests, the traceability check, the build, the Windows package and the E2E scenarios of the changed areas (all of them for shared code, CI-24); a human reviews. After the merge the whole E2E suite runs before anything is published; once a night it runs on a 4x slower CPU (CI-12).
-8. **Merge and release.** Squash-merge to `main`; CI's release commit sets the version, writes the release-notes entry and regenerates the generated documents (CI-11), then CI tags and releases it, publishes the desktop installers (`desktop-latest`, with SHA-256 sums and `latest.json`) and deploys the web app; the deployment is checked (build number and revision).
-9. **Record.** KNOWN-ISSUES.md entries opened or closed by the change carry the pull request number: a new entry goes into §1 Open, a fixed or closed one moves to §2 Fixed.
+8. **Merge and release.** Squash-merge to `main`; CI's release commit sets the version, writes the release-notes entry and regenerates the generated documents (CI-11). CI then tags and releases it, publishes the desktop installers (`desktop-latest`, with SHA-256 sums and `latest.json`) and deploys the web app. Check the deployment: build number and revision.
+9. **Record.** KNOWN-ISSUES.md entries opened or closed by the change carry the pull request number: a new entry goes into §1 Open, a fixed or closed one moves to FIXED-ISSUES.md.
 
 **Agent team.** When the change is built with Claude Code, the steps above are split between eight agents defined in `.claude/agents/`, each owning its documents or code so that no two agents edit the same file:
 
@@ -73,25 +73,25 @@ Every change — feature, fix, dependency update, document correction — follow
 |---|---|---|
 | `requirement-gathering` (lead) | 1, 5 (README), 6, 9; the hand-off brief and the final checklist | REQUIREMENTS-SPECIFICATION.md, README.md, KNOWN-ISSUES.md |
 | `settings` | 3 for the Settings area | connections, presets, PAT handling, Git setup, access roles, periods, Feature setup, streams |
-| `export` | 3 for exports | CSV, backups, Git snapshots, Windchill exports, Monthly pack .pptx |
+| `export` | 3 for exports | CSV, backups, view data in Git, Windchill exports, Monthly pack .pptx |
 | `test-protocol` | 4 (cases) | TEST-PLAN.md (§6, §7, use cases), UAT-PLAN.md, VERIFICATION-PLAN.md |
 | `automation-testing` | 4 (tests), 6 | tests/*.test.mjs, e2e/*.e2e.mjs, their SOFTWARE-COMPONENTS rows |
 | `dfmea` | 2 (design risk) | DFMEA.md |
 | `security` | 2 (threats), review | SECURITY-ASSESSMENT.md |
 | `ui-uniformity` | 3 for the look and feel | Brings pages and components in line with [UI-STANDARDS.md](UI-STANDARDS.md), one area at a time (markup, shared blocks, CSS), without changing behaviour |
 
-**Independent review team.** Apart from the change team, seven read-only agents review the code itself, independently and without trusting its comments or documents: `review-lead` plans module slices and merges the findings, and six reviewers each take one role — `review-developer` (correctness of every function), `review-tester` (what no test proves), `review-peer` (maintainability), `review-code` (standards, security, performance), `review-uiux` (accessibility, usability, UI defaults and uniformity against [UI-STANDARDS.md](UI-STANDARDS.md)) and `review-defaults` (every default value and behaviour). They edit nothing; the lead writes the report to `docs/reviews/<date>-independent-review.md`, with every finding categorised as Bug, Open Item, Future Item, Improvement or Weak Design. Method, finding format and rules: [reviews/README.md](reviews/README.md). Findings that are accepted become KNOWN-ISSUES.md entries or backlog items through the change team.
+**Independent review team.** Apart from the change team, seven read-only agents review the code itself, independently and without trusting its comments or documents: `review-lead` plans module slices and merges the findings. Six reviewers each take one role: `review-developer` (correctness of every function), `review-tester` (what no test proves), `review-peer` (maintainability), `review-code` (standards, security, performance), `review-uiux` (accessibility, usability, UI defaults and uniformity against [UI-STANDARDS.md](UI-STANDARDS.md)) and `review-defaults` (every default value and behaviour). They edit nothing; the lead writes the report to `docs/reviews/<date>-independent-review.md`, with every finding categorised as Bug, Open Item, Future Item, Improvement or Weak Design. Method, finding format and rules: [reviews/README.md](reviews/README.md). Findings that are accepted become KNOWN-ISSUES.md entries or backlog items through the change team.
 
-**UI design skills.** UI work by any agent or model is built with the skills in `.claude/skills/` (CI-13): `ui-design-system` routes to one skill per kind of component of [UI-STANDARDS.md](UI-STANDARDS.md) — page layout, panels, forms, pop-ups, drawers, tables, buttons, tabs and filters, messages, KPI tiles and charts, Release pages, colours and type, UI defaults — each naming the shared building blocks, a copy-ready pattern, what not to do and a checklist, so that two agents given the same request write the same markup. The standard stays the rule book: a skill only says how to apply it, and a change to a rule goes to the standard first. `tests/ui-skills.test.mjs` fails when a skill names a building block that does not exist, so a renamed component and its skill change together. `tests/ui-lint.test.mjs` (CI-16) fails when a source file gains a `window.confirm`, `h4`, hex colour, inline `style` or off-scale font size over its recorded baseline, which may only go down — so the rules hold for every agent, whether or not it reads the skills. [HANDOVER.md](HANDOVER.md) tells a new owner what to set up again.
+**UI design skills.** UI work by any agent or model is built with the skills in `.claude/skills/` (CI-13): `ui-design-system` routes to one skill per kind of component of [UI-STANDARDS.md](UI-STANDARDS.md). Each skill names the shared building blocks and gives a copy-ready pattern, what not to do and a checklist. So two agents given the same request write the same markup. The standard stays the rule book: a skill only says how to apply it, and a change to a rule goes to the standard first. `tests/ui-skills.test.mjs` fails when a skill names a building block that does not exist, so a renamed component and its skill change together. `tests/ui-lint.test.mjs` (CI-16) fails when a source file gains a `window.confirm`, `h4`, hex colour, inline `style` or off-scale font size over its recorded baseline, which may only go down — so the rules hold for every agent, whether or not it reads the skills. [HANDOVER.md](HANDOVER.md) tells a new owner what to set up again.
 
 Other coding agents (e.g. Codex) follow the same rules through `AGENTS.md`, which points to CLAUDE.md, reads these roles as checklists, and keeps one agent per branch and pull request.
 
-The lead starts a change that adds or changes requirement rows, a write path, a trust boundary or an import / export format: it writes the requirement rows and a hand-off brief naming the specialists and what each must do, and lists open questions for the user instead of assuming. The main session runs the specialists from the brief (an agent does not start another agent): Settings / Export / UI uniformity (or the main session for other code), then Test Protocol and Automation Testing, then DFMEA and Security, and the lead again for the checklist before the pull request. A smaller change (a fix inside one function, a document correction) may be done by the main session alone, doing each role's part itself; Security still reviews it when it touches a write, credentials or Git storage, a format or a trust boundary. The agents follow CLAUDE.md and the constraints in it; they do not replace the human review of the pull request.
+The lead starts a change that adds or changes requirement rows, a write path, a trust boundary or an import / export format. It writes the requirement rows and a hand-off brief that names the specialists and what each must do. It lists open questions for the user instead of assuming. The main session runs the specialists from the brief (an agent does not start another agent): first Settings, Export or UI uniformity (the main session for other code), then Test Protocol and Automation Testing, then DFMEA and Security. The lead runs the checklist before the pull request. A smaller change (a fix inside one function, a document correction) may be done by the main session alone, doing each role's part itself; Security still reviews it when it touches a write, credentials or Git storage, a format or a trust boundary. The agents follow CLAUDE.md and the constraints in it; they do not replace the human review of the pull request.
 
 
-### 4.1 Ruflo (agent tooling) — removed
+### 4.1 Third-party agent tools
 
-*(Removed 19 Dec 2026, product owner: "Remove Ruflo from repo".)* Ruflo 3.88.0 was set up in v22.4.1 (its agents, skills, commands and helper scripts under `.claude/`, hooks in `.claude/settings.json`, `.claude-flow/` and the MCP server in `.mcp.json`); all of it is removed again. Bringing a third-party agent tool into the repository needs the product owner's decision first, then a pull request of its own with a SECURITY-ASSESSMENT row and a change note.
+A third-party agent tool in the repository needs the product owner's decision first. It then gets a pull request of its own, with a row in SECURITY-ASSESSMENT.md and a change note.
 
 ## 5. Verification strategy
 
@@ -118,7 +118,7 @@ The CSA guidance asks for a **risk-based** choice of assurance activities, for u
 
 ## 7. Risk management file
 
-The risk management file consists of DFMEA.md (design failure modes with severity, occurrence, detection, controls and residual ratings) and SECURITY-ASSESSMENT.md §3–4 (threats, likelihood, impact, mitigations, residual risk), both traced to the requirements and test cases through the mitigation and control columns, plus KNOWN-ISSUES.md for the accepted residual risks and their decisions. Risk acceptability: no high residual risk; medium residual risks need the product owner's written acceptance in KNOWN-ISSUES.md.
+The risk management file has three parts. DFMEA.md holds the design failure modes with their ratings and controls. SECURITY-ASSESSMENT.md §3–4 holds the threats, mitigations and residual risk. Both trace to the requirements and test cases. KNOWN-ISSUES.md holds the accepted residual risks and their decisions. Risk acceptability: no high residual risk; medium residual risks need the product owner's written acceptance in KNOWN-ISSUES.md.
 
 ## 8. Configuration management
 
@@ -128,11 +128,11 @@ The full plan is [CONFIGURATION-MANAGEMENT.md](CONFIGURATION-MANAGEMENT.md); the
 - **Identification:** semantic version `x.y.z` in `package.json`, set by CI from each pull request's change note in `docs/changes/`, with its release-notes entry, in the release commit after the merge (CI-09, CI-11; `scripts/release-changes.mjs`, checked by `scripts/verify-version.mjs`, `tests/release-notes.test.mjs` and `tests/release-changes.test.mjs`), CI build number and Git revision in `build-info.json`, in the app footer and in the Force Update dialog; `latest.json` carries the build number per platform.
 - **Dependencies:** `pnpm-lock.yaml` pins every package; CI installs with `--frozen-lockfile`; updates come through the daily check as pull requests.
 - **Releases:** `desktop-latest` (installers, SHA256SUMS, `latest.json`; each installer updated only where its variable `BUILD_WINDOWS_INSTALLER` or `BUILD_MACOS_INSTALLER` is `true`, CI-14) and tagged releases `vX.Y.Z`, created by CI on the release commit of every version merged to main (CI-10, CI-11); GitHub Pages for the web app.
-- **Documents:** in `docs/`, versioned with the code, bundled into the build, shown on the Documentation page; the traceability matrix is generated and checked.
+- **Documents:** in `docs/`, versioned with the code, bundled into the build, shown on the Tool Documentation page; the traceability matrix is generated and checked.
 
 ## 9. Problem resolution
 
-Problems are recorded in KNOWN-ISSUES.md: **KB** known bugs (behaviour against a requirement in force), **OI** open issues (as-built behaviour needing a decision), **LIM** accepted limitations. Each entry has severity (TEST-PLAN.md §5 scale), status and the affected requirements; the register has two parts, **§1 Open** (open and accepted entries) and **§2 Fixed** (fixed, closed, retired or resolved entries), each with one table per kind and a count line at the top. A new entry is added to §1 with the next free ID; a fix is a pull request that references the entry and moves the row, with its ID and its Status naming the closing pull request, to the same kind's table in §2. An accepted entry stays in §1. No row is deleted. A LIM row is added only for a limitation a user can hit; a note on what a function does not do goes in the requirement text or in TECHNICAL-DESIGN.md. Security findings from assessments (PT-NN) are entered as KB rows when they are bugs and as risks (R-NN) when they are hardening actions. UAT defects follow the UAT feedback record and are entered here when confirmed.
+Problems are recorded in KNOWN-ISSUES.md: **KB** known bugs (behaviour against a requirement in force), **OI** open issues (as-built behaviour needing a decision), **LIM** accepted limitations. Each entry has severity (TEST-PLAN.md §5 scale), status and the affected requirements; KNOWN-ISSUES.md §1 holds the open and accepted entries and FIXED-ISSUES.md the fixed, closed, retired or resolved ones, each with one table per kind; the count of both is at the top of KNOWN-ISSUES.md. A new entry is added to §1 with the next free ID; a fix is a pull request that references the entry and moves the row, with its ID and its Status naming the closing pull request, to the same kind's table in FIXED-ISSUES.md. An accepted entry stays in §1. No row is deleted. A LIM row is added only for a limitation a user can hit; a note on what a function does not do goes in the requirement text or in TECHNICAL-DESIGN.md. Security findings from assessments (PT-NN) are entered as KB rows when they are bugs and as risks (R-NN) when they are hardening actions. UAT defects follow the UAT feedback record and are entered here when confirmed.
 
 ## 10. Training and competence
 
@@ -164,7 +164,7 @@ Product owner's decision, 18 Dec 2026: "Write documents in Simple English. Preci
 
 ### 12.2 Where each document belongs
 
-The documents follow the V-model and the design-control elements of ISO 13485. [VALIDATION-PACKAGE.md](VALIDATION-PACKAGE.md) §1.1 shows the map. The Documentation page groups the documents by the same phases (DOC-17).
+The documents follow the V-model and the design-control elements of ISO 13485. [VALIDATION-PACKAGE.md](VALIDATION-PACKAGE.md) §1.1 shows the map. The Tool Documentation page groups the documents by the same phases (DOC-17).
 
 | Phase | Documents | Design-control element | What the text holds |
 |---|---|---|---|
@@ -174,7 +174,7 @@ The documents follow the V-model and the design-control elements of ISO 13485. [
 | 4 Design outputs | [TECHNICAL-DESIGN](TECHNICAL-DESIGN.md), SOFTWARE-COMPONENTS, SWBOM, azure-devops-connection | Design outputs | How the app does it: labels, exact wording, layout, error texts, file formats, algorithms, code names. Each detail sits under its requirement ID. |
 | 5 Verification | VERIFICATION-PLAN, TEST-PLAN, TRACEABILITY-MATRIX, CODE-REVIEW-BACKLOG | Design verification and design review | Test cases as steps and expected results that a tester can see. |
 | 6 Validation | UAT-PLAN | Design validation | What the users do, and what they must see, to accept the app. |
-| 7 Release and transfer | RELEASE-NOTES, KNOWN-ISSUES, QUICK-START, USER-GUIDE, README | Design transfer and design changes | What a person can do, and where to find it in the app. What changed in each version. What is still open. |
+| 7 Release and transfer | RELEASE-NOTES, KNOWN-ISSUES, FIXED-ISSUES, QUICK-START, USER-GUIDE, README | Design transfer and design changes | What a person can do, and where to find it in the app. What changed in each version. What is still open. |
 
 ### 12.3 Requirement rows
 

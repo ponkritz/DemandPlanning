@@ -109,7 +109,7 @@ async function openDp(page, fetch = false) {
   await page.locator('.sidebar nav button').filter({ hasText: /(^|[^A-Za-z])Digital Platform$/ }).first().click()
   await page.locator('.page-loading').waitFor({ state: 'detached' })
   if (fetch) await page.getByRole('button', { name: /^(Fetch|Refresh) from Azure$/ }).first().click()
-  await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'All months' }).click()
+  await page.getByLabel('Period', { exact: true }).selectOption('all')
   const table = page.locator('.panel', { has: page.locator('h2', { hasText: /^Releases/ }) }).first()
   const row = table.locator('tbody tr', { hasText: 'Viewer' }).first()
   await row.waitFor()

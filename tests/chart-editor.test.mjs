@@ -53,8 +53,10 @@ test('CHT-72: an error belongs to its tab — the filters to Filters, the rest o
 test('CHT-70, CHT-73: both chart pop-ups use the one tab component — a tablist with the arrow keys — the preview beside it and the buttons under it (TC-CHT-58)', () => {
   const tabs = read('src/components/EditorTabs.tsx')
   assert.match(tabs, /role="tablist"/)
-  assert.match(tabs, /ArrowRight/)
-  assert.match(tabs, /ArrowLeft/)
+  const keys = read('src/tabKeys.ts')
+  assert.match(tabs, /moveTab\(/)
+  assert.match(keys, /ArrowRight/)
+  assert.match(keys, /ArrowLeft/)
   assert.match(tabs, /tabIndex=\{active \? 0 : -1\}/, 'one tab in the Tab order')
   for (const file of ['src/pages/OnDemandInsights.tsx', 'src/components/DashboardBlocks.tsx']) {
     const source = read(file)

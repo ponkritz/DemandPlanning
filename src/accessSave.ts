@@ -1,4 +1,5 @@
-import { accessChangeProblem, accessFile, type AccessPolicy } from './access.ts'
+import { accessChangeProblem, accessFile, type AccessPolicy, type Action } from './access.ts'
+import { partRights, type PlanningPart } from './planningSplit.ts'
 
 // CON-131, CON-132 (AR-002, AR-003): the one way access.json is saved. Every writer (Role rights, the People drawer, the
 // bulk Set access role…, Access for emails not in Azure DevOps) saves through useAccess.save → the People and access
@@ -28,6 +29,12 @@ export function setTableFormulasGuard(allowed: boolean) { tableFormulasAllowed =
 export const tableFormulasBlockedText = 'Not saved: only people with “Table, chart and page defaults” can change the Formula columns of the tables. Nothing was changed in Git.'
 export function assertCanChangeTableFormulas() { if (!tableFormulasAllowed) throw new Error(tableFormulasBlockedText) }
 
+// PSN-05: a monthly snapshot of Pulse Check is written and its pages are chosen only by who has pulse.snapshot, never in
+// View as; useAccess sets it, fail closed until a policy is loaded.
+let snapshotsAllowed = false
+export function setPulseSnapshotsGuard(allowed: boolean) { snapshotsAllowed = allowed }
+export function assertCanSavePulseSnapshot() { if (!snapshotsAllowed) throw new Error('Not saved: only people with “Pulse Check: save the monthly snapshot and choose its pages” can do this. Nothing was changed in Git.') }
+
 // BRD-02, BRD-11: the broadcasts (broadcasts.json) are written only while the viewer may manage them (broadcast.manage),
 // never in View as; useAccess sets it, fail closed until a policy is loaded.
 let broadcastsAllowed = false
@@ -36,10 +43,34 @@ export function setBroadcastsGuard(allowed: boolean) { broadcastsAllowed = allow
 let broadcastDoneAllowed = false
 export function setBroadcastDoneGuard(allowed: boolean) { broadcastDoneAllowed = allowed }
 export function assertCanMarkBroadcastDone() { if (!broadcastDoneAllowed) throw new Error('Not saved: in View as nothing is saved to Git.') }
-export function assertCanManageBroadcasts() { if (!broadcastsAllowed) throw new Error('Not saved: only people with “Broadcasts: add, end and remove notices shown to the team” can change the broadcasts. Nothing was changed in Git.') }
+export function assertCanManageBroadcasts() { if (!broadcastsAllowed) throw new Error('Not saved: only people with “Reminders: add, end and remove reminders shown to the team” can change the reminders. Nothing was changed in Git.') }
 
 // MOV-02: app-location.json (where the app has moved) is written only by the Tool Owner ("Manage pages and menu groups"),
 // never in View as.
 let appLocationAllowed = false
 export function setAppLocationGuard(allowed: boolean) { appLocationAllowed = allowed }
 export function assertCanSetAppLocation() { if (!appLocationAllowed) throw new Error('Not saved: only the Tool Owner (“Manage pages and menu groups”) sets where the app has moved. Nothing was changed.') }
+
+// GIT-69 (PT-26): Save to Git writes a part of the shared planning data only for who may change it on its Admin page
+// (planningSplit.ts partRights), never in View as; useAccess sets the rights, fail closed until a policy is loaded.
+let mayDo: (action: Action) => boolean = () => false
+export function setPlanningRights(may: ((action: Action) => boolean) | null) { mayDo = may ?? (() => false) }
+export const maySavePart = (part: PlanningPart) => partRights[part].some((action) => mayDo(action))
+
+// CON-267 (M06-009): the shared Windchill exports (windchill-data/, windchill-analysis/) are imported, set up and written
+// only with windchill.import, never in View as; useAccess sets it, fail closed.
+let windchillAllowed = false
+export function setWindchillGuard(allowed: boolean) { windchillAllowed = allowed }
+export const mayImportWindchill = () => windchillAllowed
+export const windchillBlockedText = 'Not saved: only people with “Import Windchill exports” can import an export or change how it is read. Nothing was changed.'
+export function assertCanImportWindchill() { if (!windchillAllowed) throw new Error(windchillBlockedText) }
+
+// CON-269: the shared Feature setup, Epic setup and role starter views are written only with the right of their page, never
+// in View as; useAccess sets the rights, fail closed until a policy is loaded.
+let maySetup: (action: Action) => boolean = () => false
+export function setSharedSetupRights(may: ((action: Action) => boolean) | null) { maySetup = may ?? (() => false) }
+export const sharedSetupBlockedText = (what: string) => `Not saved: your role may not change ${what}. Nothing was changed in Git.`
+function assertAny(actions: Action[], what: string) { if (!actions.some((action) => maySetup(action))) throw new Error(sharedSetupBlockedText(what)) }
+export const assertCanWriteFeatureSetup = () => assertAny(['setup.feature'], 'the shared Feature setup')
+export const assertCanWriteEpicSetup = () => assertAny(['setup.epic', 'setup.values'], 'the Epic setup')
+export const assertCanWriteRoleStarters = () => assertAny(['storage.shared'], 'the starter views of the roles')

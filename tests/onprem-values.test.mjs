@@ -11,5 +11,7 @@ test('On-prem field drop-down: the distinct values of the field across the fetch
   assert.equal(onPremValues(sources, 'custom.PROGRAM'), onPremValues(sources, 'Custom.Program'), 'the field name in any case, worked out once')
   assert.deepEqual(onPremValues(sources, 'Custom.Nothing'), [])
   assert.deepEqual(onPremValues(sources, ' '), [])
+  const many = (from) => ({ items: Array.from({ length: 400 }, (_, at) => ({ fields: { 'Custom.Program': `P${from + at}` } })) })
+  assert.equal(onPremValues([many(0), many(400), many(800)], 'Custom.Program').length, 500, 'at most 500 values over all sources')
   assert.deepEqual(onPremValues([], 'Custom.Program'), [], 'nothing fetched: no values (the field stays a text box)')
 })

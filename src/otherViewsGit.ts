@@ -1,5 +1,6 @@
 import { GitConflictError, readTextFile, siblingConfig, writeTextFile, type Fetch, type GitConfig, gitFetch } from './gitStorage.ts'
 import { retryTransient } from './gitSaveQueue.ts'
+import { commitFiles } from './gitTrees.ts'
 import { parseViews, serializeViews, viewsFile } from './viewDefinitions.ts'
 import { assignOtherView, mergeOwnOtherViews, migrateOtherViews, otherViewsPath, parseOwnOtherViews, parseUnassigned, serializeOwnOtherViews, serializeUnassigned, unassignedOtherViewsPath, type OtherView } from './otherViews.ts'
 import type { AzureConnectionProfileSummary } from './azureCredentials.ts'
@@ -64,20 +65,24 @@ export async function saveOwnOtherViewsInGit(config: GitConfig, token: string, e
   }, target.path)
 }
 
-// CON-122: an admin assigns an unassigned view to a person — first into the person's file (so a failure part-way never
-// loses the view; assigning again finds it there), then out of the unassigned list with its id recorded as assigned.
+// CON-122: an admin assigns an unassigned view to a person: into the person's file and out of the unassigned list, with
+// its id recorded as assigned.
 export async function assignOtherViewInGit(config: GitConfig, token: string, id: string, email: string, by: string, fetchImpl: Fetch = gitFetch, now = new Date()) {
   const path = otherViewsPath(email)
   if (!path) throw new Error('Enter the work email of the person to assign the view to.')
-  const listTarget = siblingConfig(config, unassignedOtherViewsPath), ownerTarget = siblingConfig(config, path)
   const at = now.toISOString()
-  return withConflictRetry(async () => {
-    const list = await readTextFile(listTarget, token, fetchImpl)
-    const owner = await readTextFile(ownerTarget, token, fetchImpl)
+  let view: OtherView | undefined
+  // Both files in one commit made on the version read (M02-021): of two admins assigning the view at once the second
+  // reads the first one's commit and is refused, with nothing written.
+  await commitFiles(config, token, async (commit) => {
+    const read = (name: string) => readTextFile({ ...siblingConfig(config, name), branch: commit }, token, fetchImpl)
+    const [list, owner] = [await read(unassignedOtherViewsPath), await read(path)]
     const step = assignOtherView(parseUnassigned(list.text), parseOwnOtherViews(owner.text, email), id, email, by, at)
-    const name = step.view.viewName || step.view.reason
-    await writeTextFile(ownerTarget, token, serializeOwnOtherViews(email, step.owner), owner.sha, `Assign Other view ${name} to ${email}`, fetchImpl)
-    await writeTextFile(listTarget, token, serializeUnassigned(step.unassigned), list.sha, `Assign Other view ${name} to ${email}`, fetchImpl)
-    return { view: step.view, paths: [ownerTarget.path, listTarget.path] }
-  }, listTarget.path)
+    view = step.view
+    return {
+      files: { [siblingConfig(config, path).path]: serializeOwnOtherViews(email, step.owner), [siblingConfig(config, unassignedOtherViewsPath).path]: serializeUnassigned(step.unassigned) },
+      message: `Assign Other view ${step.view.viewName || step.view.reason} to ${email}`,
+    }
+  }, fetchImpl)
+  return { view: view!, paths: [siblingConfig(config, path).path, siblingConfig(config, unassignedOtherViewsPath).path] }
 }

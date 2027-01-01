@@ -1,7 +1,7 @@
-import { normalizeBaseUrl, type AzureConfig } from './azureClient.ts'
+import { isCloudBase, normalizeBaseUrl, type AzureConfig } from './azureClient.ts'
 
 // Credentials intentionally live outside AppState, exports, sync payloads and audit records.
-const legacyKey = (config: AzureConfig) => `demand-planning-azure-pat:${encodeURIComponent(config.organization.toLowerCase())}:${encodeURIComponent(config.project.toLowerCase())}`
+const legacyKey = (config: AzureConfig) => `demand-planning-azure-pat:${encodeURIComponent(config.organization.toLowerCase())}:${encodeURIComponent(config.project.toLowerCase())}${config.baseUrl && !isCloudBase(config.baseUrl) ? `:${encodeURIComponent(normalizeBaseUrl(config.baseUrl).toLowerCase())}` : ''}`
 // What a connection's data is used for: the Time Writing backlog (read & write), a stream's release documents,
 // a document source such as Vault (read only, for document counts), reference data that is only fetched and listed, or a
 // read-only backlog view shown as its own tab on the Backlogs page.

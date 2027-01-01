@@ -45,7 +45,7 @@ test('PGB-42: two saves merge — a tab each person added stays, a removal and a
   assert.deepEqual(merged.owners, ['sam@example.com'], 'Ada removed by them, Sam added by me')
   const removed = file({ teamcapacity: { owners: ['ada@example.com'], tabs: [] } })
   assert.deepEqual(parseBuiltinTabs(mergeBuiltinTabsText(base, removed, base, true)).pages, { teamcapacity: { owners: ['ada@example.com'], tabs: [] } }, 'a removed tab stays removed')
-  assert.equal(mergeBuiltinTabsText(base, 'not json', theirs, true), 'not json', 'a save the merge cannot read is kept as written')
+  assert.throws(() => mergeBuiltinTabsText(base, theirs, 'not json', true), /cannot be read by this version of the app, so it was not written over/, 'GIT-70: an unreadable file in Git is never written over')
   // The same tab merge as a page file's (PGB-37): without a base both sides' tabs stay.
   assert.deepEqual(mergePageTabs(null, [{ id: 'a', name: 'A' }], [{ id: 'b', name: 'B' }], true), [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }])
 })

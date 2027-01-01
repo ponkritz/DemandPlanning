@@ -4,7 +4,7 @@ import { openPage, startApp } from './helpers.mjs'
 
 // HLP-01…HLP-10 (TC-HLP-07, TC-HLP-08, UAT): Ask the app in the top bar opens a drawer that answers from the documents
 // of this build, in the browser — a User guide passage as plain text with where it comes from, "Go to … →" to the page it
-// names and "Open in Documentation →" at its section; a question the documents do not answer says so. No request
+// names and "Open in Tool Documentation →" at its section; a question the documents do not answer says so. No request
 // leaves the page for an answer. Synthetic data only; every step waits for what it needs, never for a time.
 let app
 before(async () => { app = await startApp() })
@@ -25,7 +25,7 @@ async function ask(drawer, question) {
   return drawer.locator('.ask-turn').first()
 }
 
-test('TC-HLP-07: "how do I add a broadcast" answers with a User guide passage as text, and Go to … → opens Settings → Pages & reports → Broadcasts; nonsense says nothing matches', async () => {
+test('TC-HLP-07: "how do I add a reminder" answers with a User guide passage as text, and Go to … → opens Settings → Pages & reports → Reminders; nonsense says nothing matches', async () => {
   const { page, context, errors } = await openPage(app, { roles: true })
   const outside = []
   page.on('request', (request) => { if (!request.url().startsWith(app.url)) outside.push(request.url()) })
@@ -34,12 +34,12 @@ test('TC-HLP-07: "how do I add a broadcast" answers with a User guide passage as
   assert.equal(await drawer.getByRole('textbox', { name: 'Your question' }).evaluate((element) => element === document.activeElement), true)
   await drawer.getByRole('button', { name: 'What can I do here?' }).waitFor()
 
-  const turn = await ask(drawer, 'how do I add a broadcast')
-  assert.match(await turn.locator('.ask-question').innerText(), /You asked:\s+how do I add a broadcast/)
+  const turn = await ask(drawer, 'how do I add a reminder')
+  assert.match(await turn.locator('.ask-question').innerText(), /You asked:\s+how do I add a reminder/)
   const first = turn.locator('.ask-passage').first()
-  assert.match(await first.locator('.ask-source').innerText(), /^User guide › Admin › Broadcasts/, 'HLP-04: the User guide\'s how-to first, not its release history')
+  assert.match(await first.locator('.ask-source').innerText(), /^User guide › Admin › Reminders/, 'HLP-04: the User guide\'s how-to first, not its release history')
   const passage = await first.locator('.ask-text').innerText()
-  assert.match(passage, /Add broadcast/)
+  assert.match(passage, /Add reminder/)
   assert.doesNotMatch(passage, /\*\*|\[BRD-\d+\]\(|<\/?[a-z]+>/, 'HLP-06: plain text, no Markdown or HTML')
   assert.equal(await first.locator('.ask-text *').count(), 0, 'the passage is one text node, nothing rendered from the document')
   // HLP-06: one passage, short (its lead line and steps); Show all gives the whole passage; the others behind More answers.
@@ -51,13 +51,13 @@ test('TC-HLP-07: "how do I add a broadcast" answers with a User guide passage as
   await turn.getByRole('button', { name: 'More answers (2)' }).click()
   await turn.locator('.ask-passage').nth(2).waitFor()
   assert.equal(await turn.locator('.ask-passage').count(), 3, 'at most three passages')
-  assert.equal(await first.getByRole('button', { name: 'Open in Documentation →' }).count(), 1)
+  assert.equal(await first.getByRole('button', { name: 'Open in Tool Documentation →' }).count(), 1)
 
   // HLP-05: Go to … → closes the drawer and opens the Settings page and its section the passage names.
-  await first.getByRole('button', { name: 'List broadcasts' }).click()
+  await first.getByRole('button', { name: 'List reminders' }).click()
   await drawer.waitFor({ state: 'detached' })
   await page.locator('header.topbar h1', { hasText: 'Pages & reports' }).waitFor()
-  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Broadcasts', exact: true, selected: true }).waitFor()
+  await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Reminders', exact: true, selected: true }).waitFor()
 
   // HLP-08: a question the documents do not answer.
   const again = await askPanel(page)
@@ -72,14 +72,14 @@ test('TC-HLP-07: "how do I add a broadcast" answers with a User guide passage as
   await context.close()
 })
 
-test('TC-HLP-08: "What can the app do?" lists the README areas; Open in Documentation → opens the User guide at the passage\'s section', async () => {
+test('TC-HLP-08: "What can the app do?" lists the README areas; Open in Tool Documentation → opens the User guide at the passage\'s section', async () => {
   const { page, context, errors } = await openPage(app, { roles: true })
   const drawer = await askPanel(page)
   const capabilities = await ask(drawer, 'What can the app do?')
   const features = capabilities.locator('.ask-features li')
   await features.first().waitFor()
   assert.ok(await features.count() >= 10, 'the README areas')
-  assert.equal(await features.filter({ hasText: /^Broadcasts$/ }).count(), 1)
+  assert.equal(await features.filter({ hasText: /^Reminders$/ }).count(), 1)
   assert.match(await capabilities.locator('.ask-source').first().innerText(), /^User guide › .*What the app is for$/)
 
   const where = await ask(drawer, 'where do I find Backlog Health')
@@ -92,7 +92,7 @@ test('TC-HLP-08: "What can the app do?" lists the README areas; Open in Document
   const src = await picture.evaluate((element) => element.currentSrc || element.src)
   assert.ok(src.startsWith('data:') || new URL(src).origin === new URL(app.url).origin, `served by the app itself: ${src.slice(0, 60)}`)
   assert.equal(await first.locator('a.ask-image').getAttribute('target'), '_blank')
-  await first.getByRole('button', { name: 'Open in Documentation →' }).click()
+  await first.getByRole('button', { name: 'Open in Tool Documentation →' }).click()
   await drawer.waitFor({ state: 'detached' })
   await page.locator('.section-index-item[aria-current]', { hasText: 'User guide' }).waitFor()
   // HLP-06: the section is scrolled into view (its heading in the window).
@@ -121,7 +121,7 @@ test('TC-HLP-12: page help and follow-ups work offline', async () => {
   } finally { await context.close() }
 })
 
-test('TC-HLP-15: page capabilities open a setting and a broadcast draft without writable storage', async () => {
+test('TC-HLP-15: page capabilities open a setting and a reminder draft without writable storage', async () => {
   const { page, context, errors } = await openPage(app, { roles: true })
   try {
     const capacity = await ask(await askPanel(page), 'Edit funded hours per day')
@@ -135,11 +135,11 @@ test('TC-HLP-15: page capabilities open a setting and a broadcast draft without 
     const list = page.getByRole('dialog', { name: 'New team list' })
     await list.getByRole('button', { name: 'Cancel' }).click()
     await list.waitFor({ state: 'detached' })
-    const broadcast = await ask(await askPanel(page), 'Add broadcast')
-    await broadcast.getByRole('button', { name: /Add broadcast/ }).click()
-    const draft = page.getByRole('dialog', { name: 'Add a broadcast' })
+    const broadcast = await ask(await askPanel(page), 'Add reminder')
+    await broadcast.getByRole('button', { name: /Add reminder/ }).click()
+    const draft = page.getByRole('dialog', { name: 'Add a reminder' })
     await draft.getByRole('textbox', { name: 'Message' }).fill('Local draft')
-    assert.ok(await draft.getByRole('button', { name: 'Add broadcast', exact: true }).isDisabled())
+    assert.ok(await draft.getByRole('button', { name: 'Add reminder', exact: true }).isDisabled())
     await draft.getByRole('button', { name: 'Cancel' }).click()
     assert.deepEqual(errors, [])
   } finally { await context.close() }
@@ -203,12 +203,12 @@ test('TC-HLP-22: a comparison shows both concepts; a misspelled word is read as 
   page.on('request', (request) => { if (!request.url().startsWith(app.url)) outside.push(request.url()) })
   try {
     const drawer = await askPanel(page)
-    const both = await ask(drawer, 'difference between Team overview and Team Capacity')
-    assert.deepEqual(await both.getByRole('heading', { level: 3 }).allInnerTexts(), ['Team overview concept', 'Team Capacity concept'], 'HLP-19: both sides shown')
+    const both = await ask(drawer, 'difference between Pulse Check and Team Capacity')
+    assert.deepEqual(await both.getByRole('heading', { level: 3 }).allInnerTexts(), ['Pulse Check concept', 'Team Capacity concept'], 'HLP-19: both sides shown')
     assert.equal(await both.getByRole('button', { name: /More answers/ }).count(), 0)
-    const typo = await ask(drawer, 'how do I add a brodcast')
-    await typo.getByText('Read as: how do I add a broadcast').waitFor()
-    assert.match(await typo.locator('.ask-source').first().innerText(), /^User guide › Admin › Broadcasts/)
+    const typo = await ask(drawer, 'how do I add a remider')
+    await typo.getByText('Read as: how do I add a reminder').waitFor()
+    assert.match(await typo.locator('.ask-source').first().innerText(), /^User guide › Admin › Reminders/)
     const first = await ask(drawer, 'what is Pulse Check')
     const next = first.getByRole('group', { name: 'Related concepts' }).getByRole('button').first()
     const area = await next.innerText()

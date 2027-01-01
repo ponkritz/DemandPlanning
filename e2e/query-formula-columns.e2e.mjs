@@ -14,7 +14,7 @@ let app
 before(async () => { app = await startApp() })
 after(async () => { await app.stop() })
 
-const query = "SELECT [System.Id], [System.Title], [System.State], [Custom.Hours] FROM WorkItems WHERE [System.WorkItemType] = 'Document'"
+const query = "SELECT [System.Id], [System.Title], [System.State], [Custom.Hours], [Custom.Cost] FROM WorkItems WHERE [System.WorkItemType] = 'Document'"
 const profile = { id: 'labeling', url: 'https://dev.azure.com/example/Labeling', reason: 'Labeling', viewName: 'Labeling', role: 'release-source', showInMenu: true, query, token: '' }
 const setup = (profiles) => {
   localStorage.setItem('demand-planning-git-storage-v1', JSON.stringify({ owner: 'example', repo: 'storage', branch: 'main', path: 'planning-data.json' }))
@@ -36,7 +36,7 @@ async function mock(context, files, role) {
     const json = (body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) })
     if (url.pathname.endsWith('/_apis/wit/wiql')) { const body = JSON.parse(request.postData() ?? '{}').query ?? ''; return json({ workItems: /\[System\.Id\] > 0\b/.test(body) ? documents.map(({ id }) => ({ id })) : [] }) }
     if (url.pathname.endsWith('/_apis/wit/workitemsbatch')) { const ids = JSON.parse(request.postData() ?? '{}').ids ?? []; return json({ value: documents.filter((entry) => ids.includes(entry.id)) }) }
-    if (url.pathname.endsWith('/_apis/wit/fields')) return json({ value: [{ referenceName: 'Custom.Hours', name: 'Hours', type: 'double' }] })
+    if (url.pathname.endsWith('/_apis/wit/fields')) return json({ value: [{ referenceName: 'Custom.Hours', name: 'Hours', type: 'double' }, { referenceName: 'Custom.Cost', name: 'Cost', type: 'double' }] })
     return json({ value: [] })
   })
   await context.route('https://api.github.com/**', (route) => {
@@ -115,6 +115,9 @@ test('TC-QFC-UAT: as Tool Owner add Formula columns to the Source data table of 
   await dialog.getByRole('button', { name: 'Save to Git' }).click()
   await dialog.getByText(/“Bad”: .*numbers only/).waitFor()
   assert.equal(writes.filter((entry) => entry.path === 'table-formulas.json').length, 0, 'nothing saved while a formula is not valid')
+  // QFC-07: no row has a Cost, and Azure DevOps says the field is a number: the formula is accepted.
+  await dialog.getByLabel('Formula column 2 formula').fill('[Cost] * 2')
+  await dialog.locator('.od-formula-preview').nth(1).getByText(/gives a number/).waitFor()
   await dialog.getByLabel('Formula column 2 name').fill('Shout')
   await dialog.getByLabel('Formula column 2 formula').fill('[Title] & "!"')
   await dialog.getByRole('button', { name: '＋ Add formula column' }).click()

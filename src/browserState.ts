@@ -14,7 +14,14 @@ export const legacyStateKey = 'demand-planning-mvp-v1'
 const databaseName = 'demand-planning-data-v1'
 const storeName = 'snapshots'
 const stateKey = 'current'
-export interface StateRepository { read: () => Promise<unknown>; write: (state: AppState) => Promise<void> }
+export interface StateRepository { read: () => Promise<unknown>; write: (state: AppState) => Promise<void>; keep?: (raw: unknown, key: string) => Promise<void> }
+// STO-11 (M01-022): the saved data was read but is damaged (not JSON, or another shape), so reading it again never helps.
+// raw: what is saved, to download and to keep. A read that failed is not this: Retry may help there.
+export class DamagedStateError extends Error { raw: unknown; constructor(reason: string, raw: unknown) { super(reason); this.raw = raw } }
+const reason = (failure: unknown) => failure instanceof Error ? failure.message : String(failure)
+export const rawText = (raw: unknown) => typeof raw === 'string' ? raw : JSON.stringify(raw, null, 2) ?? ''
+// Starting with empty data: the damaged record is first kept under a key of its own, never overwritten.
+export async function keepDamaged(repository: StateRepository, raw: unknown, now = new Date()) { await repository.keep?.(raw, `unreadable-${now.toISOString()}`) }
 
 const retiredFields = new Set(['people', 'activities', 'efforts', 'baselines', 'releases', 'snapshots', 'masters', 'releasePlans'])
 export function validateBackup(value: unknown): AppState {
@@ -54,13 +61,13 @@ function openDatabase(factory: IDBFactory | undefined): Promise<IDBDatabase> {
 }
 
 export function indexedStateRepository(factory: IDBFactory | undefined = globalThis.indexedDB): StateRepository {
-  async function access(mode: IDBTransactionMode, state?: AppState) {
+  async function access(mode: IDBTransactionMode, state?: unknown, key = stateKey) {
     const db = await openDatabase(factory)
     try {
       return await new Promise<unknown>((resolve, reject) => {
         const transaction = db.transaction(storeName, mode)
         const store = transaction.objectStore(storeName)
-        const request = mode === 'readwrite' ? store.put(state, stateKey) : store.get(stateKey)
+        const request = mode === 'readwrite' ? store.put(state, key) : store.get(key)
         let result: unknown
         request.onsuccess = () => { result = request.result }
         // Request success alone is not a committed save: resolve only after transaction completion.
@@ -70,16 +77,17 @@ export function indexedStateRepository(factory: IDBFactory | undefined = globalT
       })
     } finally { db.close() }
   }
-  return { read: () => access('readonly'), write: async (state) => { await access('readwrite', state) } }
+  return { read: () => access('readonly'), write: async (state) => { await access('readwrite', state) }, keep: async (raw, key) => { await access('readwrite', raw, key) } }
 }
 
 export async function loadBrowserState(repository: StateRepository, legacyStorage: Pick<Storage, 'getItem'>, seed: AppState) {
   // Never fall back to a seed on a failed database read: that could overwrite unread saved data.
   const saved = await repository.read()
-  if (saved !== undefined) return { state: validateBackup(saved), source: 'indexeddb' as const }
+  const checked = (raw: unknown, read: () => unknown) => { try { return validateBackup(read()) } catch (failure) { throw new DamagedStateError(reason(failure), raw) } }
+  if (saved !== undefined) return { state: checked(saved, () => saved), source: 'indexeddb' as const }
   const legacy = legacyStorage.getItem(legacyStateKey)
   if (legacy !== null) {
-    const state = validateBackup(JSON.parse(legacy))
+    const state = checked(legacy, () => JSON.parse(legacy))
     await repository.write(state)
     // Keep the legacy snapshot as a rollback copy; no localStorage.removeItem / clear.
     return { state, source: 'migrated' as const }

@@ -21,7 +21,7 @@ const panel = (page, title) => page.locator('.panel', { has: page.getByRole('hea
 const summary = async (page, title) => Object.fromEntries((await panel(page, title).locator('.settings-summary > div').evaluateAll((rows) => rows.map((row) => [row.querySelector('dt').textContent.trim(), row.querySelector('dd').textContent.trim()]))))
 const margins = (page) => page.evaluate(() => { const main = document.querySelector('.app-shell > main').getBoundingClientRect(); const r = document.querySelector('.app-shell > main > .content').getBoundingClientRect(); return { left: Math.round(r.left - main.left), right: Math.round(main.right - r.right) } })
 
-test('TC-UI-55: Design defaults — a tab per component, Pop-ups as a share of the window with limits, the team page layout and a person\'s own, fixed rules with their Documentation, Reset asks first', async () => {
+test('TC-UI-55: Design defaults — a tab per component, Pop-ups as a share of the window with limits, the team page layout and a person\'s own, fixed rules with their Tool Documentation, Reset asks first', async () => {
   const { page, context, errors } = await openPage(app, { roles: true, width: 1440, height: 1000, scale: shots ? 2 : undefined })
   await page.emulateMedia({ colorScheme: 'light' })
   // The page in the Admin menu, after Pages & reports.
@@ -117,8 +117,8 @@ test('TC-UI-55: Design defaults — a tab per component, Pop-ups as a share of t
   // A fixed rule's link opens its section of UI-STANDARDS in Documentation.
   await adminGroup(page).locator('.nav-items button', { hasText: 'Design defaults' }).click()
   await openTab(page, 'Drawers')
-  await page.getByRole('button', { name: 'Read §4a in Documentation →' }).click()
-  await page.locator('header.topbar h1', { hasText: 'Documentation' }).waitFor()
+  await page.getByRole('button', { name: 'Read §4a in Tool Documentation →' }).click()
+  await page.locator('header.topbar h1', { hasText: 'Tool Documentation' }).waitFor()
   const heading = page.locator('[id="4a-drawers"]')
   await heading.waitFor()
   assert.equal(await text(heading), '4a. Drawers')

@@ -124,6 +124,8 @@ test('DSH-19: a saved query is read by its id with the viewer’s PAT — reads 
   // A tree query: the work items at either end of its links, each once.
   const tree = fakeTransport({ relations: [{ source: null, target: { id: 5 } }, { source: { id: 5 }, target: { id: 6 } }] })
   assert.deepEqual((await readSavedQuery(ref, 'pat', tree.transport)).items.map((item) => item.id), [5, 6])
+  const cut = fakeTransport({ relations: Array.from({ length: maxQueryRows + 1 }, (_, at) => ({ source: { id: 5 }, target: { id: 6 + (at % 3) } })) })
+  assert.equal((await readSavedQuery(ref, 'pat', cut.transport)).more, true, 'a cut list of links is marked, however few work items it names')
   // On premises: the collection URL as base, the collection as organization.
   assert.deepEqual(queryConfig({ server: 'https://tfs.example.com/tfs/DefaultCollection', project: 'DHP' }), { organization: 'DefaultCollection', project: 'DHP', team: 'DHP', baseUrl: 'https://tfs.example.com/tfs/DefaultCollection' })
   // The PAT never appears in a reason.

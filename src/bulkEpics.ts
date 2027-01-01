@@ -2,12 +2,13 @@ import { allStreams, readsLikeDp, streamLabel } from './streams.ts'
 // QV-59: the Epic each stream's bulk Feature creation works under — chosen per user (this browser) over a shared
 // default (the shared settings in Git). No Epic is built in; a stream without either has none, and its Create
 // Features is disabled until one is mapped. The Feature setup of that Epic (personal or shared, CON-63) gives the DoD,
-// release type sets, User Stories and the QE page (DPF-02).
+// release type sets, and User Stories.
 export const bulkStreams = ['DP', 'IOCC', 'Content'] as const
 // STR-25: a copy of Digital Platform (Duplicate stream…) has a bulk creation Epic of its own, kept under its name.
 export type BulkStream = string
 export const dpCopyNames = () => allStreams().filter((stream) => stream.custom && readsLikeDp(stream)).map((stream) => stream.name)
-export const bulkStreamNames = (): string[] => [...bulkStreams, ...dpCopyNames()]
+// An added stream like Interoperability or Content has Create Features too, with a bulk creation Epic of its own.
+export const bulkStreamNames = (): string[] => [...bulkStreams, ...allStreams().filter((stream) => stream.custom && stream.source !== 'windchill' && (readsLikeDp(stream) || stream.rule === 'iocc' || stream.rule === 'title')).map((stream) => stream.name)]
 const notKeys = new Set(['__proto__', 'constructor', 'prototype'])
 export function normalizeBulkEpics(value: unknown): Partial<Record<BulkStream, number>> | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
@@ -29,6 +30,8 @@ export function bulkEpicFor(stream: BulkStream, shared: Partial<Record<BulkStrea
   if (shared?.[stream]) return { epicId: shared[stream], source: 'shared' }
   return { source: 'none' }
 }
+// QV-57: the Epics to match Features in, with the stream's own bulk creation Epics added ([] stays the whole board).
+export const withBulkEpics = (epics: readonly number[], stream: BulkStream, shared?: Partial<Record<BulkStream, number>>, mine?: Partial<Record<BulkStream, number>>): number[] => !epics.length || notKeys.has(stream) ? [...epics] : [...new Set([...epics, shared?.[stream], mine?.[stream]].filter((id): id is number => id != null))]
 // QV-59: why a stream's Create Features is disabled while it has no bulk creation Epic, and where to map it.
 // SET-29: the shared Epics are in Admin → Streams → Bulk creation, next to each person's own (SET-71).
 export const bulkEpicsPlace = 'Admin → Streams → Bulk creation'

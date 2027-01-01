@@ -278,7 +278,7 @@ test('TC-PIR-61: the Scrum Master sets up the meeting presentation (a low-contra
   await shot(file, 'pi-exec-4-trends-spike')
   // Long-running (PIR-85): 220 (open for 400 days; Tools' limit 12 months), not 221 (300 days).
   await go('Long-running Features')
-  assert.match(await text(current(file)), /Not Closed \/ Done and created more than N months ago \(N per Epic, set in PI setup\)/)
+  assert.match(await text(current(file)), /Not finished and created more than N months ago \(N per Epic, set in PI setup\)/)
   assert.match(await text(current(file)), /Assigned To State/)
   assert.match(await text(current(file)), /220 Platform 3\.0 qualification Tools Rita Gomez Active .* 12 months /)
   assert.doesNotMatch(await text(current(file)), /Legacy rig retirement/)

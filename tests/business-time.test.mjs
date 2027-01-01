@@ -7,7 +7,7 @@ import { futureMonthTask, monthKeyNow } from '../src/closeList.ts'
 import { isPastSprint } from '../src/myWork.ts'
 import { actualsLocked, adhocAfterLock, planningLocked, setLockSettings } from '../src/planningLock.ts'
 import { releaseMonth } from '../src/windchillReleases.ts'
-import { closedMonthOf } from '../src/monthlyPack.ts'
+import { closedMonthOf } from '../src/closedOn.ts'
 
 // NAV-51 (owner decision 1, design defaults review): UTC decides every business boundary — the month of a date, the
 // month of new month Tasks, the current Sprint and the lock moment — for every viewer; displayed times stay local.

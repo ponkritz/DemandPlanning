@@ -5,10 +5,14 @@
 // booking them, so a person must not add them again as their own leave. Pure: no DOM, Git or network.
 import type { AzureWorkItem } from './domain'
 import { timeWritingMonth } from './azureInsights.ts'
-import { inScope, profileOf, sharedTimeOf, type CapacitySettings, type Region, type SharedTimeScope } from './capacity.ts'
+import { calendarCovers, calendarDaysFor, type CountedDay } from './holidayCalendar.ts'
+import { itemIndex, parentsOf } from './itemChain.ts'
+import { holidayHours, inScope, profileOf, sharedTimeOf, type CapacitySettings, type Region, type SharedTimeScope } from './capacity.ts'
 
 export interface HolidayEntry { id: number; name: string; hours: number; scope: SharedTimeScope; url: string; holder: string; plan?: number; actual?: number }
-export interface PersonHolidays { region?: Region; holidays: HolidayEntry[]; hours: number; others: number }
+// days: the days of the holiday calendar that count for the person (CAP-132); missed: those before their first or after
+// their last day, which do not.
+export interface PersonHolidays { region?: Region; holidays: HolidayEntry[]; hours: number; others: number; days: CountedDay[]; missed: CountedDay[] }
 
 // The holiday's name: the month Task's title without its month ("December 2026 | Christmas" → "Christmas").
 export const holidayName = (title: string) => title.replace(/^\s*[A-Za-z]+ \d{4}\s*[|:\-–—_]+\s*/, '').replace(/\s*[|:\-–—_]+\s*[A-Za-z]+ \d{4}\s*$/, '').trim() || title.trim()
@@ -17,22 +21,25 @@ export const holidayName = (title: string) => title.replace(/^\s*[A-Za-z]+ \d{4}
 // their region, by name; others — the holidays of the month in other regions (not counted for them). Without a region only
 // the holidays for everyone apply.
 export function holidaysFor(items: readonly AzureWorkItem[], month: string, settings: CapacitySettings, names: readonly string[]): PersonHolidays {
-  const byId = new Map(items.map((item) => [item.id, item]))
-  const chainOf = (task: AzureWorkItem) => { const chain: AzureWorkItem[] = []; let at = task.parentId == null ? undefined : byId.get(task.parentId); for (let guard = 0; at && guard < 8; guard += 1) { chain.push(at); at = at.parentId == null ? undefined : byId.get(at.parentId) } return chain }
-  const region = names.map((name) => profileOf(name, settings)?.region).find(Boolean)
+  const index = itemIndex(items)
+  const profiles = names.map((name) => profileOf(name, settings))
+  const region = profiles.map((profile) => profile?.region).find(Boolean)
   const holidays: HolidayEntry[] = []
   let others = 0
   for (const task of items) {
     if (task.workItemType !== 'Task' || task.state.trim().toLowerCase() === 'removed' || timeWritingMonth(task.title) !== month) continue
-    const chain = chainOf(task), rule = sharedTimeOf(task, chain, settings)
+    const chain = parentsOf(task, index), rule = sharedTimeOf(task, chain, settings)
     if (rule?.kind !== 'holiday') continue
     if (!inScope(rule.scope, region)) { others += 1; continue }
-    // CAP-60: a holiday counts its Completed Work, else its Original Estimate, else one working day.
-    const hours = (task.completedWork ?? 0) || (task.originalEstimate ?? 0) || settings.hoursPerDay
+    if (calendarCovers(settings, month, rule.scope)) continue
+    // CAP-11: a holiday counts its Completed Work (0 too), else its Original Estimate, else one working day.
+    const hours = holidayHours(task, settings.hoursPerDay)
     holidays.push({ id: task.id, name: holidayName(task.title), hours, scope: rule.scope, url: task.url, holder: rule.label || rule.source.title, ...(task.originalEstimate != null ? { plan: task.originalEstimate } : {}), ...(task.completedWork != null ? { actual: task.completedWork } : {}) })
   }
   holidays.sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id)
-  return { ...(region ? { region } : {}), holidays, hours: holidays.reduce((sum, entry) => sum + entry.hours, 0), others }
+  const days = calendarDaysFor(settings, month, region, { joinedOn: profiles.map((profile) => profile?.joinedOn).find(Boolean) ?? (settings.defaultJoinedOn || undefined), leftOn: profiles.map((profile) => profile?.leftOn).find(Boolean) })
+  const missed = calendarDaysFor(settings, month, region, {}).filter((day) => !days.some((entry) => entry.date === day.date))
+  return { ...(region ? { region } : {}), holidays, hours: [...holidays, ...days].reduce((sum, entry) => sum + entry.hours, 0), others, days, missed }
 }
 
 // CAP-76: why the hours of a listed holiday cannot be changed by this person now, or '' when they can. A holiday
@@ -61,6 +68,6 @@ export function holidayHoursOf(text: string): { hours?: number; problem?: string
   const trimmed = text.trim()
   if (!trimmed) return { problem: 'Enter the hours.' }
   const hours = Number(trimmed)
-  if (!Number.isFinite(hours) || hours < 0 || hours > 1000) return { problem: 'Hours must be a number from 0 to 1,000.' }
+  if (!/^(?:\d+\.?\d*|\.\d+)$/.test(trimmed) || hours > 1000) return { problem: 'Hours must be a number from 0 to 1,000.' }
   return { hours: Math.round(hours * 100) / 100 }
 }

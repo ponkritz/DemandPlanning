@@ -39,12 +39,13 @@ export const rulesOf = (settings: { bucketRules?: BucketRules }) => settings.buc
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const titleRegex = new Map<string, RegExp>()
-// Whole words (letters and digits on both sides do not count as part of the word).
+// Whole words (letters and digits on both sides do not count as part of the word); a space in a rule word also fits a
+// hyphen or an underscore in the title ("annual leave" = "Annual-Leave").
 export function titleHas(text: string, words: string[]) {
   if (!words.length) return false
   const key = words.join('|')
   let regex = titleRegex.get(key)
-  if (!regex) { regex = new RegExp(`(?:^|[^\\p{L}\\p{N}])(?:${words.map(escape).join('|')})(?:$|[^\\p{L}\\p{N}])`, 'iu'); titleRegex.set(key, regex) }
+  if (!regex) { regex = new RegExp(`(?:^|[^\\p{L}\\p{N}])(?:${words.map((entry) => escape(entry).replace(/[ -]/g, '[\\s_-]+')).join('|')})(?:$|[^\\p{L}\\p{N}])`, 'iu'); titleRegex.set(key, regex) }
   return regex.test(text)
 }
 // A tag matches when it is the word or starts with it followed by a non-letter (e.g. "NPRA Hours" for "npra").

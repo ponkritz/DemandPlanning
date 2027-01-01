@@ -231,7 +231,6 @@ test('QV-82: a PI counts its months (the 15th-day rule) and shows the PI deck’
   if (!had) globalThis.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} }
   let deck
   try { deck = meeting.piReleases(meetingReleaseInputs(streams, pi, full.state, full.profiles, null, full.windchill), span, pi, '') } finally { if (!had) delete globalThis.localStorage }
-  // The fixture has no entered counts: the deck adds those (PIR-244), Pulse Check's PI does not (LIM-671).
   const pulse = tableOfMonths(pi)
   for (const name of streams) {
     const row = deck.find((entry) => entry.stream === name), mine = named(pulse, name)

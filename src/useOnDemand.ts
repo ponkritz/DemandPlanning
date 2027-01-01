@@ -154,7 +154,9 @@ export function useOnDemand(git: GitStorage, isSample: (id: string) => boolean =
   // change). keep (a label): the change is shown applied while it is saved and kept when its save fails.
   async function update(id: string, change: Change, message: string, { keep = '' }: { keep?: string } = {}): Promise<Saved> {
     refuse(id)
-    const base = stored.current.find((page) => page.id === id) ?? conqPage()
+    // GIT-71: only CoNQ starts without a page; any other page missing here was deleted meanwhile.
+    const first = conqPage(), base = stored.current.find((page) => page.id === id) ?? (id === first.id ? first : null)
+    if (!base) throw new Error('Not saved: this page was deleted in Git by someone else. To use your change, copy it into another page.')
     const entry = keptIds++
     const mark = (state: Kept['state'] | null, error = '') => setKept((current) => {
       const list = current[id] ?? []

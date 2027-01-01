@@ -54,6 +54,12 @@ export const isStaleBuildError = (error: unknown) => /failed to fetch dynamicall
 // UPD-07: the address that loads the newest build: the page with a new _dp_refresh, so the browser cannot answer from
 // its cached copy of the old page (which names the old chunks); location.reload() would load that copy again.
 export const freshLoadUrl = (href: string, nonce = String(Date.now())) => updateUrls(href, nonce).reload
+// Loads the app again past the browser's cache; the desktop app (a file, no web address) reloads its own files.
+export function loadFresh(place: Pick<Location, 'href' | 'assign' | 'reload'> = window.location) {
+  let url = ''
+  try { url = freshLoadUrl(place.href) } catch { place.reload(); return }
+  place.assign(url)
+}
 
 // UPD-10: a view whose code is gone loads the new version by itself — once a minute at most per tab (sessionStorage),
 // so a server that does not have it yet shows "Try again" instead of reloading again and again.

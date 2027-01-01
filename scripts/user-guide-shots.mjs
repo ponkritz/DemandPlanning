@@ -1,4 +1,4 @@
-// User guide screenshots and how-to clips (DOC-14): drives the built web app (dist/, served by `vite preview` as the
+// User guide screenshots and how-to clips (DOC-14): drives the built web app (dist/, served as the
 // end-to-end suite does) with Playwright and writes docs/user-guide/images/*.png and docs/user-guide/media/*.webm (+ a
 // poster .png per clip). Only synthetic data is used: the app's synthetic sample (SMP-01) and made-up On-Demand pages,
 // dashboards, people and Windchill rows served by a fake GitHub (e2e/fakeGitHub.mjs); Azure DevOps is refused. Before
@@ -33,7 +33,9 @@ const only = (args[args.indexOf('--only') + 1] ?? '').split(',').filter((name) =
 const ffmpeg = spawnSync('ffmpeg', ['-version']).status === 0
 
 // ── Synthetic data ──────────────────────────────────────────────────────────────────────────────────────────────────
-const year = new Date().getUTCFullYear()
+// Every picture shows the same day, whatever the day it is taken on (GUIDE_DATE=2026-11-26 to change it).
+const today = new Date(`${process.env.GUIDE_DATE ?? '2026-11-26'}T09:00:00Z`)
+const year = today.getUTCFullYear()
 const owner = 'ana.costa@example.com'
 const people = { 'ana.costa@example.com': 'Ana Costa', 'ben.okafor@example.com': 'Ben Okafor', 'chen.wei@example.com': 'Chen Wei', 'diya.sharma@example.com': 'Diya Sharma' }
 const columns = [
@@ -142,7 +144,7 @@ function privateScrubs(file = process.env.CONNECTION_PRESETS_FILE) {
   return found
 }
 const privateNames = privateScrubs()
-const scrubs = [...privateNames, ['InD_DemandPlanningStorage', 'planning-data'], ['ponkritz/DemandPlanningStorage', 'example-team/planning-data'], ['ponkritz', 'example-team'], ['DemandPlanningStorage', 'planning-data'], ['neurolooom-eng/Test2', 'example-team/demand-planning'], ['ponkritz/Test', 'example-team/demand-planning'], ['neurolooom-eng', 'example-team'], ['ponkritz', 'example-team']]
+const scrubs = [...privateNames, ['InD_DemandPlanningStorage', 'planning-data'], ['ponkritz/DemandPlanningStorage', 'example-team/planning-data'], ['DemandPlanningStorage', 'planning-data'], ['neurolooom-eng/Test2', 'example-team/demand-planning'], ['ponkritz/Test', 'example-team/demand-planning'], ['neurolooom-eng', 'example-team'], ['ponkritz', 'example-team']]
 const forbidden = /ponkritz|neurolooom|DemandPlanningStorage|ghp_|github_pat_|e2e-secret/i
 const privateForbidden = privateNames.length ? new RegExp([...new Set(privateNames.map(([source]) => source))].join('|'), 'i') : null
 function scrubber(list) {
@@ -173,7 +175,7 @@ async function check(page, name) {
 // kind 'sample': the synthetic sample, the roles cached in this browser (everyone in `role`), "me" = a sample person.
 // kind 'git': Git storage on a fake GitHub with the pages above and access.json (the viewer is `email`).
 const openContexts = new Set()
-async function open(app, { kind = 'sample', width = 1440, height = 900, theme = 'light', guide = false, role = 'Admin', name = 'Chen Wei', email = owner, gh, record, extra } = {}) {
+async function open(app, { kind = 'sample', width = 1440, height = 900, theme = 'light', guide = false, role = 'Admin', name = 'Chen Wei', email = owner, gh, record, extra, ownClock = false } = {}) {
   const context = await app.browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, acceptDownloads: true, colorScheme: theme === 'dark' ? 'dark' : 'light',
     ...(record ? { recordVideo: { dir: record, size: { width, height } } } : {}) })
   const started = Date.now()
@@ -191,6 +193,7 @@ async function open(app, { kind = 'sample', width = 1440, height = 900, theme = 
       localStorage.setItem('demand-planning-work-email-v1', email)
     }
   }, { guide, theme, kind, name: kind === 'sample' ? name : '', email, roles: kind === 'sample' && role ? (() => { const value = defaultPolicy(); value.defaultRole = role; return serializeAccess(value) })() : '' })
+  if (!ownClock) await context.clock.setFixedTime(today)
   if (extra) await context.addInitScript(extra)
   await context.route('https://dev.azure.com/**', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }))
   if (gh) await context.route('https://api.github.com/**', gh.route)
@@ -203,7 +206,7 @@ async function open(app, { kind = 'sample', width = 1440, height = 900, theme = 
     await page.addLocatorHandler(fetchGuide, async () => { await fetchGuide.getByRole('button', { name: 'Close', exact: true }).last().click() })
   }
   await page.goto(app.url)
-  await page.locator('.sidebar nav').waitFor()
+  await page.locator('.sidebar nav').waitFor({ state: width < 600 ? 'attached' : 'visible' })
   if (kind === 'sample') {
     await page.getByRole('button', { name: 'Load synthetic sample' }).first().click()
     await page.locator('.notice', { hasText: 'synthetic sample dataset' }).first().waitFor()
@@ -318,8 +321,8 @@ const shots = {
   },
   async 'newer-data'(app) {
     const gh = fakeGitHub({ owner: 'example-team', repo: 'planning-data', files: files() })
-    const { page, context } = await open(app, { kind: 'git', gh, extra: () => { window.__guideClock = true } })
-    await page.clock.install()
+    const { page, context } = await open(app, { kind: 'git', gh, ownClock: true })
+    await page.clock.install({ time: today })
     await page.reload()
     await page.locator('.sidebar nav').waitFor()
     await navigate(page, 'CoNQ')
@@ -505,7 +508,7 @@ const shots = {
   },
   async 'team-overview'(app) {
     const { page, context } = await open(app)
-    await navigate(page, 'Team overview')
+    await navigate(page, 'Team Capacity')
     await shot(page, 'team-overview')
     await context.close()
   },
@@ -757,7 +760,7 @@ const shots = {
   },
   async docs(app) {
     const { page, context } = await open(app)
-    await navigate(page, 'Documentation')
+    await navigate(page, 'Tool Documentation')
     await page.locator('.section-index-item', { hasText: 'User guide' }).click()
     await page.locator('.docs-panel h2, .docs-panel h3').first().waitFor()
     // Scrolled to a section with a screenshot, as it shows in the app.
@@ -865,7 +868,7 @@ const clips = {
       await look(page, 800)
       const row = page.getByRole('group', { name: 'Insights filters' })
       await clickShown(page, row.getByRole('button', { name: /^Department:/ }))
-      const list = page.getByRole('listbox', { name: 'Department' })
+      const list = page.getByRole('group', { name: 'Department' })
       await clickShown(page, list.getByRole('checkbox', { name: 'Assembly', exact: true })); await list.getByRole('checkbox', { name: 'Assembly', exact: true }).check()
       await page.keyboard.press('Escape'); await look(page, 1500)
       const label = panelOf(page, 'Cost by category').locator('text.viz-row-label').first()
@@ -930,7 +933,7 @@ const clips = {
       await look(page, 600)
       const row = page.getByRole('group', { name: 'Insights filters' })
       await clickShown(page, row.getByRole('button', { name: /^Category:/ }))
-      const list = page.getByRole('listbox', { name: 'Category' })
+      const list = page.getByRole('group', { name: 'Category' })
       await list.getByRole('checkbox', { name: 'Scrap', exact: true }).check(); await list.getByRole('checkbox', { name: 'Rework', exact: true }).check()
       await page.keyboard.press('Escape'); await look(page, 900)
       const menu = await menuOf(page, 'page CoNQ')

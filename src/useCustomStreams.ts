@@ -14,8 +14,10 @@ const remember = (text: string | null) => rememberCustomStreams(text)
 // At start, before any render: the streams of the last visit.
 if (typeof localStorage !== 'undefined') setCustomStreams(customStreamDefs(cached()))
 
-export interface CustomStreamsStore { entries: CustomStreamEntry[]; refused: { name: string; reason: string }[]; error: string; loaded: boolean; save: (entries: CustomStreamEntry[], message: string) => Promise<{ commitUrl?: string }>; reload: (strict?: boolean) => Promise<void>; history: string }
-export function useCustomStreams(git: GitStorage): CustomStreamsStore {
+export interface CustomStreamsStore { entries: CustomStreamEntry[]; refused: { name: string; reason: string }[]; error: string; loaded: boolean; save: (entries: CustomStreamEntry[], message: string) => Promise<{ commitUrl?: string }>; reload: (strict?: boolean) => Promise<void>; history: string; sample?: boolean }
+// sample (SMP-08): with the synthetic sample its Tool Owner may add, change and remove streams; they live in this page
+// load only — nothing is written to Git or kept in the browser, and leaving the sample brings the team's streams back.
+export function useCustomStreams(git: GitStorage, sample = false): CustomStreamsStore {
   const scope = git.accessScope
   const { readCustomStreams } = git
   const [state, setState] = useState<{ scope: string; entries: CustomStreamEntry[]; refused: { name: string; reason: string }[]; sha: string | null; error: string; loaded: boolean }>(() => ({ scope: '', entries: cached(), refused: [], sha: null, error: '', loaded: false }))
@@ -30,6 +32,12 @@ export function useCustomStreams(git: GitStorage): CustomStreamsStore {
       setState({ scope, entries: parsed.streams, refused: parsed.refused, sha: parsed.sha, error: '', loaded: true })
     } catch (failure) { setState((current) => ({ ...current, scope, loaded: true, error: failure instanceof Error ? failure.message : String(failure) })); if (strict) throw failure }
   }, [scope, readCustomStreams])
+  const [sampleEntries, setSampleEntries] = useState<CustomStreamEntry[]>([])
+  useEffect(() => {
+    if (!sample) return
+    setCustomStreams([])
+    return () => { setSampleEntries([]); setCustomStreams(customStreamDefs(cached())) }
+  }, [sample])
   const gitLoading = git.status === 'loading'
   useEffect(() => { if (scope && !gitLoading) void Promise.resolve().then(() => load()) }, [scope, gitLoading, load])
   const fresh = state.scope === scope
@@ -46,6 +54,7 @@ export function useCustomStreams(git: GitStorage): CustomStreamsStore {
       throw failure
     }
   }
+  if (sample) return { entries: sampleEntries, refused: [], error: '', loaded: true, reload: load, history: '', sample: true, save: async (entries) => { const { streams } = parseCustomStreams(serializeCustomStreams(entries)); setCustomStreams(customStreamDefs(streams)); setSampleEntries(streams); return {} } }
   return { entries: state.entries, refused: state.refused, error: state.error, loaded: fresh && state.loaded, save, reload: load, history: git.customStreamsHistory }
 }
 

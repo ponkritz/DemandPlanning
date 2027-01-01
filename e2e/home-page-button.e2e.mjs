@@ -70,7 +70,7 @@ test('TC-NAV-60: a page added from Home with Show a button on Home gets a button
   await goHome(page)
   assert.equal(await page.getByRole('listitem', { name: 'Quick links' }).count(), 0, 'no Home buttons yet')
   // NAV-61: ＋ Add page… on Home — Show a button on Home ticked; the label is empty (the page name).
-  await page.locator('.home-head-actions').getByRole('button', { name: '＋ Add page…' }).click()
+  await page.locator('.home-actions').getByRole('button', { name: '＋ Add page…' }).click()
   const add = page.getByRole('dialog', { name: 'Add a page' })
   const show = add.getByRole('checkbox', { name: /^Show a button on Home/ })
   assert.equal(await show.isChecked(), true, 'ticked when started from Home')
@@ -87,7 +87,7 @@ test('TC-NAV-60: a page added from Home with Show a button on Home gets a button
 
   // NAV-62: the button in Home's head, next to the Record buttons; no Quick links tile any more.
   await goHome(page)
-  await page.locator('.home-head-actions').getByRole('button', { name: '＋ Suppliers' }).waitFor()
+  await page.locator('.home-actions').getByRole('button', { name: '＋ Suppliers' }).waitFor()
   assert.equal(await page.getByRole('listitem', { name: 'Quick links' }).count(), 0, 'NAV-62: no Quick links tile')
 
   // Edit page: untick Show a button on Home → no Quick links.
@@ -104,7 +104,7 @@ test('TC-NAV-60: a page added from Home with Show a button on Home gets a button
   assert.equal(placed.home, undefined)
   assert.equal(placed.homeLabel, undefined)
   await goHome(page)
-  assert.equal(await page.locator('.home-head-actions').getByRole('button', { name: '＋ Suppliers' }).count(), 0, 'unticked: the button is gone')
+  assert.equal(await page.locator('.home-actions').getByRole('button', { name: '＋ Suppliers' }).count(), 0, 'unticked: the button is gone')
   await context.close()
 
   // A person whose role does not open On-Demand pages: no button, no ＋ Add page… on Home.
@@ -113,18 +113,18 @@ test('TC-NAV-60: a page added from Home with Show a button on Home gets a button
   // The roles and the menu layout (with the button) are read before Home is checked.
   await Promise.all([other.read('access.json'), other.read('menu-layout.json')])
   await goHome(other.page)
-  assert.equal(await other.page.locator('.home-head-actions').getByRole('button', { name: '＋ CoNQ' }).count(), 0)
-  assert.equal(await other.page.locator('.home-head-actions').getByRole('button', { name: '＋ Add page…' }).count(), 0)
+  assert.equal(await other.page.locator('.home-actions').getByRole('button', { name: '＋ CoNQ' }).count(), 0)
+  assert.equal(await other.page.locator('.home-actions').getByRole('button', { name: '＋ Add page…' }).count(), 0)
   await other.context.close()
   // The Tool Owner sees the same layout's button.
   const again = await open(owner, files)
   await goHome(again.page)
   // NAV-62: ＋ CoNQ opens CoNQ's own row form on Home (a new row, for editing); Save to Git adds the row, Home stays.
   // KB-347: the button is readable — its text colour differs from its own background (the light theme showed white on white).
-  const colours = await again.page.locator('.home-head-actions').getByRole('button', { name: '＋ CoNQ' }).evaluate((button) => { const style = getComputedStyle(button); return [style.color, style.backgroundColor] })
+  const colours = await again.page.locator('.home-actions').getByRole('button', { name: '＋ CoNQ' }).evaluate((button) => { const style = getComputedStyle(button); return [style.color, style.backgroundColor] })
   assert.notEqual(colours[0], colours[1], `text ${colours[0]} on ${colours[1]}`)
   assert.notEqual(colours[1], 'rgba(0, 0, 0, 0)', 'a background of its own')
-  await again.page.locator('.home-head-actions').getByRole('button', { name: '＋ CoNQ' }).click()
+  await again.page.locator('.home-actions').getByRole('button', { name: '＋ CoNQ' }).click()
   const drawer = again.page.locator('aside.drawer[role="dialog"]', { has: again.page.getByRole('heading', { name: 'New row', exact: true }) })
   await drawer.getByLabel('Category').fill('Scrap')
   await drawer.getByRole('button', { name: 'Save to Git' }).click()

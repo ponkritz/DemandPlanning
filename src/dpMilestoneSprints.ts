@@ -80,14 +80,16 @@ export const isDue = (entry: MilestoneEntry) => Boolean(entry.story && (entry.mo
 // for the Sprint (DMS-05). done without a day: closed without a move, and noDay says why (no date, a day in the future).
 // why: not done, or not handled (rows giving different days, a day before the from-day).
 function doneDay(rows: AzureWorkItem[], name: MilestoneKind, dateField: string, statusField: string, today: string, from?: string): { done: boolean; day?: string; noDay?: string; why?: string } {
-  const days = new Set<string>(); let why: string | undefined, done = false
+  const days = new Set<string>(); let why: string | undefined, done = false, open = ''
   for (const row of rows) {
     const status = fieldOf(row, statusField)?.trim(), day = utcDay(fieldOf(row, dateField))
-    if (!isDone(status)) { why ??= `${name}: ${status || 'no status'}`; continue }
+    if (!isDone(status)) { why ??= `${name}: ${status || 'no status'}`; open ||= status || ''; continue }
     done = true
     if (day) days.add(day)
   }
   if (!done) return { done, why }
+  // DMS-02: rows that contradict each other are reported, never decided.
+  if (open) return { done: false, why: `${name}: its rows disagree (Done and ${open})` }
   if (days.size > 1) return { done: false, why: `${name}: its rows give different done days (${[...days].sort().map(dayText).join(' and ')})` }
   const day = [...days][0]
   if (!day) return { done, noDay: `${name}: Done without a date` }
@@ -168,12 +170,13 @@ export function dpMilestonePlan({ rows, board, candidates, featureOf, iterations
 export function planTotals(plans: ReleasePlan[]) {
   const entries = plans.flatMap((plan) => plan.entries)
   return {
-    close: entries.filter((entry) => entry.milestone !== 'IQOQ' && entry.close).length,
+    close: entries.filter((entry) => entry.milestone !== 'IQOQ' && entry.close && entry.moveTo).length,
+    closeOnly: entries.filter((entry) => entry.milestone !== 'IQOQ' && entry.close && !entry.moveTo).length,
     moveOnly: entries.filter((entry) => entry.milestone !== 'IQOQ' && !entry.close && entry.moveTo).length,
     iqoq: entries.filter((entry) => entry.milestone === 'IQOQ' && entry.moveTo).length,
     skipped: entries.filter((entry) => entry.skipped && !isDue(entry)).length + plans.filter((plan) => plan.skipped).length,
   }
 }
-export const totalsText = (totals: ReturnType<typeof planTotals>) => [`${totals.close} User Stor${totals.close === 1 ? 'y' : 'ies'} to move and close`, ...(totals.moveOnly ? [`${totals.moveOnly} to move, not close`] : []), `${totals.iqoq} IQOQ to move`, `${totals.skipped} skipped`].join(', ')
+export const totalsText = (totals: ReturnType<typeof planTotals>) => [`${totals.close} User Stor${totals.close === 1 ? 'y' : 'ies'} to move and close`, ...(totals.closeOnly ? [`${totals.closeOnly} to close (already in its Sprint)`] : []), ...(totals.moveOnly ? [`${totals.moveOnly} to move, not close`] : []), `${totals.iqoq} IQOQ to move`, `${totals.skipped} skipped`].join(', ')
 // DMS-18: what the DP table shows for a row's release.
 export const planText = (plan: ReleasePlan | undefined) => !plan ? '' : plan.skipped ? `Milestone User Stories: ${plan.skipped}` : plan.entries.map((entry) => entry.text).join(' · ')

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { seedState } from '../src/seed.ts'
 import { defaultCapacitySettings } from '../src/capacity.ts'
-import { loadSample, navigate, openPage, startApp, text } from './helpers.mjs'
+import { loadSample, navigate, openPage, openTeamMembers, startApp, text } from './helpers.mjs'
 
 // MON-26 (TC-MON-12, UAT) and CAP-86 (TC-CAP-57, UAT), product owner 12 Dec 2026: a month Task added after its month's
 // planning lock is tagged ad-hoc and created with its Original Estimate in the create request itself — then locked —
@@ -132,7 +132,7 @@ test('TC-CAP-57: Team Capacity — Ad-hoc plan and Ad-hoc actual tiles with thei
     if (!sessionStorage.getItem('ad-hoc-figures-fixture')) { localStorage.setItem('demand-planning-mvp-v1', JSON.stringify(data)); sessionStorage.setItem('ad-hoc-figures-fixture', 'loaded') }
   }, initArg: { data: state } })
   await loadSample(page)
-  await navigate(page, 'Team Capacity')
+  await openTeamMembers(page)
   const tile = (name) => page.locator('.metric-grid article').filter({ has: page.getByText(name, { exact: true }) })
   await tile('Ad-hoc plan (h)').waitFor()
   const number = (value) => Number(value.replace(/,/g, ''))

@@ -1,9 +1,10 @@
+import type { PinnedEntry } from './pinnedEntries'
 import { BrandMark } from './components/BrandMark'
 import { menuLabel, navKeyOf, pages, pageGroups, pageMeta, type Page } from './pages/registry'
 import { settingsPagesFor, type SettingsTab } from './settingsTabs'
 import { labelOf, releaseMenuEntries } from './streams'
-import { isReleasePinId, releaseEntryTarget, releasePins } from './releasePins'
-import { addPageReason, builtInGroupOfPage, builtInHidden, builtInPagesOf, editableBuiltIn, isHidden, menuGroups, placementOf, playgroundGroup, type Viewer } from './menuLayout'
+import { releaseEntryTarget } from './releasePins'
+import { addPageReason, builtInGroupOfPage, builtInHidden, builtInPagesOf, editableBuiltIn, menuGroups, placementOf, playgroundGroup, type Viewer } from './menuLayout'
 import type { StartView } from './homeTiles'
 import type { BacklogView, otherMenuViews } from './backlogViews'
 import type { GitStorage } from './useGitStorage'
@@ -21,7 +22,7 @@ type OnDemandPage = OnDemandStore['pages'][number]
 
 // The side menu of the app shell (split from App.tsx): the brand, Expand all / Collapse all and every menu group.
 // Sidebar group headings in sentence case, each with the dot of its area (the colour of its Home tile).
-const builtInHeadings: Record<string, string> = { 'Data Insights': 'Data insights', 'My Work': 'My work', 'I&D Board': 'I&D board', 'Release Details': 'Release details', 'Other views': 'Other views', 'On-Demand': 'On-demand', 'Data & governance': 'Data & governance', 'My Playground': 'My playground' }
+const builtInHeadings: Record<string, string> = { 'Data Insights': 'Data insights', 'My Work': 'My work', 'I&D Board': 'I&D board', 'Release Details': 'Release details', 'Other views': 'Other views', 'On-Demand': 'On-demand', Documentation: 'Documentation', 'My Playground': 'My playground' }
 // A built-in group in sentence case; a group of the page builder as its owner named it.
 const sentenceCase = (group: string) => builtInHeadings[group] ?? group
 const groupTone = (group: string) => ({ 'Data Insights': 'insights', 'My Work': 'work', 'Release Details': 'release', Settings: 'admin' } as Record<string, string>)[group] ?? 'other'
@@ -29,7 +30,7 @@ const groupTone = (group: string) => ({ 'Data Insights': 'insights', 'My Work': 
 export interface AppSidebarProps {
   page: Page; meta: ReturnType<typeof pageMeta>; startView: StartView; setPage: (next: Page) => void; allowed: (id: Page) => boolean
   menuMini: boolean; toggleMenuMini: () => void; collapsed: string[]; setCollapsed: (next: string[]) => void; saveCollapsed: (next: string[]) => string[]; toggleNav: (key: string) => void
-  personalViews: PersonalViewsStore; onDemand: OnDemandStore; menu: MenuLayoutStore; onDemandPage: OnDemandPage | undefined; openOnDemand: (id: string) => void
+  pinnedEntry: (id: string) => PinnedEntry | undefined; personalViews: PersonalViewsStore; onDemand: OnDemandStore; menu: MenuLayoutStore; onDemandPage: OnDemandPage | undefined; openOnDemand: (id: string) => void
   customGroups: ReturnType<typeof menuGroups>; groupNameOf: (id: string) => string; addedPages: (groupId: string) => OnDemandPage[]; addedLabel: (entry: { id: string; name: string }) => string
   my: MyWork; access: Access; azure: AzureWorkspace; git: GitStorage; viewer: Viewer; menuGitReason: string
   views: BacklogView[]; view: BacklogView; openView: (id: string) => void; openConnection: () => void
@@ -39,7 +40,7 @@ export interface AppSidebarProps {
   playground: PlaygroundStore
 }
 
-export function AppSidebar({ page, meta, startView, setPage, allowed, menuMini, toggleMenuMini, collapsed, setCollapsed, saveCollapsed, toggleNav, personalViews, onDemand, menu, onDemandPage, openOnDemand, customGroups, groupNameOf, addedPages, addedLabel, my, access, azure, git, viewer, menuGitReason, views, view, openView, openConnection, windchillViews, windchillView, openWindchill, others, isOther, settingsTab, openSettings, setAddPageFor, playground }: AppSidebarProps) {
+export function AppSidebar({ page, meta, startView, setPage, allowed, menuMini, toggleMenuMini, collapsed, setCollapsed, saveCollapsed, toggleNav, personalViews, menu, onDemandPage, openOnDemand, customGroups, groupNameOf, addedPages, addedLabel, pinnedEntry, my, access, azure, git, viewer, menuGitReason, views, view, openView, openConnection, windchillViews, windchillView, openWindchill, others, isOther, settingsTab, openSettings, setAddPageFor, playground }: AppSidebarProps) {
   // PGB-04, PGB-44: the menu groups in the menu layout's order (by default the built-in ones, with the custom groups
   // after On-Demand); Admin (Settings) is always last.
   const navGroups: string[] = [...menuGroups(menu.layout).map((entry) => entry.name), ...pageGroups.filter((group) => group === 'Settings')]
@@ -48,7 +49,7 @@ export function AppSidebar({ page, meta, startView, setPage, allowed, menuMini, 
   // Expand all / Collapse all (NAV-37): every heading at once.
   const navKeys = navGroups.map(navKeyOf)
   const allCollapsed = navKeys.every((key) => collapsed.includes(key))
-  const navButton = (key: string, icon: string, label: string, active: boolean, onClick: () => void) => <button key={key} title={menuMini ? label : undefined} className={active ? 'nav-active' : ''} aria-current={active ? 'page' : undefined} onClick={onClick}><span className="nav-icon">{icon}</span>{label}</button>
+  const navButton = (key: string, icon: string, label: string, active: boolean, onClick: () => void) => <button key={key} title={label} className={active ? 'nav-active' : ''} aria-current={active ? 'page' : undefined} onClick={onClick}><span className="nav-icon">{icon}</span>{label}</button>
   const addedButtons = (groupId: string) => addedPages(groupId).map((entry) => navButton(`ondemand:${entry.id}`, placementOf(menu.layout, entry.id).icon, addedLabel(entry), page === 'ondemand' && onDemandPage?.id === entry.id, () => openOnDemand(entry.id)))
   return (
     <aside className="sidebar" id="primary-navigation">
@@ -57,19 +58,7 @@ export function AppSidebar({ page, meta, startView, setPage, allowed, menuMini, 
       <nav aria-label="Primary navigation"><div className="nav-section nav-home"><div className="nav-items">{startView === 'tiles' && navButton('home', pageMeta('home').icon, 'Home', page === 'home', () => setPage('home'))}{access.sees('board') && !personalViews.menu.hidden.includes('board') ? views.filter((entry) => !entry.readOnly).map((entry) => navButton(`view:${entry.id}`, pageMeta('board').icon, entry.name, page === 'board' && view.id === entry.id, () => openView(entry.id))) : null}</div></div>{(() => {
         // MYD-08, PGB-04: pinned pages — built-in ones by their id, added pages as ondemand:<page id>.
         // MYD-36: a pinned Release Details entry (release:<stream>, view:<id>, windchill:<id>) opens its view; one not set up or not allowed is shown nowhere.
-        const releaseEntries = releasePins({ windchillViews, profiles: azure.connectionProfiles, views, others, sees: access.sees })
-        const pinned = personalViews.menu.pinned.flatMap((id) => {
-          if (isReleasePinId(id)) {
-            const entry = releaseEntries.find((item) => item.id === id), target = entry?.target
-            if (!entry || !target) return []
-            return target.page === 'board' ? [{ key: id, icon: pageMeta('board').icon, label: entry.label, active: page === 'board' && view.id === target.viewId, open: () => openView(target.viewId) }]
-              : [{ key: id, icon: pageMeta('windchill').icon, label: entry.label, active: page === 'windchill' && windchillView?.id === target.viewId, open: () => openWindchill(target.viewId) }]
-          }
-          const added = id.startsWith('ondemand:') ? onDemand.pages.find((entry) => `ondemand:${entry.id}` === id) : undefined
-          if (added) return allowed('ondemand') && !isHidden(menu.layout, added.id) ? [{ key: id, icon: placementOf(menu.layout, added.id).icon, label: added.name, active: page === 'ondemand' && onDemandPage?.id === added.id, open: () => openOnDemand(added.id) }] : []
-          const item = pages.find((entry) => entry.id === id)
-          return item && !item.hidden && allowed(item.id) ? [{ key: id, icon: item.icon, label: menuLabel(item.id), active: page === item.id, open: () => setPage(item.id) }] : []
-        })
+        const pinned = personalViews.menu.pinned.flatMap((id) => { const entry = pinnedEntry(id); return entry ? [{ ...entry, active: entry.opens.page === page && (entry.opens.page === 'board' ? view.id === entry.opens.view : entry.opens.page === 'windchill' ? windchillView?.id === entry.opens.view : entry.opens.page === 'ondemand' ? onDemandPage?.id === entry.opens.view : true) }] : [] })
         return pinned.length ? <div className="nav-section nav-pinned"><span className="nav-group"><span className="nav-group-dot nav-group-dot-other" aria-hidden="true" />Pinned</span><div className="nav-items">{pinned.map((item) => <button key={`pin:${item.key}`} className={item.active ? 'nav-active' : ''} aria-current={item.active ? 'page' : undefined} onClick={item.open}><span className="nav-icon">{item.icon}</span>{item.label}</button>)}</div></div> : null
       })()}{navGroups.map((group) => {
         const pageButton = (item: typeof pages[number]) => !allowed(item.id) ? [] : [<button key={item.id} title={menuMini ? menuLabel(item.id) : undefined} className={page === item.id ? 'nav-active' : ''} aria-current={page === item.id ? 'page' : undefined} onClick={() => setPage(item.id)}><span className="nav-icon">{item.icon}</span>{menuLabel(item.id)}{item.id === 'mywork' && my.pending.length > 0 && <span className="nav-badge" aria-label={`${my.pending.length} pending`}>{my.pending.length}</span>}</button>]

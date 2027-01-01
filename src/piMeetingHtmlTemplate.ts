@@ -26,7 +26,8 @@
 import { text } from './piMeetingText.ts'
 import { unescapeXml } from './pptxTemplate.ts'
 import { pptxParts } from './pptx.ts'
-import { commonValues, deckPlan, elementsRe, fillSlideXml, inheritOf, layoutSlides, openTemplate, relations, relsOf, resolve, typeIs, type Tones, type Values } from './piMeetingPptx.ts'
+import { relations, typeIs } from './pptxLinks.ts'
+import { commonValues, deckPlan, elementsRe, fillSlideXml, hasOwnFooter, inheritOf, layoutSlides, openTemplate, relsOf, resolve, type Tones, type Values } from './piMeetingPptx.ts'
 import { alternateOf } from './ooxmlNormalize.ts'
 import { meetingFooter, meetingFooterOrg, meetingSlideTitle, type Meeting, type MeetingLook, type Slide, type TemplatePage } from './piMeeting.ts'
 import { defaultMeetingSettings } from './piMeetingSettings.ts'
@@ -561,8 +562,7 @@ function contextFor(file: TemplateFile, slidePath: string, sheet: Sheet, slideNo
 function backgroundClass(ctx: Context, slide: Part): { cls: string; surface?: Rgba } {
   const of = (declaration: string) => {
     if (declaration.startsWith('@')) return { cls: declaration.slice(1) }
-    const colours = [...declaration.matchAll(/#([0-9a-f]{6})/g)].map((match) => rgbOf(match[1]))
-    const surface = colours.length ? { r: colours.reduce((sum, colour) => sum + colour.r, 0) / colours.length, g: colours.reduce((sum, colour) => sum + colour.g, 0) / colours.length, b: colours.reduce((sum, colour) => sum + colour.b, 0) / colours.length, a: 1 } : undefined
+    const surface = surfaceOf(declaration)
     return { cls: ctx.sheet.cls(declaration), ...(surface ? { surface } : {}) }
   }
   for (const part of [slide, ctx.layout, ctx.master]) { if (!part) continue; const found = backgroundOf(part, ctx); if (found !== undefined) return of(found || 'background:#ffffff') }
@@ -654,7 +654,7 @@ export async function meetingLook(meeting: Meeting, template: Uint8Array): Promi
   const sheet = new Sheet()
   const plan = deckPlan(meeting)
   const total = plan.length + (file.closing ? 1 : 0)
-  const own = (xml: string) => /\{SlideNo\}|\{OrgName\}|<p:ph\b[^>]*type="sldNum"/.test(xml)
+  const own = hasOwnFooter
   const sources = { title: read(file.files, titlePath), divider: read(file.files, dividerPath), feature: read(file.files, featurePath) }
   const inherits = { title: inheritOf(file.files, titlePath), divider: inheritOf(file.files, dividerPath), feature: inheritOf(file.files, featurePath) }
   const pages: (Slide | TemplatePage)[] = plan.map((entry, at): Slide | TemplatePage => {

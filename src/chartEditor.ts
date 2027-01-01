@@ -1,6 +1,6 @@
 import { factoryOf, kindOf, sizeFromOptions } from './chartSize.ts'
 import { chartKind } from './chartElements.ts'
-import { blankNarrative, insightKindOf, type ColorPins, type Insight, type InsightType } from './onDemand.ts'
+import { blankNarrative, insightKindOf, overTime, type ColorPins, type Insight, type InsightType } from './onDemand.ts'
 
 // CHT-70…CHT-73 The chart editor's tabs (the Insights chart pop-up and the On-Demand Dashboard block pop-up): which tabs a
 // type takes, the count of settings changed from the defaults each tab shows, and the tab an error belongs to. Nothing
@@ -22,7 +22,7 @@ export function editorTabsFor(type: InsightType, scope: EditorScope = 'page'): E
 
 // The colours a chart shows (the stacks or lines, a pie's slices) come from the coloured column's values.
 export function coloredColumnOf(insight: Pick<Insight, 'type' | 'category' | 'second'>): string {
-  return insight.type === 'pie' ? insight.category : insight.type === 'bar' || insight.type === 'line' ? insight.second : ''
+  return insight.type === 'pie' ? insight.category : insight.type === 'bar' || overTime(insight.type) ? insight.second : ''
 }
 
 // CHT-71: how many settings of each tab differ from the defaults — Filters: the chart's own filters; Format: each Display
@@ -37,8 +37,8 @@ export function editorCounts(insight: Insight, pins: ColorPins | undefined, colo
   const size = { ...factory, ...sizeFromOptions(options, gridKind) }
   const ownSize = (insight.type !== 'kpi' || (scope === 'page' && options.view === 'panel')) && (size.w !== factory.w || size.h !== factory.h) ? 1 : 0
   const set = (value: unknown) => value === undefined || value === null || value === '' ? 0 : 1
-  const pinned = coloredValues.some((value) => pins?.[value] != null) ? 1 : 0
-  const format = narrative ? 0 : set(options.orientation) + set(options.grouping) + set(options.cumulative) + set(options.percent) + set(options.target) + set(options.view) + ownSize + pinned
+  const pinned = coloredValues.some((value) => pins != null && Object.hasOwn(pins, value)) ? 1 : 0
+  const format = narrative ? 0 : set(options.orientation) + set(options.grouping) + set(options.cumulative) + set(options.percent) + set(options.target) + set(options.startTotal) + set(options.step) + set(options.view) + ownSize + pinned
   const elements = narrative ? 0 : Object.keys(options.elements ?? {}).length + set(options.xTitle) + set(options.yTitle)
   const story = insight.narrative
   // The automatic sentences count by each one ticked or unticked against a new narrative's (Total, Highest category).

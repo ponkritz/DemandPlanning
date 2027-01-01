@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Notice, Panel } from './ui'
+import { Notice, Panel, WriteBlocked } from './ui'
 import { bucketRuleKeys, bucketRuleLabel, defaultBucketRules, normalizeBucketRules, normalizeWords, rulesOf, type BucketRuleKey, type BucketRules } from '../bucketRules'
 import { capacityModel, type CapacitySettings } from '../capacity'
 import type { AzureWorkItem } from '../domain'
@@ -22,14 +22,14 @@ export function BucketRulesPanel({ settings, items, month, canEdit, onSave }: { 
   const draftRules: BucketRules | null = draft ? Object.fromEntries(bucketRuleKeys.map((key) => [key, normalizeWords(draft[key])])) as unknown as BucketRules : null
   const emptyWords = draftRules ? bucketRuleKeys.filter((key) => key.endsWith('Words') && !draftRules[key].length) : []
   const totals = (rules: BucketRules) => { const model = capacityModel(items, month, { ...settings, bucketRules: rules, figureLocks: undefined }); return model.totals }
-  const now = draftRules ? totals(saved) : null, next = draftRules ? totals(draftRules) : null
-  return <Panel eyebrow="CAPACITY" title="Bucket rules" info={`Which month Time Writing Tasks count as Absence (PTO, Sick Leave, Unplanned Leave, Other absence), Training or Other NPRA. Absence is everything under the Team Holidays and Training Epic #${settings.absenceEpicId} (set under Capacity and absence) that is not training; holidays and common activities are mapped under Holidays and common activities. Everything else is Project work. Title words match whole words; a tag matches when it starts with the word. Letter case is ignored. Locked months keep their figures. Saved with the planning data in Git; every change is in the audit log.`}>
+  const now = draftRules ? totals(saved) : null, next = draftRules ? totals(normalizeBucketRules(draftRules) ?? defaultBucketRules) : null
+  return <Panel eyebrow="CAPACITY" title="Bucket rules" info={`Which Tasks count as Absence, Training or Other NPRA; the rest is Project work. Everything under the absence Epic #${settings.absenceEpicId} that is not training is absence. Title words match whole words; tags match their start. Locked months do not change.`}>
     <div className="azure-table"><table aria-label="Bucket rules"><thead><tr><th>Rule</th><th>Words</th></tr></thead><tbody>
       {bucketRuleKeys.map((key) => <tr key={key}><td><strong>{bucketRuleLabel[key]}</strong><small>{hint[key]}</small></td><td>
         {draft ? <input aria-label={bucketRuleLabel[key]} value={draft[key]} maxLength={900} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} /> : saved[key].join(', ') || '—'}
       </td></tr>)}
     </tbody></table></div>
-    {!draft && (canEdit ? <div className="button-row"><button type="button" className="ghost" onClick={() => { setMessage(''); setDraft(Object.fromEntries(bucketRuleKeys.map((key) => [key, saved[key].join(', ')])) as Record<BucketRuleKey, string>) }}>Edit bucket rules</button></div> : <p className="muted">Changed by roles that manage shared settings.</p>)}
+    {!draft && (<div className="button-row">{!canEdit && <WriteBlocked reason="Changed by the roles that manage shared settings (Admin → People & access → Role rights)." />}<button type="button" className="ghost" disabled={!canEdit} onClick={() => { setMessage(''); setDraft(Object.fromEntries(bucketRuleKeys.map((key) => [key, saved[key].join(', ')])) as Record<BucketRuleKey, string>) }}>Edit bucket rules</button></div>)}
     {draft && draftRules && now && next && <>
       <p className="muted" role="note">Words are separated by commas: letters, digits, spaces and hyphens, up to 40 characters, at most 20 per rule.</p>
       <div className="azure-table"><table aria-label={`Check with ${monthName(month)}`}><thead><tr><th>{monthName(month)}, whole team</th><th className="num">Saved rules</th><th className="num">This draft</th></tr></thead><tbody>

@@ -7,7 +7,8 @@ import { RequiredLegend, RequiredMark, WriteBlocked } from './ui'
 import { useWriteBlock } from '../useCan'
 
 // BKL-46: the Assigned to choice is kept for this visit of the app (a new start filters to the person browsing again).
-const assigneesKey = 'demand-planning-backlog-assignees-v1'
+const assigneesKeyOf = (config: AzureConfig) => `demand-planning-backlog-assignees-v1:${config.organization}/${config.project}/${config.team}`.toLowerCase()
+const savedAssignees = (key: string): string[] | null => { try { const saved: unknown = JSON.parse(sessionStorage.getItem(key) ?? 'null'); return Array.isArray(saved) ? saved.filter((entry) => typeof entry === 'string') : null } catch { return null } }
 const unassigned = '(unassigned)'
 const defaultStates = ['New', 'Active']
 const assigneeOf = (item: Pick<AzureWorkItem, 'assignedTo' | 'assignedToEmail'>) => item.assignedToEmail?.trim().toLowerCase() || (item.assignedTo?.trim() ? `name:${item.assignedTo.trim().toLowerCase()}` : unassigned)
@@ -20,6 +21,7 @@ import { FeatureEditor } from './FeatureEditor'
 import { StoryEditor } from './StoryEditor'
 import { WorkItemEditor } from './WorkItemEditor'
 import { AssigneeConfirm } from './AssigneeConfirm'
+import { formatInteger } from '../format'
 import { assignablePeople, hasOptionalStories } from '../myWork'
 import { completeChildrenOn, type FeatureSetups } from '../featureSetup'
 
@@ -52,9 +54,12 @@ export function AzureWorkItemTree({ items, config, onCreated, savedPat = '', cre
   // items of the people chosen with everything above and below them — until the filter is changed (kept for this visit).
   const myName = useMemo(() => scoped.find((item) => item.assignedToEmail === me)?.assignedTo, [scoped, me])
   const defaultAssignees = useMemo(() => me ? [me] : [], [me])
-  const [assigneesChosen, setAssigneesState] = useState<string[] | null>(() => { try { const saved = sessionStorage.getItem(assigneesKey); return saved ? JSON.parse(saved) as string[] : null } catch { return null } })
+  // Per backlog: a choice made on one is not taken to another.
+  const assigneesKey = assigneesKeyOf(config)
+  const [chosenOn, setChosenOn] = useState<{ key: string; list: string[] | null }>(() => ({ key: assigneesKey, list: savedAssignees(assigneesKey) }))
+  const assigneesChosen = chosenOn.key === assigneesKey ? chosenOn.list : savedAssignees(assigneesKey)
   const assignees = assigneesChosen ?? defaultAssignees
-  const setAssignees = (next: string[] | null) => { setAssigneesState(next); try { if (next) sessionStorage.setItem(assigneesKey, JSON.stringify(next)); else sessionStorage.removeItem(assigneesKey) } catch { /* this view only */ } }
+  const setAssignees = (next: string[] | null) => { setChosenOn({ key: assigneesKey, list: next }); try { if (next) sessionStorage.setItem(assigneesKey, JSON.stringify(next)); else sessionStorage.removeItem(assigneesKey) } catch { /* this view only */ } }
   const assigneeOptions = useMemo(() => {
     const names = new Map<string, string>()
     for (const item of scoped) { const key = assigneeOf(item); if (key !== unassigned && !names.has(key)) names.set(key, item.assignedTo?.trim() || key) }
@@ -66,9 +71,9 @@ export function AzureWorkItemTree({ items, config, onCreated, savedPat = '', cre
   const filtered = assigneesChosen !== null || state.join() !== defaultStates.join() || Boolean(search)
   function resetFilters() { setAssignees(null); setState(defaultStates); setSearch('') }
   const tree = useMemo(() => buildWorkItemTree(visible, state.length ? state : ['All'], search), [visible, state, search])
+  const shownCount = useMemo(() => { const count = (nodes: WorkItemNode[]): number => nodes.reduce((sum, node) => sum + 1 + count(node.children), 0); return count(tree) }, [tree])
   // BKL-22: "＋ Time Writing Task" on a Feature or User Story row.
   // BKL-34: it opens the months-and-hours pop-up (MonthTasksDialog).
-  const [monthBusy] = useState(0)
   const [monthFor, setMonthFor] = useState<AzureWorkItem | null>(null)
   function monthTask(item: AzureWorkItem) { setPartialError(''); setResult(null); setMonthFor(item) }
   // Search reveals matches; state filtering alone must not expand thousands of fetched records.
@@ -108,13 +113,13 @@ export function AzureWorkItemTree({ items, config, onCreated, savedPat = '', cre
   }
 
   return <>
-    <div className="panel-heading backlog-heading"><div><p className="muted">{epics.length} Epics · {scoped.length} work items · Epic → Feature → User Story → Task</p></div>{readOnly ? <span className="pill">Read only</span> : <div className="button-row"><WriteBlocked reason={write.note('azure.write', 'work.edit')} /><button className="primary" disabled={!epics.length || Boolean(write.why('azure.write'))} title={write.why('azure.write') || undefined} onClick={() => openEditor(epics[0])}>＋ New Feature</button></div>}</div>
-    <FilterBar id="page:work-item-tree" className="tree-controls"><MultiSelect label="State" options={states} value={state} onChange={setState} /><MultiSelect label="Assigned to" options={assigneeOptions} value={assignees} onChange={setAssignees} /><input aria-label="Search work-item tree" placeholder="Search ID, title, type or assignee" value={search} onChange={(event) => setSearch(event.target.value)} /><button type="button" className="ghost" disabled={!filtered} onClick={resetFilters}>Reset filters</button><button className="ghost" onClick={() => { setExpandAll(!expandAll); setExpanded(new Set()) }}>{expandAll ? 'Collapse all' : 'Expand all'}</button></FilterBar>
-    <p className="muted tree-help">State and Assigned to take several values; nothing ticked = all. Default: New + Active, assigned to you. Matching items keep the items above them as context, even in another state; Assigned to also keeps everything below them. All Epics remain available in the New Feature selector.</p>
+    <div className="panel-heading backlog-heading"><div><p className="muted">{epics.length} Epics · {shownCount === scoped.length ? '' : `${formatInteger(shownCount)} of `}{formatInteger(scoped.length)} work items · Epic → Feature → User Story → Task</p></div>{readOnly ? <span className="pill">Read only</span> : <div className="button-row"><WriteBlocked reason={write.note('azure.write', 'work.edit')} /><button className="primary" disabled={!epics.length || Boolean(write.why('azure.write'))} title={write.why('azure.write') || undefined} onClick={() => openEditor(epics[0])}>＋ New Feature</button></div>}</div>
+    <FilterBar id="page:work-item-tree" className="tree-controls"><MultiSelect label="State" options={states} value={state} onChange={setState} /><MultiSelect label="Assigned to" people options={assigneeOptions} value={assignees} onChange={setAssignees} /><input aria-label="Search work-item tree" placeholder="Search ID, title, type or assignee" value={search} onChange={(event) => setSearch(event.target.value)} /><button type="button" className="ghost" disabled={!filtered} onClick={resetFilters}>Reset filters</button><button className="ghost" onClick={() => { setExpandAll(!expandAll); setExpanded(new Set()) }}>{expandAll ? 'Collapse all' : 'Expand all'}</button></FilterBar>
+    <p className="muted tree-help">Default: New and Active, assigned to you. Matching items show the items above them.</p>
     {monthFor && <MonthTasksDialog item={monthFor} items={items} config={config} pat={savedPat} me={me} canChoose={canChoose} month={month} featureSetup={featureSetup} onClose={() => setMonthFor(null)} onFailed={(text, changed) => { if (changed.length) onCreated?.(changed); setPartialError(text) }} onDone={(text, changed) => { setMonthFor(null); onCreated?.(changed); const task = [...changed].reverse().find((entry) => entry.workItemType === 'Task'); if (task) { setResult(task); setResultText(text) } }} />}
     {result && <div className="notice success" role="status"><a href={result.url} target="_blank" rel="noreferrer">{result.workItemType} #{result.id}: {result.title}</a> — {resultText}</div>}
     {partialError && <div className="notice error" role="alert">{partialError}</div>}
-    <BacklogTable key={`${config.organization}/${config.project}/${config.team}`} scope={`${config.organization}/${config.project}/${config.team}`} tree={tree} expanded={expanded} expandAll={expandAll} searching={filtering} onToggle={toggle} onExpand={(value) => { setExpandAll(value); setExpanded(new Set()) }} onNewFeature={readOnly ? undefined : openEditor} onComplete={readOnly ? undefined : openResume} canComplete={(feature) => completeChildrenOn(featureSetup, feature.parentId) && !hasOptionalStories(scoped, feature)} onAddChild={readOnly ? undefined : openChild} onEdit={readOnly ? undefined : (item) => { setEditing(item); setResult(null) }} onMonthTask={readOnly || !me ? undefined : (item) => void monthTask(item)} monthBusy={monthBusy} why={{ create: write.why('azure.write'), edit: write.why('work.edit') }} tabs={tabs} teamColumns={teamColumns} onSaveForEveryone={onSaveColumnsForEveryone} onClearForEveryone={onClearColumnsForEveryone} />
+    <BacklogTable key={`${config.organization}/${config.project}/${config.team}`} scope={`${config.organization}/${config.project}/${config.team}`} tree={tree} expanded={expanded} expandAll={expandAll} searching={filtering} onToggle={toggle} onExpand={(value) => { setExpandAll(value); setExpanded(new Set()) }} onNewFeature={readOnly ? undefined : openEditor} onComplete={readOnly ? undefined : openResume} canComplete={(feature) => completeChildrenOn(featureSetup, feature.parentId) && !hasOptionalStories(scoped, feature)} onAddChild={readOnly ? undefined : openChild} onEdit={readOnly ? undefined : (item) => { setEditing(item); setResult(null) }} onMonthTask={readOnly || !me ? undefined : (item) => void monthTask(item)} monthBusy={0} why={{ create: write.why('azure.write'), edit: write.why('work.edit') }} tabs={tabs} teamColumns={teamColumns} onSaveForEveryone={onSaveColumnsForEveryone} onClearForEveryone={onClearColumnsForEveryone} />
     {(parent || resumeFeature) && <FeatureEditor mode={resumeFeature ? { resume: resumeFeature } : { parent: parent! }} items={items} config={config} savedPat={savedPat} me={me} canChoose={canChoose} featureSetup={featureSetup} onSavePat={onSavePat} onCreated={onCreated} onClose={closeEditor} onDone={(done) => { setResult(done.feature); setResultText(done.text); setPartialError(''); setParent(null); setResumeFeature(null); setExpanded((current) => new Set([...current, done.feature.key, ...done.items.filter((item) => item.workItemType === 'User Story').map((item) => item.key), ...(done.parent ? [done.parent.key] : [])])) }} onPartial={(text) => { setPartialError(text); setParent(null); setResumeFeature(null) }} />}
     {editing && <WorkItemEditor item={editing} items={items} config={config} savedPat={savedPat} me={me} canChoose={canChoose} onSavePat={onSavePat} onUpdated={onCreated} onClose={() => setEditing(null)}
       onDone={(text, item) => { setResult(item); setResultText(text); setPartialError('') }} onFailed={(text) => setPartialError(text)} />}

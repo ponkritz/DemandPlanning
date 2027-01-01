@@ -22,8 +22,8 @@ export interface TourStep {
 // TOUR-04, TOUR-10: the Quick start's steps (DOC-16), each pointing at the exact button or field it names. The tour only
 // points: nothing is clicked or saved (TOUR-08).
 export const tourSteps: TourStep[] = [
-  { id: 'home', page: 'home', target: '.home', title: 'Home', text: 'Home has one tile per area. Click a tile, or one of its small buttons to go straight to a page. The search box filters tiles and pages as you type.' },
-  { id: 'menu', target: '.sidebar nav', menu: true, title: 'The menu', text: 'The menu on the left groups the pages: Data Insights, My Work, Release Details, On-Demand, Data & governance and Admin. You see only what your roles may open.' },
+  { id: 'home', page: 'home', target: '.home', title: 'Home', text: 'Home starts with the pages that matter most for your role. Every other page is in the groups under them. The search box filters pages as you type.' },
+  { id: 'menu', target: '.sidebar nav', menu: true, title: 'The menu', text: 'The menu on the left groups the pages: Data Insights, My Work, Release Details, On-Demand, Documentation and Admin. You see only what your roles may open.' },
   { id: 'refresh', target: '.topbar .icon-refresh', title: '↻ Refresh', text: 'Click ↻ Refresh to fetch your data from Azure DevOps again. The data status next to it says how fresh the data is.' },
   { id: 'setup', target: '.topbar .setup-button', title: 'Setup · n/3', text: 'Until everything is set up, Setup · n/3 opens Get started: connect the Git storage, Save PAT, then Fetch now.' },
   { id: 'jobs', target: '.jobs-indicator', title: 'Background jobs', text: 'Saves run in the background, so you can keep working. Once one has started, the top bar shows ⟳ n running, then the result; click it for the details of each job.' },
@@ -31,7 +31,7 @@ export const tourSteps: TourStep[] = [
   { id: 'reason', page: 'activities', target: '.write-blocked', title: 'A greyed-out button says why', text: 'A greyed-out button always comes with a short line that says why: your role, Git storage not connected, the sample loaded, or someone else editing the row.' },
   { id: 'month', page: 'activities', target: '.topbar .month-picker', title: 'The month', text: 'The month in the top bar is the month the page shows. On Time Writing, check it before you enter hours; pick another month to see or change that one.' },
   { id: 'add', page: 'activities', target: 'main .act-add-open', title: '＋ Add a new activity', text: 'On My Work → Time Writing, click ＋ Add a new activity to add a row for the month at the top: choose the Epic and the activity.' },
-  { id: 'hours', page: 'activities', target: 'main .act-card table', title: 'Planned (h) and Actual (h)', text: 'Type your hours in the Planned (h) and Actual (h) columns of each row. The last-day card says until when the month can be changed.' },
+  { id: 'hours', page: 'activities', target: 'main .act-hours', title: 'Planned (h) and Actual (h)', text: 'Type your hours in the Planned (h) and Actual (h) columns of each row. The last-day card says until when the month can be changed.' },
   { id: 'save', page: 'activities', target: 'main .act-save-top', title: 'Save', text: 'Click Save n activities to write your hours. Until you change something it reads Nothing to save; the save runs as a background job.' },
   { id: 'filter', page: 'mywork', target: 'main .chip', label: 'All', title: 'Filter by type', text: 'On My Work → My Tasks [Board], these buttons show one type at a time — Feature, User Story, Bug, Task — with how many you have open.' },
   { id: 'edit', page: 'mywork', target: 'main .text-button', label: 'Edit', title: 'Edit', text: 'Click Edit on a row to change the item in place: title, state, dates and the other fields.' },

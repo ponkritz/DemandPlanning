@@ -108,7 +108,7 @@ test('TC-TVL-64: the Tool Owner renames the Tool List connection — the editor 
   assert.match(asked, /Tool Validations then reads “Tool Validations Signed documents” as its Tool List\./)
   assert.match(asked, /“Tool Validations” is no longer part of the Release page, the Pulse Check line and the counts of Tool Validations\./)
   assert.match(asked, /the automatic merge of the master list stops until a Tool Owner or co-owner confirms the Tool List connection.*No tool is marked or removed by this change\./)
-  assert.match(asked, /The shared Stream mapping in Git \(azure-views\.json\) keeps “Tool Validations” as it is now/)
+  assert.match(asked, /Everyone else keeps “Tool Validations” in its stream\./)
   assert.deepEqual(await question.locator('.modal-actions button').allInnerTexts(), ['Cancel', 'Save and leave Tool Validations'], 'Cancel first, the main action named after what it does')
   assert.equal(await page.evaluate(() => document.activeElement?.textContent), 'Cancel', 'Cancel has the focus')
   await shot(page, 'stream-safety-question', question)

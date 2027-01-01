@@ -56,7 +56,7 @@ function roles(role) {
 // PGB-18: co-owners are ticked in the list (type to filter), not typed.
 async function pickOwners(dialog, label, emails) {
   await dialog.getByRole('button', { name: new RegExp(`^${label.replace(/[()]/g, '\\$&')}:`) }).click()
-  const list = dialog.getByRole('listbox', { name: label })
+  const list = dialog.getByRole('group', { name: label })
   for (const email of emails) {
     await list.getByLabel(`Filter ${label}`).fill(email.split('@')[0])
     await list.getByRole('checkbox', { name: email }).check()
@@ -266,7 +266,7 @@ test('TC-PGB-12: a page name already in the menu — another case, extra spaces,
   await name.fill('ＣｏＮＱ')
   assert.equal(await text(error), 'There is already a page named “CoNQ” (in On-Demand). Choose another name.', 'full-width letters are the same name')
   await name.fill('backlog health')
-  assert.equal(await text(error), 'There is already a page named “Backlog Health” (in Data & governance). Choose another name.', 'a built-in page')
+  assert.equal(await text(error), 'There is already a page named “Backlog Health” (in Data Insights). Choose another name.', 'a built-in page')
   await name.fill('Supplier audits')
   await error.waitFor({ state: 'detached' })
   assert.equal(await add.getByRole('button', { name: 'Add page' }).isDisabled(), false)
@@ -307,7 +307,7 @@ test('TC-PGB-13: two pages with the same name in Git (saved at the same time) ar
   await navigate(page, 'Pages & reports')
   const warning = page.locator('.pgb-duplicates')
   await warning.waitFor()
-  assert.equal(await text(warning), 'Pages with the same name: “CoNQ” (On-Demand, Quality). Both pages are kept and the menu shows each with its group; rename one with Edit so everyone can tell them apart.')
+  assert.equal(await text(warning), 'Pages with the same name: “CoNQ” (On-Demand, Quality). Rename one with Edit.')
   assert.equal(writes.length, 0, 'nothing is renamed automatically')
   // TC-PGB-14 (PGB-18): the co-owners are a list of the people the app knows; one not in it stays ticked, marked.
   await page.locator('.pgb-pages').getByRole('button', { name: 'Edit page conq', exact: true }).click()
@@ -315,7 +315,7 @@ test('TC-PGB-13: two pages with the same name in Git (saved at the same time) ar
   // PGR-10: the first of the page's owners is its Owner, the others its Co-owners.
   assert.equal(await edit.getByRole('combobox', { name: 'Owner' }).inputValue(), 'first.owner@example.com — not in Azure DevOps')
   await edit.getByRole('button', { name: /^Co-owners:/ }).click()
-  const list = edit.getByRole('listbox', { name: 'Co-owners' })
+  const list = edit.getByRole('group', { name: 'Co-owners' })
   assert.equal(await list.getByRole('checkbox', { name: 'old.owner@example.com — not in Azure DevOps' }).isChecked(), true)
   assert.equal(await list.getByRole('checkbox', { name: lead }).isChecked(), false)
   await list.getByLabel('Filter Co-owners').fill('auditor')
@@ -369,7 +369,7 @@ test('TC-PGB-16: the co-owner list offers the Azure DevOps team members read at 
     return edit
   }
   const edit = await pick()
-  const list = edit.getByRole('listbox', { name: 'Co-owners' })
+  const list = edit.getByRole('group', { name: 'Co-owners' })
   await list.getByRole('checkbox', { name: 'Rita Gomez (rita.gomez@example.com)' }).waitFor()
   assert.equal(await list.getByRole('checkbox', { name: 'Omar Haddad (omar.haddad@example.com)' }).count(), 1, 'a team member without fetched work is offered')
   assert.equal(await list.getByRole('checkbox', { name: /QA Group/ }).count(), 0, 'groups are not people')
@@ -381,10 +381,10 @@ test('TC-PGB-16: the co-owner list offers the Azure DevOps team members read at 
   await navigate(page, 'Home')
   await navigate(page, 'Pages & reports')
   const again = await pick()
-  await again.getByRole('listbox', { name: 'Co-owners' }).getByRole('checkbox', { name: 'Rita Gomez (rita.gomez@example.com)' }).waitFor()
+  await again.getByRole('group', { name: 'Co-owners' }).getByRole('checkbox', { name: 'Rita Gomez (rita.gomez@example.com)' }).waitFor()
   assert.equal(teamReads, 1, 'read once for the session')
   await page.keyboard.press('Escape')
-  await again.getByRole('listbox').waitFor({ state: 'hidden' })
+  await again.getByRole('group', { name: 'Co-owners' }).waitFor({ state: 'hidden' })
   await again.getByRole('button', { name: 'Cancel' }).click()
   assert.deepEqual(errors.filter((entry) => !/401|Unauthorized/.test(entry)), [])
   await context.close()

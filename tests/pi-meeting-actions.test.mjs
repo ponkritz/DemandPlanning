@@ -291,7 +291,7 @@ test('TC-PIR-365: PIR-261 — PI Review Testing retired: no page, no area, no Ro
   assert.deepEqual(read.roles['Team Member'], policy.roles['Team Member'])
   const saved = serializeAccess(read)
   assert.doesNotMatch(saved, /pitesting/)
-  assert.match(saved, /"permissions": 17/)
+  assert.match(saved, /"permissions": 21/)
   // A pin, hidden entry or page count of it is left out where it is read; a key of it opens PI Review.
   const views = parseViews(JSON.stringify({ schema: 1, kind: 'personal-views', sections: {}, menu: { pinned: ['pitesting', 'health'], hidden: ['pitesting'] }, filters: {} }))
   const known = (id) => pages.find((page) => page.id === id)
@@ -299,7 +299,8 @@ test('TC-PIR-365: PIR-261 — PI Review Testing retired: no page, no area, no Ro
   assert.deepEqual(views.menu.hidden.flatMap((id) => known(id) ? [id] : []), [])
   const stored = { [usageKey]: JSON.stringify({ enabled: true, since: '2026-11-01', counts: { pitesting: 4, pireview: 2 } }) }
   assert.deepEqual(loadUsage({ getItem: (key) => stored[key] ?? null }).counts, { pireview: 2 })
-  assert.deepEqual(retiredPages, { pitesting: 'pireview' })
+  assert.deepEqual(retiredPages, { pitesting: 'pireview', overview: 'teamcapacity', holidays: 'activities', leave: 'activities' })
+  assert.equal(pageFor('overview'), 'teamcapacity', 'CAP-121: Team overview is Team Capacity')
   assert.equal(pageFor('pitesting'), 'pireview')
   assert.equal(pageFor('pireview'), 'pireview')
   assert.equal(pageFor('planover'), null)

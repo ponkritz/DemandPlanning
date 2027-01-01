@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { convertBlock, convertTargetOf, isOldFormat, oldFormatComments, oldFormatForm, oldFormatOf, oldFormatSearch, plainLines, searchComments } from '../src/piReviewOldFormat.ts'
+import { convertBlock, convertGap, convertTargetOf, isOldFormat, oldFormatComments, oldFormatForm, oldFormatOf, oldFormatSearch, plainLines, searchComments } from '../src/piReviewOldFormat.ts'
 import { buildReviewComment, emptyReviewForm, reviewFormProblems } from '../src/piReviewPost.ts'
 import { isReviewFor, latestReviewFor, reviewHeadingIn } from '../src/piReview.ts'
 import { builtInFormSetup } from '../src/piReviewSetup.ts'
@@ -155,4 +155,25 @@ test('PIR-81: a sentence that says the Feature moves is the Move answer — "Fea
   assert.equal(oldFormatOf('Struggles: none'), undefined)
   // With the heading it is a review, not old format.
   assert.equal(oldFormatOf('<p>Feature Review for PI 26.4</p><div>Struggles: none</div><div>Learnings: N/A</div>'), undefined)
+})
+
+test('PIR-378: Convert… keeps every line of the old comment — further move sentences, and texts without a field (TC-PIR-414)', () => {
+  const base = { ...emptyReviewForm('PI 26.5', setup), reviewedPi: 'PI 26.4' }
+  const lines = ['Rig late', 'Part A will be moved to PI 27.1', 'Book early', 'Part B needs to be shifted to PI 27.2']
+  const kept = (form, using = setup) => { const text = commentText(buildReviewComment({ ...form, mode: 'Review Offline' }, using)); return lines.filter((line) => !text.includes(line)) }
+  const two = `Struggles: ${lines[0]}\n${lines[1]}\nLearnings: ${lines[2]}\n${lines[3]}`
+  const form = oldFormatForm(oldFormatOf(two), base, setup)
+  assert.deepEqual([form.move, form.moveReason, form.remarks], ['Yes', lines[1], lines[3]])
+  assert.deepEqual(kept(form), [])
+  // With a Moving to next PI heading its answer counts; the sentences are kept too.
+  const headed = oldFormatForm(oldFormatOf(`${two}\nMoving to next PI: Yes, vendor late`), base, setup)
+  assert.deepEqual([headed.move, headed.moveReason, headed.remarks], ['Yes', 'vendor late', `${lines[1]}\n${lines[3]}`])
+  assert.deepEqual(kept(headed), [])
+  // A form without Additional Remarks and Learnings: the first text field takes the rest.
+  const few = { ...setup, fields: setup.fields.filter((field) => field.id !== 'remarks' && field.id !== 'learnings') }
+  assert.deepEqual(kept(oldFormatForm(oldFormatOf(two), base, few), few), [])
+  // Without any text field Convert… is refused with the reason.
+  const none = { ...setup, fields: setup.fields.filter((field) => field.type !== 'longtext') }
+  assert.equal(convertGap(few), '')
+  assert.match(convertGap(none), /^The Review form has no text field, so the text of this comment would be lost\./)
 })

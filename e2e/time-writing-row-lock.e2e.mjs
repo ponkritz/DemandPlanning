@@ -77,7 +77,7 @@ function fakeAzure() {
       posts.push(entry)
       if (!await write(entry)) return
       const parent = Number(/\/workItems\/(\d+)$/.exec(body.find((item) => item.path === '/relations/-')?.value?.url ?? '')?.[1])
-      const item = raw(nextId += 1, create[1], field('System.Title'), parent, field('System.AssignedTo'), { ...(field('System.Tags') ? { 'System.Tags': field('System.Tags') } : {}), ...(field(planned) != null ? { [planned]: field(planned) } : {}), ...(field(done) != null ? { [done]: field(done) } : {}) }, 'New')
+      const item = raw(nextId += 1, create[1], field('System.Title'), parent, field('System.AssignedTo'), { 'System.AreaPath': field('System.AreaPath'), 'System.IterationPath': field('System.IterationPath') ?? 'Quality', ...(field('System.Tags') ? { 'System.Tags': field('System.Tags') } : {}), ...(field(planned) != null ? { [planned]: field(planned) } : {}), ...(field(done) != null ? { [done]: field(done) } : {}) }, 'New')
       world.push(item)
       return json(item)
     }

@@ -12,20 +12,23 @@ const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'Jul
 const toDate = (value: Date | string | number) => value instanceof Date ? value : new Date(value)
 const valid = (date: Date) => Number.isFinite(date.getTime())
 
+// A plain date or month as a real one: 2026-02-31 and 2026-13 are none.
+const realDate = (year: string, month: string, day = '01') => { const text = `${year}-${month}-${day}`, date = new Date(`${text}T00:00:00Z`); return valid(date) && date.toISOString().slice(0, 10) === text }
+
 /** Today's date (YYYY-MM-DD) in UTC. */
 export function utcToday(now: Date = new Date()) { return now.toISOString().slice(0, 10) }
 
 /** The UTC date (YYYY-MM-DD) of a timestamp; a plain date is returned as it is. Undefined when not a date. */
 export function utcDateOf(value: Date | string | number | undefined): string | undefined {
   if (value == null || value === '') return undefined
-  if (typeof value === 'string') { const match = plainDate.exec(value.trim()); if (match?.[3]) return match[0]; if (!Number.isFinite(Date.parse(value))) return undefined }
+  if (typeof value === 'string') { const match = plainDate.exec(value.trim()); if (match?.[3]) return realDate(match[1], match[2], match[3]) ? match[0] : undefined; if (!Number.isFinite(Date.parse(value))) return undefined }
   const date = toDate(value)
   return valid(date) ? date.toISOString().slice(0, 10) : undefined
 }
 
 /** The UTC month (YYYY-MM) of a timestamp, now by default; a plain date or month keeps its own month. */
 export function utcMonthKey(value: Date | string | number = new Date()): string | undefined {
-  if (typeof value === 'string') { const match = plainDate.exec(value.trim()); if (match) return `${match[1]}-${match[2]}` }
+  if (typeof value === 'string') { const match = plainDate.exec(value.trim()); if (match) return realDate(match[1], match[2], match[3]) ? `${match[1]}-${match[2]}` : undefined }
   return utcDateOf(value)?.slice(0, 7)
 }
 

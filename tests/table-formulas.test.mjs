@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFields } from '../src/azureRead.ts'
 import { assertCanChangeTableFormulas, setTableFormulasGuard, tableFormulasBlockedText } from '../src/accessSave.ts'
 import { tableCsv, tableSheet } from '../src/tableDefaults.ts'
 import { readXlsx, unzip, writeXlsx } from '../src/xlsx.ts'
@@ -35,6 +36,27 @@ test('QFC-07 a column has one type from the values the table holds: Number, Date
   assert.equal(inferType(['2026-13-45T00:00:00Z']), 'text')
   const model = formulaTable(raw, rows, [], today)
   assert.deepEqual(model.base.map((column) => column.type), ['number', 'text', 'text', 'number', 'number', 'date', 'date'])
+})
+
+test('QFC-07 a column without values has the type Azure DevOps declares; its values decide once there are some', () => {
+  assert.equal(inferType([], 'date'), 'date')
+  assert.equal(inferType(['', null], 'number'), 'number')
+  assert.equal(inferType(['none'], 'number'), 'text')
+  assert.equal(inferType([3], 'date'), 'number')
+  const columns = [{ id: 'Custom.Cost', name: 'Cost', value: (row) => row.cost, declared: 'number' }, { id: 'Custom.Note', name: 'Note', value: (row) => row.note }]
+  const model = formulaTable(columns, [{ id: 1 }, { id: 2 }], [{ id: 'f1', name: 'Double', formula: '{Custom.Cost} * 2' }, { id: 'f2', name: 'Wrong', formula: '{Custom.Note} * 2' }], today)
+  assert.equal(model.problems.get('f1'), undefined)
+  assert.ok(model.problems.get('f2'))
+})
+
+test('QFC-07 the field list gives the names and which fields hold numbers or dates, in one request', async () => {
+  const calls = []
+  const list = [['Custom.Cost', 'Cost', 'double'], ['Custom.Count', 'Count', 'integer'], ['Custom.Level', 'Level', 'picklistInteger'], ['System.DueDate', 'Due Date', 'dateTime'], ['System.Title', 'Title', 'string'], ['Custom.Done', 'Done', 'boolean']]
+  const read = await readFields({ organization: 'example', project: 'Labels', team: '' }, 'pat', async (request) => { calls.push(request.operation); return { value: list.map(([referenceName, name, type]) => ({ referenceName, name, type })) } })
+  assert.deepEqual(calls, ['fields'])
+  assert.equal(read.names['System.Title'], 'Title')
+  assert.deepEqual(read.types, { 'Custom.Cost': 'number', 'Custom.Count': 'number', 'Custom.Level': 'number', 'System.DueDate': 'date' })
+  assert.deepEqual(await readFields({ organization: 'example', project: 'Labels', team: '' }, 'pat', async () => { throw new Error('refused') }), { names: {}, types: {} })
 })
 
 test('QFC-07 a date-time is the calendar date the viewer sees; a plain date stays as it is', () => {
@@ -96,7 +118,7 @@ test('QFC-09 cycles, self reference, name clash, limits and removal are refused 
   assert.match(setupError(base, [setup('a', '', '1')]), /needs a name/)
   assert.match(setupError(base, [setup('a', 'x'.repeat(61), '1')]), /60 characters/)
   assert.match(setupError(base, [setup('a', 'A', '1', 'd'.repeat(201))]), /200 characters/)
-  assert.match(setupError(base, [setup('a', 'A', '1'.repeat(501))]), /longer than 500/)
+  assert.match(setupError(base, [setup('a', 'A', '1'.repeat(1001))]), /longer than 1000/)
   assert.match(setupError(base, [setup('a', 'A', '')]), /no formula/)
   assert.match(setupError(base, Array.from({ length: maxColumns + 1 }, (_, index) => setup(`f${index}`, `C${index}`, '1'))), /at most 10/)
   assert.equal(setupError(base, Array.from({ length: maxColumns }, (_, index) => setup(`f${index}`, `C${index}`, '[Quantity] + 1'))), '')
@@ -140,10 +162,10 @@ test('QFC-06 keys, ids and texts are checked; limits cut and are named; an inval
   const cut = parseTableFormulas(tooMany)
   assert.equal(Object.keys(cut.tables).length, 100)
   assert.ok(cut.cut.some((note) => /100 tables/.test(note)))
-  const long = parseTableFormulas(JSON.stringify({ schema: 1, kind: 'table-formulas', tables: { 'v/source': { columns: [{ id: 'a', name: 'Long', formula: `1${'+1'.repeat(300)}` }] } } }))
-  assert.ok(long.tables['v/source'][0].formula.length > 500)
+  const long = parseTableFormulas(JSON.stringify({ schema: 1, kind: 'table-formulas', tables: { 'v/source': { columns: [{ id: 'a', name: 'Long', formula: `1${'+1'.repeat(600)}` }] } } }))
+  assert.ok(long.tables['v/source'][0].formula.length > 1000)
   const base = formulaTable(raw, rows, [], today).base
-  assert.match(setupError(base, long.tables['v/source']), /longer than 500/)
+  assert.match(setupError(base, long.tables['v/source']), /longer than 1000/)
 })
 
 test('QFC-05 the file keeps only formulas, in one stable order; unchanged text is the same text; no PAT, email, value or row', () => {
@@ -163,6 +185,9 @@ test('QFC-05 the file keeps only formulas, in one stable order; unchanged text i
 test('QFC-01 the key is the view id and the table, never a display name; an id outside the pattern gives no key', () => {
   assert.equal(tableKey('azure-1', 'source'), 'azure-1/source')
   assert.equal(tableKey('azure-1', 'releases'), 'azure-1/releases')
+  assert.equal(tableKey('teamcapacity', 'team'), 'teamcapacity/team') // QFC-21
+  assert.equal(tableKey('risks', 'records'), 'risks/records') // QFC-22
+  assert.ok(keyPattern.test('teamcapacity/team'))
   assert.equal(tableKey('', 'source'), '')
   assert.equal(tableKey('bad id', 'source'), '')
   assert.ok(keyPattern.test('a/b:c.d-e_f/source'))
@@ -185,7 +210,7 @@ test('QFC-05 two people\'s saves are merged by column id; the later wins on the 
   assert.deepEqual(parseTableFormulas(mergeTableFormulasText(base, removed, base, true)).tables, {})
   assert.deepEqual(parseTableFormulas(mergeTableFormulasText(null, mine, theirs, true)).tables['v/source'].map((column) => column.id).sort(), ['a', 'm', 't'])
   // a merge that is not a valid file keeps the later save's text
-  assert.equal(mergeTableFormulasText(base, mine, 'garbage', true), mine)
+  assert.throws(() => mergeTableFormulasText(base, mine, 'garbage', true), /cannot be read by this version of the app, so it was not written over/)
 })
 
 test('QFC-14 a table of 5,000 rows x 10 columns: each cell is worked out once (memo), nothing for a table without Formula columns', () => {

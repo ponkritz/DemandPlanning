@@ -4,7 +4,6 @@ import { useMemo, useState } from 'react'
 import { DataTable } from './DataTable'
 import type { AzureWorkspace } from '../useAzureWorkspace'
 import type { FeatureSetups } from '../featureSetup'
-import type { AzureWorkItem } from '../domain'
 import type { CpMonthReport, CpReleaseRow } from '../cpReporting'
 import { boardMatch, boardMatchText, dpBoardCandidates } from '../dpBoardMatch'
 import { releaseOnlyTitle, timeWritingHours } from '../releaseSource'
@@ -26,9 +25,8 @@ import { countedColumn, CountedFilterLine, countedKeeps, CountedMissing, type Co
 // Completed), the matched Feature's Time Writing Feature, Planned (h) and Booked (h) (QV-65) and the QMS-0025 match last.
 const statusText: Record<string, string> = { candidate_from_title: 'name from title, to review', name_unavailable: 'no name', conflicting_names: 'conflicting names', version_unavailable: 'no version', enrichment_not_supplied: 'no Clinical Platform release names' }
 
-// PIR-69: keep — the Product Owner filter of the page: whether a release row is kept, by its QMS-0025 Feature.
 // period (QV-84): the PI or Date range shown (the report is then All months narrowed to its days): its name and file label.
-export function CpReportView({ counting, report, period, azure, assign, featureSetup, threshold, enrichment, keep }: { counting?: CountingView; period?: { label: string; file: string }; report: CpMonthReport; azure: AzureWorkspace; assign?: { me: string; canChoose: boolean }; featureSetup?: FeatureSetups | null; threshold: number; enrichment?: string; keep?: (features: (AzureWorkItem | undefined)[]) => boolean }) {
+export function CpReportView({ counting, report, period, azure, assign, featureSetup, threshold, enrichment }: { counting?: CountingView; period?: { label: string; file: string }; report: CpMonthReport; azure: AzureWorkspace; assign?: { me: string; canChoose: boolean }; featureSetup?: FeatureSetups | null; threshold: number; enrichment?: string }) {
   const can = useCan()
   const [open, setOpen] = useState('')
   const epics = useStreamEpics('CP')
@@ -37,7 +35,7 @@ export function CpReportView({ counting, report, period, azure, assign, featureS
   const matches = useMemo(() => new Map(report.rows.map((row) => [row.container.id, boardMatch({ names: [row.name.name ?? '', row.container.title], versions: [row.name.rawVersion ?? ''], created: titleOf(row) }, candidates, threshold)])), [report.rows, candidates, threshold])
   const allMonths = !period && report.month === 'all', fileMonth = period?.file ?? report.month
   const joined = useMemo(() => counting ? countedRows(counting.counted, report.rows, (row) => String(row.container.id), (row) => [row.container.id]) : undefined, [counting, report.rows])
-  const rows = report.rows.filter((row) => (!keep || keep([matches.get(row.container.id)?.feature?.item])) && countedKeeps(counting?.only ?? '', joined?.byRow.get(String(row.container.id))))
+  const rows = report.rows.filter((row) => countedKeeps(counting?.only ?? '', joined?.byRow.get(String(row.container.id))))
   const month = period?.label ?? (allMonths ? 'all months' : monthName(report.month))
   const hoursOf = useMemo(() => timeWritingHours(azure.items), [azure.items])
   const [openShared, setOpenShared] = useState('')
@@ -46,7 +44,7 @@ export function CpReportView({ counting, report, period, azure, assign, featureS
   const evidence = (row: CpReleaseRow) => <ul className="cp-evidence">{row.signatures.map((entry) => <li key={`${entry.documentId}:${entry.slot}`}><a href={entry.url} target="_blank" rel="noreferrer">{entry.documentId} {entry.documentTitle}</a> <small>{[entry.documentType || 'no Type', entry.state, entry.mainReleaseNotes ? 'main Release Notes' : '', `${entry.name} (${entry.role}, slot ${entry.slot}) ${formatDateTime(entry.date)}`, entry.path.slice(1, -1).join(' / ')].filter(Boolean).join(' · ')}</small></li>)}</ul>
   return <>
     <TablePanel title="Releases" count={`${report.rows.length} release${report.rows.length === 1 ? '' : 's'} · ${report.signedDocuments} QA/QE-signed document${report.signedDocuments === 1 ? '' : 's'}`}
-      info={<><p>A release is a <strong>Release container</strong> of the Clinical Platform release-folder tree query; every document counts for its nearest Release above it, so twelve asset folders are still one release. <strong>Supported</strong>: at least one Artifact or Document under it has a QA/QE signature dated in the month (approver slot with a name, a role on the QA/QE list — QAQE for Software, Quality Engineer, QA, QE, QA/QE, QE Software — and a date; the document's State and Author Approval Date do not matter). <strong>Completed</strong>: its main Release Notes (Release → Reports folder → Release Notes) has that signature in the month; an asset's Release Notes does not complete the release. This is a reporting convention, not a check that every controlled document is complete.</p><p>Names come from {enrichment && report.names ? `“${enrichment}” (Content per Release version: ${report.names.records} records, ${report.names.withContent} with Content, ${report.names.versions} versions with a name${report.names.unreadable ? `, ${report.names.unreadable} with an unreadable Release` : ''})` : 'the release title only — add a second Clinical Platform connection (e.g. “CP Releases”) whose query returns Release and Content, and fetch it, for the codenames'}; they never change the counts. Completion history across months is not kept yet: a Release Notes signed again later counts as completed again.</p></>}
+      info={<><p>A release is a <strong>Release container</strong>; every document counts for its nearest Release above it. <strong>Supported</strong>: an Artifact or Document has a QA/QE signature in the month. <strong>Completed</strong>: the release’s own Release Notes has one. This does not check that every controlled document is complete.</p><p>Names come from {enrichment && report.names ? `“${enrichment}” (${report.names.records} records, ${report.names.withContent} with Content, ${report.names.versions} versions with a name${report.names.unreadable ? `, ${report.names.unreadable} with an unreadable Release` : ''})` : 'the release title only. For codenames, add a second Clinical Platform connection (e.g. “CP Releases”) that returns Release and Content'}; they never change the counts. Release Notes signed again later count as completed again.</p></>}
       action={can('data.export') ? <button type="button" className="ghost" disabled={!report.rows.length && !report.shared.length} onClick={() => downloadCsv(evidenceCsv(), `CP-release-evidence-${fileMonth}.csv`)}>Export evidence CSV</button> : undefined}
       empty={report.rows.length ? undefined : allMonths ? 'No QA/QE signature in any month. Refresh the Clinical Platform connection.' : `No QA/QE signature in ${month}. Pick another month in the header, choose All months, or refresh the Clinical Platform connection.`}>
       {counting && <CountedFilterLine view={counting} />}

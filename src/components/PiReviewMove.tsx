@@ -33,7 +33,7 @@ const subscribePhase = (listener: () => void) => { listeners.add(listener); retu
 const setPhase = (next: Phase) => { if (phase === next || phase === 'closed') return; phase = next; for (const listener of listeners) listener() }
 const jobKey = 'pir:move-after-meeting'
 const rowKey = (row: MoveRow) => String(row.feature.id)
-export function PiReviewMove({ email, name: myName, waiting, onShown, onMoved, onFailed }: { email?: string; name?: string; waiting: boolean; onShown?: (open: boolean) => void; onMoved: (items: AzureWorkItem[], detail: string) => void; onFailed: () => Promise<void> | void }) {
+export function PiReviewMove({ email, name: myName, absenceEpicId, waiting, onShown, onMoved, onFailed }: { email?: string; name?: string; absenceEpicId: number | undefined; waiting: boolean; onShown?: (open: boolean) => void; onMoved: (items: AzureWorkItem[], detail: string) => void; onFailed: () => Promise<void> | void }) {
   const me = useMemo((): Me | undefined => email || myName ? { ...(email ? { email } : {}), ...(myName ? { name: myName } : {}) } : undefined, [email, myName])
   const env = useContext(ReviewEnvContext)
   const config = env?.config ?? null, pat = env?.pat ?? '', isSample = env?.isSample ?? true
@@ -47,15 +47,15 @@ export function PiReviewMove({ email, name: myName, waiting, onShown, onMoved, o
   const cutoff = piCutoff(start, iterations.list, options)
   // PIR-220: the PI with the latest meeting already held that holds Features assigned to me; only once the iteration tree
   // is read (or cannot be), so the PI it moves to is looked up in the whole tree.
-  const target = iterations.done ? movePiOf(options, cutoff, setup, today, (pi) => myReviewFeatures(items, pi, me).length > 0) : undefined
-  const features = target ? myReviewFeatures(items, target.pi, me) : []
+  const target = iterations.done ? movePiOf(options, cutoff, setup, today, (pi) => myReviewFeatures(items, pi, me, absenceEpicId).length > 0) : undefined
+  const features = target ? myReviewFeatures(items, target.pi, me, absenceEpicId) : []
   const name = myName?.trim()
   // On-premises servers are read only (writes go to dev.azure.com only): nothing is offered there.
   const onPremises = config && !isCloudBase(collectionUrl(config)) ? 'on-premises' : ''
   const readBlocked = discussionReadBlock({ isSample, config, pat }) || (name ? '' : 'Your name in Azure DevOps is not known.') || onPremises
   useDiscussionsReadState(config, pat, features, readBlocked)
   const store = usePiReviewStore(target?.pi ?? '')
-  const found = target && !readBlocked ? moveCandidatesOf({ items, pi: target.pi, me, name, setup, options, entryOf: (item) => discussionOf(item.key), storedOf: (item) => store.stored(item, start) }) : null
+  const found = target && !readBlocked ? moveCandidatesOf({ items, pi: target.pi, me, absenceEpicId, name, setup, options, entryOf: (item) => discussionOf(item.key), storedOf: (item) => store.stored(item, start) }) : null
   const rows = found?.known ? found.rows : []
   // CON-102: the right of Sprint check's Move; while the roles are not loaded yet the pop-up waits (not a refusal).
   const readOnly = useContext(ReadOnlyContext)

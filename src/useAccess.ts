@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { canManagePages, canManageStreams, parseAccess, rightsFor, sampleOwnerRights, serializeAccess, type AccessPolicy, type Action, type Area } from './access'
-import { setAppLocationGuard, setBroadcastDoneGuard, setBroadcastsGuard, setStreamsGuard, setTableFormulasGuard, type AccessBase } from './accessSave'
+import { setAppLocationGuard, setBroadcastDoneGuard, setBroadcastsGuard, setPlanningRights, setPulseSnapshotsGuard, setSharedSetupRights, setStreamsGuard, setTableFormulasGuard, setWindchillGuard, type AccessBase } from './accessSave'
+import { cachedPolicy, cachePolicy } from './accessCache'
 import { blobSha } from './planningSplit'
 import type { PeopleSave } from './useGitPeople'
 import { guardAzureWrites } from './azureClient'
@@ -8,11 +9,6 @@ import { setMeetingWriteGuard } from './meetingWrites'
 import type { GitStorage } from './useGitStorage'
 import type { AzureWorkspace } from './useAzureWorkspace'
 import { canViewAs, setViewAsGuard, viewAsLabel, viewAsRights, type ViewAs } from './viewAs'
-
-// The last policy read from Git, kept in this browser so it still applies while Git storage is not connected here.
-const cacheKey = 'demand-planning-access-v1'
-function cachedPolicy() { try { const text = localStorage.getItem(cacheKey); return text ? parseAccess(text) : null } catch { return null } }
-function cachePolicy(text: string | null) { try { if (text == null) localStorage.removeItem(cacheKey); else localStorage.setItem(cacheKey, text) } catch { /* storage unavailable */ } }
 
 type PolicyState = { scope: string; policy: AccessPolicy | null; sha: string | null; error: string; loaded: boolean }
 
@@ -35,17 +31,17 @@ export function useAccess(git: GitStorage, azure: AzureWorkspace, viewAs: ViewAs
     try {
       const file = await readAccess()
       const policy = file.text == null ? null : parseAccess(file.text)
-      cachePolicy(policy ? serializeAccess(policy) : null)
+      cachePolicy(scope, policy ? serializeAccess(policy) : null)
       setState({ scope, policy, sha: file.sha, error: '', loaded: true })
       return policy
     } catch (failure) {
       // A file that cannot be read or understood keeps the last policy in force.
-      setState((current) => ({ ...current, scope, policy: current.scope === scope ? current.policy : cachedPolicy(), error: failure instanceof Error ? failure.message : String(failure), loaded: true }))
+      setState((current) => ({ ...current, scope, policy: current.scope === scope ? current.policy : cachedPolicy(scope), error: failure instanceof Error ? failure.message : String(failure), loaded: true }))
     }
   }, [scope, readAccess, setState])
   const gitLoading = git.status === 'loading'
   useEffect(() => { if (scope && !gitLoading) void Promise.resolve().then(load) }, [scope, gitLoading, load])
-  const [cached] = useState(cachedPolicy)
+  const cached = useMemo(() => cachedPolicy(scope), [scope])
   const current = state.scope === scope && scope ? state : { policy: cached, sha: null, error: '', loaded: !scope }
   // CON-101: Git storage confirmed that there is no access.json (not an error, not still loading).
   const bootstrap = Boolean(scope) && state.scope === scope && state.loaded && !state.error && !state.policy
@@ -65,9 +61,19 @@ export function useAccess(git: GitStorage, azure: AzureWorkspace, viewAs: ViewAs
   // CON-133: Git storage writes the shared stream mapping only for those who may change it (CON-93).
   const streamsAllowed = canManageStreams(current.policy, rights)
   useEffect(() => { setStreamsGuard(streamsAllowed) }, [streamsAllowed])
+  // GIT-69: each part of the shared planning data is saved only with the right of its Admin page.
+  useEffect(() => { setPlanningRights(!current.policy || active ? null : (action) => action === 'streams.manage' ? streamsAllowed : rights.actions.has(action)) })
+  // CON-269: the shared Feature setup, Epic setup and role starter views, each with the right of its page.
+  useEffect(() => { setSharedSetupRights(!current.policy || active ? null : (action) => rights.actions.has(action)) })
   // QFC-04: the Formula columns of the tables are written only with the right of Save view for everyone, never in View as.
   const formulasAllowed = Boolean(current.policy) && !active && rights.actions.has('layout.defaults')
   useEffect(() => { setTableFormulasGuard(formulasAllowed) }, [formulasAllowed])
+  // PSN-05: the monthly snapshots of Pulse Check, likewise with pulse.snapshot.
+  const snapshotsAllowed = Boolean(current.policy) && !active && rights.actions.has('pulse.snapshot')
+  useEffect(() => { setPulseSnapshotsGuard(snapshotsAllowed) }, [snapshotsAllowed])
+  // CON-267: the Windchill exports, likewise with windchill.import (the sample's owner has it without a policy).
+  const windchillAllowed = !active && rights.actions.has('windchill.import')
+  useEffect(() => { setWindchillGuard(windchillAllowed) }, [windchillAllowed])
   // BRD-11: the broadcasts, likewise with broadcast.manage.
   const broadcastsAllowed = Boolean(current.policy) && !active && rights.actions.has('broadcast.manage')
   useEffect(() => { setBroadcastsGuard(broadcastsAllowed) }, [broadcastsAllowed])
@@ -88,7 +94,7 @@ export function useAccess(git: GitStorage, azure: AzureWorkspace, viewAs: ViewAs
   async function save(policy: AccessPolicy, message: string, base: AccessBase = { policy: current.policy, sha: current.sha }, with_: Omit<PeopleSave, 'access' | 'message'> = {}) {
     const result = await git.savePeople({ ...with_, message: message || 'Update access.json', access: { base, after: policy, email } })
     const sha = result.access ? await blobSha(result.access.text) : base.sha ?? ''
-    cachePolicy(serializeAccess(policy))
+    cachePolicy(scope, serializeAccess(policy))
     setState({ scope, policy: parseAccess(serializeAccess(policy)), sha, error: '', loaded: true })
     return { sha, commitUrl: result.commitUrl, result }
   }
@@ -102,7 +108,7 @@ export function useAccess(git: GitStorage, azure: AzureWorkspace, viewAs: ViewAs
     sees: (area: Area) => rights.areas.has(area),
     can: (action: Action) => rights.actions.has(action),
     // CON-93: the stream mapping and its query logic: Tool Owners (or, while none exists, those who manage access).
-    canManageStreams: streamsAllowed,
+    canManageStreams: streamsAllowed || (sampleOwner && !active),
     // SMP: the sample user manages the pages and menu (a Tool Owner) whatever the roles file says.
     sampleOwner: sampleOwner && !active,
     reload: load, save,

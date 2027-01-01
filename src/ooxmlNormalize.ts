@@ -177,6 +177,7 @@ export function normalizeXml(xml: string): { xml: string; info: PartInfo } {
       if (/^mc:(?:Ignorable|MustUnderstand)$/.test(outAttr) || (outAttr === 'Requires' && frame.out === 'mc:Choice')) next = value.split(/\s+/).filter(Boolean).map(outPrefix).join(' ')
       else if (/^mc:(?:ProcessContent|PreserveElements|PreserveAttributes)$/.test(outAttr)) next = value.split(/\s+/).filter(Boolean).map((token) => { const [tokenPrefix, tokenLocal] = split(token); return tokenPrefix ? `${outPrefix(tokenPrefix)}:${tokenLocal}` : token }).join(' ')
       else if (outAttr === 'Type' && frame.out === 'Relationship') next = transitional(value)
+      else if (canon && !attrPrefix && booleanAttrs.has(attrLocal) && (value === 'true' || value === 'false')) next = value === 'true' ? '1' : '0'
       else if (strictDoc && canon && /^(?:a|p)$/.test(canon) && !attrPrefix) next = strictValue(attrLocal, value)
       written.push(` ${outAttr}="${next}"`)
     }
@@ -243,15 +244,19 @@ export function alternateOf(element: string): { xml: string; use: AlternateUse }
 // Every mc:AlternateContent of a part replaced by the branch to use (nested ones too); how each was resolved.
 export function resolveAlternateContent(xml: string): { xml: string; uses: AlternateUse[] } {
   const uses: AlternateUse[] = []
-  let out = xml
-  for (let guard = 0; guard < 10_000; guard += 1) {
-    const start = out.search(/<mc:AlternateContent(?=[\s/>])/)
-    if (start < 0) break
-    const end = elementAt(out, start, 'mc:AlternateContent')
-    if (end < 0) break
-    const chosen = alternateOf(out.slice(start, end))
-    uses.push(chosen.use)
-    out = out.slice(0, start) + chosen.xml + out.slice(end)
+  // Each part is read once per level of nesting; deeper than 20 levels nothing is shown.
+  const resolve = (part: string, depth: number): string => {
+    const pieces: string[] = [], open = /<mc:AlternateContent(?=[\s/>])/g
+    let at = 0
+    for (let found = open.exec(part); found; found = open.exec(part)) {
+      const end = elementAt(part, found.index, 'mc:AlternateContent')
+      if (end < 0) break
+      const chosen = alternateOf(part.slice(found.index, end))
+      uses.push(chosen.use)
+      pieces.push(part.slice(at, found.index), depth < 20 ? resolve(chosen.xml, depth + 1) : '')
+      at = open.lastIndex = end
+    }
+    return at ? pieces.join('') + part.slice(at) : part
   }
-  return { xml: out, uses }
+  return { xml: resolve(xml, 0), uses }
 }

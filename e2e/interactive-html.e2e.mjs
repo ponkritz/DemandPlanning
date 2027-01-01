@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { menuOf, navigate, openPage, rolesFile, startApp, text } from './helpers.mjs'
+const running = ` · ${new Date().toLocaleString('en', { month: 'short', year: 'numeric', timeZone: 'UTC' })} is not finished`
 
 // Publish interactive HTML… (OND-90…OND-99) in a browser against a mocked GitHub, with showSaveFilePicker replaced by a
 // stub that keeps what is written. A table page: the Tool Owner narrows CoNQ's Insights to Q3 and Department QRE and
@@ -96,7 +97,7 @@ async function open(role = 'Tool Owner') {
 // Ticks options of a MultiSelect in a filter row, then closes its list.
 async function tick(page, group, label, options) {
   await group.getByRole('button', { name: new RegExp(`^${label}:`) }).click()
-  const list = page.getByRole('listbox', { name: label })
+  const list = page.getByRole('group', { name: label })
   for (const option of options) await list.getByRole('checkbox', { name: option, exact: true }).check()
   await page.keyboard.press('Escape')
   await list.waitFor({ state: 'detached' })
@@ -107,7 +108,7 @@ async function publish(page, menuLabel, count) {
   const dialog = page.getByRole('dialog', { name: 'Publish interactive HTML' })
   await dialog.waitFor()
   const warning = await text(dialog.locator('.publish-warning'))
-  await dialog.getByText('A scheduled run publishes the rows that pass the filters saved with the schedule').waitFor()
+  await dialog.getByText('A scheduled run uses the filters saved with the schedule').waitFor()
   await dialog.getByRole('button', { name: 'Publish now' }).click()
   await dialog.waitFor({ state: 'detached' })
   await page.waitForFunction((n) => window.__written.length === n, count)
@@ -183,10 +184,10 @@ test('TC-OND-94: the Tool Owner publishes CoNQ cut to Q3 and QRE; the file holds
   await file.locator('.ins-scope', { hasText: '4 of 4 rows of this file shown.' }).waitFor()
   assert.equal(await text(card(file, 'Rows').locator('.od-kpi strong')), '4')
   await row.getByRole('button', { name: /^Department:/ }).click()
-  assert.deepEqual(await file.getByRole('listbox', { name: 'Department' }).getByRole('checkbox').evaluateAll((list) => list.map((box) => box.closest('label')?.textContent?.trim())).then((names) => names.filter((name) => name !== 'Select all')), ['QRE'])
+  assert.deepEqual(await file.getByRole('group', { name: 'Department' }).getByRole('checkbox').evaluateAll((list) => list.map((box) => box.closest('label')?.textContent?.trim())).then((names) => names.filter((name) => name !== 'Select all')), ['QRE'])
   await file.keyboard.press('Escape')
   await row.getByRole('button', { name: /^Year:/ }).click()
-  assert.deepEqual(await file.getByRole('listbox', { name: 'Year' }).getByRole('checkbox').evaluateAll((list) => list.map((box) => box.closest('label')?.textContent?.trim())).then((names) => names.filter((name) => name !== 'Select all')), [String(year)])
+  assert.deepEqual(await file.getByRole('group', { name: 'Year' }).getByRole('checkbox').evaluateAll((list) => list.map((box) => box.closest('label')?.textContent?.trim())).then((names) => names.filter((name) => name !== 'Select all')), [String(year)])
   await file.keyboard.press('Escape')
   const bars = panel(file, 'Cost by category')
   assert.match(await bars.locator('svg[role="img"] title').first().textContent(), /^Cost by category: Scrap 1,500, Rework 105/)
@@ -262,7 +263,7 @@ test('TC-OND-95: an On-Demand Dashboard over two table pages published with its 
   assert.deepEqual(data.sources.map((source) => [source.name, source.rows.map((row) => row.seq)]), [['CoNQ', [1, 2, 4, 5, 6, 10]], ['Supplier issues', [1, 2, 3]]])
 
   const { file, requests, problems, close } = await openFile(html, 'Quality board.html')
-  assert.equal(await text(file.getByTestId('published-cut')), `Data published: Period: ${year} (whole year) · Department: QRE · 9 of 13 rows`)
+  assert.equal(await text(file.getByTestId('published-cut')), `Data published: Period: ${year} (whole year)${running} · Department: QRE · 9 of 13 rows`)
   const tile = (title) => file.locator('.metric-grid article', { has: file.locator('span', { hasText: new RegExp(`^${title}$`) }) }).locator('strong')
   assert.equal(await text(tile('CoNQ rows')), '6')
   assert.equal(await text(tile('Issues')), '3')

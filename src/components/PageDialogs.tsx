@@ -11,7 +11,7 @@ import type { QueryPickerOptions } from '../useAzureQueryPicker'
 import { usePageTypeChoice } from '../usePageTypeChoice'
 import { PageTypeField } from './PageTypeField'
 import type { NewPage } from '../useMenuLayout'
-import { Modal, Notice, RequiredLegend, RequiredMark } from './ui'
+import { FileButton, Modal, Notice, RequiredLegend, RequiredMark, WriteBlocked } from './ui'
 import { readSheets, uploadAccept, uploadName } from '../bulkUpload'
 import { fileColumns } from '../startFromFile'
 import type { StartFile } from './StartFromFileDialog'
@@ -34,7 +34,7 @@ const ownersHelp = 'Pick people from Admin → People & access → People (Azure
 export function OwnersField({ label, value, onChange, help, disabled = '' }: { label: string; value: string[]; onChange: (value: string[]) => void; help: string; disabled?: string }) {
   const options = ownerOptions(useContext(OwnerPeopleContext), value)
   const reasons = new Map(options.map((option) => [option.key, option.disabled]))
-  return <div className="pgb-owners"><MultiSelect label={label} search selectAll={false} emptyLabel="Nobody" disabled={Boolean(disabled)} title={disabled || undefined} options={options.map((option) => [option.key, option.label])} value={value} onChange={(keys) => onChange(ownersFromList(keys))} disabledReason={(key) => reasons.get(key) ?? ''} /><small>{disabled || help} {disabled ? '' : ownersHelp}</small></div>
+  return <div className="pgb-owners"><MultiSelect label={label} people search selectAll={false} emptyLabel="Nobody" disabled={Boolean(disabled)} title={disabled || undefined} options={options.map((option) => [option.key, option.label])} value={value} onChange={(keys) => onChange(ownersFromList(keys))} disabledReason={(key) => reasons.get(key) ?? ''} /><small>{disabled || help} {disabled ? '' : ownersHelp}</small></div>
 }
 // PGR-02: who contributes to the page — adds rows and changes the rows they added. Everyone who sees the page (the
 // default), only the people named, or only its owners. The owners always change every row, the insights and the setup.
@@ -95,8 +95,10 @@ function StartFileField({ value, onChange }: { value: { file: StartFile | null; 
     } catch (failure) { onChange({ file: null, reading: '', problem: failure instanceof Error ? failure.message : String(failure) }) }
   }
   const read = value.file ? fileColumns(value.file.sheets[0]) : null
-  return <div className="field-with-error"><label>Start from a file<input type="file" accept={uploadAccept} aria-label="Start from a file" aria-invalid={value.problem ? true : undefined} aria-describedby={value.problem ? 'start-file-problem' : undefined} onChange={(event) => void choose(event.target.files?.[0])} />
-    <small>An Excel (.xlsx) or CSV file: its first row names the columns. After Add page you check each column’s suggested type and the rows, then Save to Git. Without a file the page starts empty.</small></label>
+  return <div className="field-with-error"><span className="field-label">Start from a file</span>
+    <span className="file-choice"><FileButton label={value.file ? 'Choose another file…' : 'Choose file…'} inputLabel="Start from a file" accept={uploadAccept} onFile={(file) => void choose(file)} />
+      {(value.file || value.problem) && <button type="button" className="text-button" aria-label="Clear Start from a file" onClick={() => void choose(undefined)}>Clear</button>}</span>
+    <small>Excel (.xlsx) or CSV; the first row names the columns. Without a file the page starts empty.</small>
     {value.reading && <small className="muted" role="status">Reading {value.reading}…</small>}
     {value.file && read && !read.refused && <small className="muted" role="status">{uploadName(value.file.name)}: {read.columns.length} column{read.columns.length === 1 ? '' : 's'} and {formatInteger(read.rows)} row{read.rows === 1 ? '' : 's'} read{value.file.sheets.length > 1 ? ` from “${value.file.sheets[0].name}”` : ''}.</small>}
     {value.problem && <small id="start-file-problem" className="field-error" role="alert">{value.problem}</small>}
@@ -177,7 +179,7 @@ export function AddPageDialog({ viewer, layout, group: preset, azure, homeDefaul
         {viewer.manager && <option value={newGroupKey}>＋ New group…</option>}
       </select><small>The groups that accept added pages{viewer.manager ? ', or a new group of your own' : ' and that you co-own'}.</small></label>
       {group === newGroupKey && <label><span className="field-label">New group name<RequiredMark /></span><input aria-label="New group name" required maxLength={40} value={groupName} onChange={(event) => { setGroupName(event.target.value); setError('') }} /><small>Shown as a heading of its own in the menu, after On-Demand; it accepts added pages.</small></label>}
-      {mine ? <Notice tone="info" className="pgb-private-note">A page of your own: only you see it — not the Tool Owner, not when someone views the app as you. It is saved to your own file in Git ({playgroundFolder}/your-work-email.json), not to the shared menu.</Notice> : <><PageOwnersFields value={owners} onChange={setOwners} help={kind === 'dashboard' ? 'They may build this dashboard (add, edit, reorder and remove its blocks, tabs and filters).' : choice.query ? 'They may set up this page’s insights; its rows come from the query.' : 'They may set up this page (columns, options, key prefix, insights) and edit its rows.'} />
+      {mine ? <Notice tone="info" className="pgb-private-note">A page of your own: only you see it, not the Tool Owner and not View as. It is kept in your own file in Git ({playgroundFolder}/your-work-email.json).</Notice> : <><PageOwnersFields value={owners} onChange={setOwners} help={kind === 'dashboard' ? 'They may build this dashboard (add, edit, reorder and remove its blocks, tabs and filters).' : choice.query ? 'They may set up this page’s insights; its rows come from the query.' : 'They may set up this page (columns, options, key prefix, insights) and edit its rows.'} />
       {kind !== 'dashboard' && !choice.query && <ContributorsField value={contribute} onChange={setContribute} />}
       <small className="muted">The page is created in Git at once (on-demand/page-id.json) and its place in the menu is saved to menu-layout.json{kind === 'dashboard' ? '; its blocks are saved to dashboards/page-id.json when the first one is added' : choice.query ? queryNote(choice.queryMode) : ''}.</small></>}
       {error && <Notice tone="error">{error}</Notice>}
@@ -216,7 +218,7 @@ export function EditPageDialog({ viewer, layout, page, pending, onCancel, onSave
     if ('problem' in edited) { setError(edited.problem); return }
     if (!name.trim()) { setError('Give the page a name.'); return }
     if (clash) return
-    if (pending && (name.trim() !== page.name || description.trim() !== page.description)) { setError(`Save or discard the unsaved changes to ${page.name} first: the name is saved in the page’s file.`); return }
+    if (pending && (name.trim() !== page.name.trim() || description.trim() !== page.description.trim())) { setError(`Save or discard the unsaved changes to ${page.name} first: the name is saved in the page’s file.`); return }
     const problem = ownerProblem(owners)
     if (problem) { setError(problem); return }
     setBusy(true); setError('')
@@ -234,7 +236,8 @@ export function EditPageDialog({ viewer, layout, page, pending, onCancel, onSave
       <label>Menu group<select aria-label="Menu group" value={group} onChange={(event) => setGroup(event.target.value)}>{targets.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</select><small>{viewer.manager ? 'Any group that accepts added pages.' : 'A group co-owner moves pages within the groups they co-own.'}</small></label>
       <PageOwnersFields value={owners} onChange={setOwners} help={kind === 'dashboard' ? 'They may build this dashboard.' : page.source ? 'They may set up this page’s insights; its rows come from the query.' : 'They may set up this page and edit its rows.'} />
       {kind !== 'dashboard' && !page.source && <ContributorsField value={contribute} onChange={setContribute} />}
-      <label className="check"><input type="checkbox" checked={hidden} disabled={Boolean(hiding)} title={hiding || undefined} onChange={(event) => setHidden(event.target.checked)} />Hidden from the menu<small>Not in the menu, on Home or in search for anyone; the page’s data stays in Git and dashboards keep reading it. Only a Tool Owner deletes a page.</small></label>
+      <label className="check"><input type="checkbox" checked={hidden} disabled={Boolean(hiding)} title={hiding || undefined} onChange={(event) => setHidden(event.target.checked)} />Hidden from the menu<small>Hidden for everyone. The data stays, and dashboards still read it.</small></label>
+      <WriteBlocked reason={hiding} />
       <HomeButtonField value={home} onChange={setHome} name={name} hidden />
       {error && <Notice tone="error">{error}</Notice>}
       <div className="modal-actions"><button type="button" className="ghost" disabled={busy} onClick={onCancel}>Cancel</button><button className="primary" disabled={busy || Boolean(clash)}>{busy ? 'Saving to Git…' : 'Save to Git'}</button></div>
@@ -264,7 +267,7 @@ export function GroupDialog({ layout, group, onCancel, onSave }: { layout: MenuL
     <form onSubmit={(event) => void submit(event)} className="pgb-form">
       {!group?.builtIn && <RequiredLegend />}
       {playground ? <><label><span className="field-label">Group name</span><input aria-label="Group name" autoFocus maxLength={40} value={name} onChange={(event) => { setName(event.target.value); setError('') }} /><small>Its heading in everyone’s menu. Empty: My Playground.</small></label>
-        <p className="muted">Everyone adds pages of their own to this group, and only each person sees theirs: it has no settings or co-owners, and it cannot be removed.</p></>
+        <p className="muted">Everyone adds their own pages here, and only they see them. The group cannot be removed.</p></>
       : group?.builtIn ? <p><strong>{group.name}</strong> is a built-in group: it keeps its name and place in the menu; only these settings change.</p>
         : <label><span className="field-label">Group name<RequiredMark /></span><input aria-label="Group name" autoFocus required maxLength={40} value={name} onChange={(event) => { setName(event.target.value); setError('') }} /><small>Shown as a heading in the menu, after On-Demand.</small></label>}
       {!playground && <><label className="check"><input type="checkbox" checked={accepts} onChange={(event) => setAccepts(event.target.checked)} />Accepts added pages</label>

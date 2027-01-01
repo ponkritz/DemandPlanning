@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { downloadJson } from '../download'
-import { retiredCopyName, retiredDeleteBlock, retiredDeleteMessage, retiredFiles, retiredNotice, staleQeLine, type RetiredFile } from '../retiredData'
+import { retiredCopyName, retiredDeleteBlock, retiredDeleteMessage, retiredFiles, retiredNotice, type RetiredFile } from '../retiredData'
 import type { GitStorage } from '../useGitStorage'
 import { Modal, Notice, Panel, WriteBlocked } from './ui'
 
@@ -8,8 +8,8 @@ import { Modal, Notice, Panel, WriteBlocked } from './ui'
 // (qe-mapping.json since QE Mapping was removed), shown only while the file is in Git: Download a copy first, then a
 // confirmation pop-up, then one commit that deletes the file at the version downloaded. Blocked in View as, with the
 // synthetic sample and with a read-only Git token. Its history stays in GitHub.
-// toolOwner: the viewer holds the Tool Owner role; staleQeEpics: the bulk Epics still on the old QE Mapping columns only.
-export function RetiredFilesPanel({ git, viewingAs, toolOwner, staleQeEpics = [] }: { git: GitStorage; viewingAs: boolean; toolOwner: boolean; staleQeEpics?: string[] }) {
+// toolOwner: the viewer holds the Tool Owner role.
+export function RetiredFilesPanel({ git, viewingAs, toolOwner }: { git: GitStorage; viewingAs: boolean; toolOwner: boolean }) {
   const [present, setPresent] = useState<RetiredFile[]>([])
   const [done, setDone] = useState<{ tone: 'success' | 'warning' | 'error'; text: string } | null>(null)
   const { connected, retiredFileSha } = git
@@ -23,11 +23,11 @@ export function RetiredFilesPanel({ git, viewingAs, toolOwner, staleQeEpics = []
   if (!shown.length && !done) return null
   return <Panel className="connection-panel admin-section" eyebrow="GIT" title="Data no longer used" info={<ul><li>Shared files in the Git data repository that no page of this app reads any more. Delete each one once; its history stays in GitHub.</li><li>Download a copy first; the delete is one commit of the file as downloaded (if someone changed it since, nothing is deleted).</li></ul>}>
     {done && <Notice tone={done.tone}>{done.text}</Notice>}
-    {shown.map((file) => <RetiredFileNotice key={file.name} file={file} git={git} viewingAs={viewingAs} toolOwner={toolOwner} staleQeEpics={file.name === 'qe-mapping.json' ? staleQeEpics : []} onDeleted={(text) => { setPresent((current) => current.filter((entry) => entry.name !== file.name)); setDone({ tone: 'success', text }) }} />)}
+    {shown.map((file) => <RetiredFileNotice key={file.name} file={file} git={git} viewingAs={viewingAs} toolOwner={toolOwner} onDeleted={(text) => { setPresent((current) => current.filter((entry) => entry.name !== file.name)); setDone({ tone: 'success', text }) }} />)}
   </Panel>
 }
 
-function RetiredFileNotice({ file, git, viewingAs, toolOwner, staleQeEpics, onDeleted }: { file: RetiredFile; git: GitStorage; viewingAs: boolean; toolOwner: boolean; staleQeEpics: string[]; onDeleted: (text: string) => void }) {
+function RetiredFileNotice({ file, git, viewingAs, toolOwner, onDeleted }: { file: RetiredFile; git: GitStorage; viewingAs: boolean; toolOwner: boolean; onDeleted: (text: string) => void }) {
   // The version downloaded: the delete is of that version only.
   const [copy, setCopy] = useState<{ sha: string; name: string } | null>(null)
   const [busy, setBusy] = useState('')
@@ -67,7 +67,6 @@ function RetiredFileNotice({ file, git, viewingAs, toolOwner, staleQeEpics, onDe
     {asking && copy && <Modal eyebrow="GIT · SHARED SETUP" title={`Delete ${file.name} from Git`} onClose={() => { if (!busy) setAsking(false) }}>
       <form onSubmit={(event) => { event.preventDefault(); void remove() }}>
         <p>One commit deletes <strong>{file.name}</strong> from the Git data repository (“{retiredDeleteMessage(file)}”). No page of this app reads it any more; its history stays in GitHub, and your copy is <strong>{copy.name}</strong>.</p>
-        {staleQeEpics.length > 0 && <Notice tone="warning">{staleQeLine(staleQeEpics)}</Notice>}
         <p className="muted">Older app versions that still show {file.label} will find no file and offer an empty {file.label}.</p>
         {error && <Notice tone="error">{error}</Notice>}
         <div className="modal-actions"><button type="button" className="ghost" disabled={Boolean(busy)} onClick={() => setAsking(false)}>Cancel</button><button className="danger-button" disabled={Boolean(busy)}>{busy === 'delete' ? 'Deleting…' : 'Delete from Git'}</button></div>

@@ -77,7 +77,7 @@ export function onDemandReplacePlan(page: OnDemandPage, columnId: string, find: 
     if (next == null) continue
     if (row.hidden) plan.hidden++
     else if (row.key && locked.has(row.key)) plan.locked++
-    else plan.changes.push({ id: row.id, label: label(row), from: cellText(row.cells[columnId]), to: cellText(next) })
+    else plan.changes.push({ id: row.id, label: label(row), from: cellText(currentValue(column, row)), to: cellText(next) })
   }
   return plan
 }
@@ -96,7 +96,7 @@ export function applyOnDemandReplace(page: OnDemandPage, columnId: string, find:
   const rows = page.rows.map((row) => {
     if (!ids.has(row.id)) return row
     const value = replacedValue(column, currentValue(column, row), find, target)!
-    const entry: LogEntry = { id: newId('l', random, now), at, by, comment, changes: [{ column: columnId, from: cellText(row.cells[columnId]).slice(0, 500), to: cellText(value).slice(0, 500) }] }
+    const entry: LogEntry = { id: newId('l', random, now), at, by, comment, changes: [{ column: columnId, from: cellText(currentValue(column, row)).slice(0, 500), to: cellText(value).slice(0, 500) }] }
     // LST-09: the keys follow the new value (the new person's email from the list, the others' kept).
     const { refs: before, ...rest } = row
     const keys = listRefs(column, value, { cells: { [columnId]: currentValue(column, row) ?? '' }, refs: before })

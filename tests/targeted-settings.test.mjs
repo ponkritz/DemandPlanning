@@ -49,10 +49,9 @@ test('SET-48…SET-51: the item ⚙ of each tile / panel opens the setting behin
   assert.deepEqual(Object.entries(itemSettings.activities).map(([item]) => [item, label('activities', item)]), [['capacity', 'Standard deductions'], ['lastDay', 'Month locks'], ['holidays', 'Holidays and common activities']])
   assert.deepEqual(itemSettings.mywork, { tasksMissing: 'absenceEpic' })
   assert.deepEqual(itemSettings.mydash, { planned: 'deductions', utilization: 'bands', openWork: 'absenceEpic' })
-  assert.deepEqual(itemSettings.overview, { plannedUtilization: 'bands', unplannedCapacity: 'deductions', health: 'thr:health', forecast: 'thr:forecast', accuracy: 'thr:accuracy', momentum: 'thr:momentum', resilience: 'thr:resilience', unusual: 'thr:unusual', monitor: 'thr:monitor', profileLine: 'profiles' })
   assert.deepEqual(itemSettings.teamcapacity, { deductions: 'deductions', fullCapacity: 'hoursPerDay', holidays: 'sharedTime', pto: 'bucketRules', actual: 'bands',
-    health: 'thr:health', forecast: 'thr:forecast', accuracy: 'thr:accuracy', momentum: 'thr:momentum', resilience: 'thr:resilience', unusual: 'thr:unusual', monitor: 'thr:monitor' }, 'CAP-82: the Actual work tile → Utilization bands (with Actuals not completed below); CAP-89: the panels of Team overview’s tabs as there')
-  assert.deepEqual(Object.keys(itemSettings), ['activities', 'mywork', 'mydash', 'overview', 'teamcapacity', 'pulse', 'release', 'risks', 'improvements', 'initiatives'], 'no item ⚙ of the removed Planning Overview and Capacity vs Actual (NAV-56)')
+    health: 'thr:health', forecast: 'thr:forecast', accuracy: 'thr:accuracy', momentum: 'thr:momentum', resilience: 'thr:resilience', unusual: 'thr:unusual', monitor: 'thr:monitor', plannedUtilization: 'bands', unplannedCapacity: 'deductions', profileLine: 'profiles' }, 'CAP-82: the Actual work tile → Utilization bands (with Actuals not completed below); CAP-89: the panels of Team Capacity’s tabs as there')
+  assert.deepEqual(Object.keys(itemSettings), ['activities', 'mywork', 'mydash', 'teamcapacity', 'pulse', 'release', 'risks', 'improvements', 'initiatives'], 'no item ⚙ of the removed Planning Overview and Capacity vs Actual (NAV-56)')
   assert.deepEqual(itemSettings.pulse, { pack: 'pack', npra: 'npra' })
   assert.deepEqual(itemSettings.release, {})
   // Every item ⚙ of a page opens a setting the page ⚙ lists too (thr:monitor: its two insights) — one click either way.
@@ -87,10 +86,10 @@ test('SET-53: an item ⚙ only with a right that changes its setting; none witho
 })
 
 test('SET-46: "Also used by" names the other pages whose list has the setting', () => {
-  assert.equal(alsoUsedBy('deductions', 'activities'), 'Also used by My dashboard, Team overview and Team Capacity.')
+  assert.equal(alsoUsedBy('deductions', 'activities'), 'Also used by My dashboard and Team Capacity.')
   assert.equal(alsoUsedBy('locks', 'activities'), '', 'used on Time Writing only')
   assert.equal(alsoUsedBy('pack', 'pulse'), '')
-  assert.equal(alsoUsedBy('thr:monitor', 'overview'), 'Also used by Team Capacity.', 'CAP-89: the Workload tab shows the panel too')
+  assert.equal(alsoUsedBy('thr:monitor', 'teamcapacity'), '', 'used on Team Capacity only')
   assert.equal(alsoUsedBy('absenceEpic', 'mywork'), 'Also used by Time Writing, My dashboard and Team Capacity.')
 })
 

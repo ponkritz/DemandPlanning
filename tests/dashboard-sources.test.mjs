@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { toolDatasets, toolExpirySource, toolFields, toolMasterSource, toolRows } from '../src/dashboardSources.ts'
 import { parseToolValidations } from '../src/toolValidations.ts'
 import { parseDashboard } from '../src/dashboardPages.ts'
-import { removedSourceOf, azureWorkFields, azureWorkRows, azureWorkSource, completedFields, completedSource, countedFields, countedSource, capacityFields, capacityRows, capacitySource, enteredRelease, entryOf, fieldsDataset, historyRows, historySource, kindOfKey, mySourcePattern, releaseCountsOf, releaseFields, releaseRows, releasesSource, sourceEntries, sourceKinds, supportedOnly } from '../src/dashboardSources.ts'
+import { removedSourceOf, azureWorkFields, azureWorkRows, azureWorkSource, completedFields, completedSource, countedFields, countedSource, capacityFields, capacityRows, capacitySource, entryOf, fieldsDataset, historyRows, historySource, kindOfKey, mySourcePattern, releaseCountsOf, releaseFields, releaseRows, releasesSource, sourceEntries, sourceKinds, supportedOnly } from '../src/dashboardSources.ts'
 import { notAvailable } from '../src/dashboardHours.ts'
 import { myDashboardOut, parseMyDashboard } from '../src/myDashboard.ts'
 import { blankBlock, blockData, hoursSource, kpiValue, narrowRows } from '../src/dashboardPages.ts'
@@ -83,7 +83,7 @@ test('MYD-16: Azure DevOps work offers Description as plain text, including empt
   assert.equal(dataset.page.rows[1].cells['aw-description'], '')
 })
 
-test('MYD-17: Releases per stream — a row per release Pulse Check counts; Completed and Supported per stream and month equal Pulse Check’s, entered counts included (TC-MYD-08)', () => {
+test('MYD-17: Releases per stream — a row per release Pulse Check counts; Completed and Supported per stream and month equal Pulse Check’s (TC-MYD-08)', () => {
   const streams = {
     '2026-09': [
       { id: 'dp', name: 'DP', fetchedAt: 'x', releases: [{ name: 'DoseNav', release: '2.1', documents: 3, approvalDate: '2026-09-04T10:00:00Z' }, { name: 'Vista', release: '1.0', documents: 1 }], documents: 4, titles: [], supported: 3, supportedEntries: [{ key: 'a', label: 'DoseNav 2.1' }, { key: 'b', label: 'Vista 1.0' }, { key: 'c', label: 'Cora 3' }], counted: [{ key: 'a', label: 'DoseNav 2.1', completed: true, ids: [1] }, { key: 'b', label: 'Vista 1.0', completed: true, ids: [2] }, { key: 'c', label: 'Cora 3', completed: false, ids: [3] }] },
@@ -104,20 +104,17 @@ test('MYD-17: Releases per stream — a row per release Pulse Check counts; Comp
   const dose = rows.find((row) => row.cells['rl-release'] === 'DoseNav 2.1' && row.cells['rl-status'] === 'Completed')
   assert.deepEqual([dose.cells['rl-approved'], dose.cells['rl-docs'], dose.cells['rl-source']], ['2026-09-04', '3', 'Data'])
   assert.equal(rows.find((row) => row.cells['rl-stream'] === 'Content').cells['rl-type'], 'Labels')
-  // QV-58: a stream without data takes the counts an Admin entered — as that many rows, marked.
+  // QV-58: a stream without data has no rows, also with counts typed in before.
   const state = { azureSources: [], releaseSourceSettings: { countOverrides: { CP: { '2026-10': { completed: 3, supported: 5 } } } } }
   const real = (month) => defaultStreamReleases(state, [], month)
-  const entered = releaseRows(['2026-10'], real)
-  const cp = real('2026-10').find((stream) => stream.name === 'CP')
-  assert.deepEqual([entered.filter((row) => row.cells['rl-stream'] === 'CP' && row.cells['rl-status'] === 'Completed').length, entered.filter((row) => row.cells['rl-stream'] === 'CP' && row.cells['rl-status'] === 'Supported').length], [releaseCountsOf(cp).completed, releaseCountsOf(cp).supported])
-  assert.ok(entered.filter((row) => row.cells['rl-stream'] === 'CP').every((row) => row.cells['rl-release'] === enteredRelease && row.cells['rl-source'] === 'Entered by an Admin'))
+  assert.deepEqual(releaseRows(['2026-10'], real).filter((row) => row.cells['rl-stream'] === 'CP'), [])
   // A KPI of this month's releases: Count with the period on Month.
   const dataset = fieldsDataset(releasesSource, 'Releases per stream', 'as in Pulse Check', 'n', releaseFields, rows)
   const kpi = { ...blankBlock(dataset, 'k', 'kpi'), period: 'rl-month', filters: [{ column: 'rl-status', values: ['Completed'] }] }
   assert.equal(kpiValue(narrowRows(dataset, kpi, ['2026-09']).page, kpi).value, 3, 'DP 2 + Content 1 in September')
 })
 
-test('MYD-18: Capacity and utilization — Team overview’s figures per person and month; totals equal Team overview’s (TC-MYD-08)', () => {
+test('MYD-18: Capacity and utilization — Team Capacity’s figures per person and month; totals equal Team Capacity’s (TC-MYD-08)', () => {
   const sample = sampleDataset({ organization: 'o', project: 'p', team: 't' }, '2026-10')
   const settings = capacityContext({ resourceProfiles: sampleProfiles })
   const months = ['2026-08', '2026-09', '2026-10']
@@ -127,10 +124,10 @@ test('MYD-18: Capacity and utilization — Team overview’s figures per person 
   const sum = (list, id) => Math.round(list.reduce((total, row) => total + Number(row.cells[id] || 0), 0) * 100) / 100
   const all = totals(overview)
   assert.ok(all.capacity > 0 && all.plan > 0, 'the sample has capacity and plans')
-  assert.deepEqual([sum(rows, 'cp-available'), sum(rows, 'cp-planned'), sum(rows, 'cp-actual'), sum(rows, 'cp-absence')], [all.capacity, all.plan, all.actual, all.absence], 'Team overview’s totals')
+  assert.deepEqual([sum(rows, 'cp-available'), sum(rows, 'cp-planned'), sum(rows, 'cp-actual'), sum(rows, 'cp-absence')], [all.capacity, all.plan, all.actual, all.absence], 'Team Capacity’s totals')
   for (const month of months) assert.equal(sum(rows.filter((row) => row.cells['cp-month'] === `${month}-01`), 'cp-planned'), totals(overview.filter((row) => row.month === month)).plan, month)
   const first = overview.find((row) => row.capacity > 0 && row.actual > 0), mine = rows.find((row) => row.cells['cp-person'] === first.person && row.cells['cp-month'] === `${first.month}-01`)
-  assert.equal(Number(mine.cells['cp-util']), Math.round(first.actual / first.capacity * 1000) / 10, 'utilization as Team overview’s ratio')
+  assert.equal(Number(mine.cells['cp-util']), Math.round(first.actual / first.capacity * 1000) / 10, 'utilization as Team Capacity’s ratio')
   assert.deepEqual([mine.cells['cp-region'], mine.cells['cp-role']], [first.region ?? '', first.role ?? ''])
   // As a dataset: Sum of Available hours by month over the period.
   const input = { sees: (area) => area === 'insights', months, today: '2026-10-15', me: {}, items: sample.items, settings, releases: { state: {}, profiles: [], streamsOf: () => [] }, kpi: null, history: { file: null, loaded: true, connected: false }, windchill: [], pages: [], hours: () => [] }
@@ -293,7 +290,7 @@ test('QV-77: Pulse Check · Counted releases as a data source — per stream, ki
   const input = { sees: (area) => area === 'release', months, today: '2026-11-24', me: { name: 'Ana' }, items: [], settings: capacityContext({}), releases: { state, profiles, streamsOf, windchill, excluded: ['s&s it'] }, kpi: null, history: { file: null, loaded: true, connected: false }, windchill: [], pages: [], hours: () => [] }
   const dataset = entryOf(sourceEntries(input), countedSource, input.sees).dataset
   assert.equal(dataset.name, 'Pulse Check · Counted releases')
-  assert.deepEqual(dataset.page.columns.map((column) => [column.name, column.type]), [['Stream', 'dropdown'], ['Counted as', 'dropdown'], ['Release', 'text'], ['Release type', 'dropdown'], ['Month', 'date'], ['Date', 'date'], ['Source', 'dropdown'], ['Data from', 'date'], ['State', 'dropdown'], ['ID', 'number'], ['Documents', 'number'], ['Details', 'text'], ['Counted', 'dropdown'], ['Entered by an Admin', 'dropdown'], ['Release key', 'text']])
+  assert.deepEqual(dataset.page.columns.map((column) => [column.name, column.type]), [['Stream', 'dropdown'], ['Counted as', 'dropdown'], ['Release', 'text'], ['Release type', 'dropdown'], ['Month', 'date'], ['Date', 'date'], ['Source', 'dropdown'], ['Data from', 'date'], ['State', 'dropdown'], ['ID', 'number'], ['Documents', 'number'], ['Details', 'text'], ['Counted', 'dropdown'], ['Release key', 'text']])
   // The stream's key is stored; its name is shown (STR-11, STR-12).
   assert.equal(dataset.page.columns[0].shown?.DP, 'Digital Platform')
   // Per stream, kind and month: exactly the rows of monthReleaseRows (the Pulse Check table) for the month.
@@ -306,13 +303,11 @@ test('QV-77: Pulse Check · Counted releases as a data source — per stream, ki
   assert.deepEqual(got, expected)
   assert.ok(Object.keys(expected).length >= 6, 'the data set counts something for several streams, kinds and months')
   assert.ok(dataset.page.rows.length > 0 && dataset.page.rows.length === months.reduce((sum, month) => sum + monthReleaseRows(read(month), windchill, month, profiles).length, 0))
-  // The detail fields: DP's release with its link, ID, source and dates; an entered row marked; a Windchill row.
+  // The detail fields: DP's release with its link, ID, source and dates; a Windchill row.
   const dose = dataset.page.rows.find((entry) => entry.cells['cc-release'] === 'DoseNav 2.1' && entry.cells['cc-kind'] === 'Completed')
   assert.equal(dose.link, 'https://tfs.example.invalid/1')
-  assert.deepEqual([dose.cells['cc-id'], dose.cells['cc-source'], dose.cells['cc-date'], dose.cells['cc-from'], dose.cells['cc-entered'], dose.cells['cc-counted']], ['1', 'DP', '2026-10-05', '2026-11-20', 'No', 'Counted'])
-  const entered = dataset.page.rows.filter((entry) => entry.cells['cc-entered'] === 'Yes')
-  assert.deepEqual([entered.length, entered.every((entry) => entry.cells['cc-release'] === enteredRelease && entry.cells['cc-stream'] === 'CP')], [5, true])
-  assert.equal(new Set(entered.map((entry) => entry.cells['cc-key'])).size, 5, 'each entered row its own Release key')
+  assert.deepEqual([dose.cells['cc-id'], dose.cells['cc-source'], dose.cells['cc-date'], dose.cells['cc-from'], dose.cells['cc-counted']], ['1', 'DP', '2026-10-05', '2026-11-20', 'Counted'])
+  assert.equal(dataset.page.rows.some((entry) => entry.cells['cc-stream'] === 'CP'), false, 'CP has no data: no rows (QV-58)')
   // The Streams not counted filter only sets Counted: the S&S IT rows stay.
   const sns = dataset.page.rows.filter((entry) => entry.cells['cc-stream'] === 'S&S IT')
   assert.ok(sns.length >= 2 && sns.every((entry) => entry.cells['cc-counted'] === 'Not counted'))
@@ -322,7 +317,7 @@ test('QV-77: Pulse Check · Counted releases as a data source — per stream, ki
   assert.equal(new Set(remote.map((entry) => entry.cells['cc-key'])).size, 1)
   const distinct = { ...blankBlock(dataset, 'k1', 'kpi'), measure: 'distinct', value: 'cc-key', period: '' }
   assert.equal(kpiValue(dataset.page, distinct).value, new Set(dataset.page.rows.map((entry) => entry.cells['cc-key'])).size)
-  // My dashboard's new block reads it by Month (an entered row has no Date).
+  // My dashboard's new block reads it by Month (a Windchill row may have no Date).
   assert.equal(myBlankBlock(dataset, 'b1').period, 'cc-month')
   assert.equal(blankBlock(dataset, 'b2', 'bar').period, 'cc-month', 'any new block over it (PI Review too) is by Month')
   // Fail closed; Team insights sees it too; no rows worked out unless wanted.
@@ -334,7 +329,7 @@ test('QV-77: Pulse Check · Counted releases as a data source — per stream, ki
   assert.equal(sourcePattern.test(countedSource), false)
 })
 
-test('QV-97: the release data sources — a release Completed in a month is not also Supported in it (DP, CP) or anywhere in the period; Supported-only stays; entered counts and Windchill exports as they are; Pulse Check unchanged (TC-QV-82)', async () => {
+test('QV-97: the release data sources — a release Completed in a month is not also Supported in it (DP, CP) or anywhere in the period; Supported-only stays; Windchill exports as they are; Pulse Check unchanged (TC-QV-82)', async () => {
   const { monthReleaseRows } = await import('../src/pulseReleaseRows.ts')
   const { completedCount, supportedCount } = await import('../src/releaseOverview.ts')
   const rel = { state: 'Active', assignedTo: '', iterationPath: 'DHP', tags: '', organization: 'o', project: 'p', syncedAt: '' }
@@ -360,8 +355,8 @@ test('QV-97: the release data sources — a release Completed in a month is not 
   assert.deepEqual([of('DP', '2026-10', 'Completed'), of('DP', '2026-10', 'Supported')], [['DoseNav 2.1'], ['Cora 3']])
   assert.deepEqual([of('DP', '2026-11', 'Completed'), of('DP', '2026-11', 'Supported')], [['Vista 1.0'], []])
   assert.deepEqual(releaseCountsOf(dpOf('2026-10')), { completed: 1, supported: 1 })
-  // A count an Admin entered stays as entered (no releases to compare).
-  assert.deepEqual([of('CP', '2026-10', 'Completed').length, of('CP', '2026-10', 'Supported').length], [3, 2])
+  // CP has no data: no rows, also with counts typed in before (QV-58).
+  assert.deepEqual([of('CP', '2026-10', 'Completed').length, of('CP', '2026-10', 'Supported').length], [0, 0])
   // The table of the period: Completed + Supported counts each release once (October 1 + 1, November 1 + 0).
   const dataset = fieldsDataset(releasesSource, 'Releases per stream', 'as in Pulse Check', 'n', releaseFields, rows)
   const kpi = (status) => { const block = { ...blankBlock(dataset, 'k', 'kpi'), period: 'rl-month', filters: [{ column: 'rl-stream', values: ['DP'] }, { column: 'rl-status', values: [status] }] }; return kpiValue(narrowRows(dataset, block, months).page, block).value }

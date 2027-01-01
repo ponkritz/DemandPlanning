@@ -28,7 +28,7 @@ export function MoveTimeWritingPanel({ azure, me, blocked }: { azure: AzureWorks
   const onPremises = azure.config && !isCloudBase(collectionUrl(azure.config)) ? 'The Time Writing connection is on-premises (read-only): nothing is moved.' : ''
   const why = blocked || onPremises || write.why('work.move')
   const opener = useRef<HTMLButtonElement>(null)
-  return <Panel className="action-card" eyebrow="SPRINT · TIME WRITING" title="Time Writing items at the project root" info="Time Writing stories and month Tasks are operational: they carry the PI and Sprint of the day they are created and are not counted as work here or on Backlog Health. Items created before that sit at the project root; this moves your open ones — the Time Writing stories and the month Tasks of this month and later — to the current PI + Sprint once. Earlier months, Closed and Removed items stay where they are.">
+  return <Panel className="action-card" eyebrow="SPRINT · TIME WRITING" title="Time Writing items at the project root" info="Older Time Writing items sit at the project root. This moves your open ones to the PI and Sprint.">
     {rows.length ? <>
       <p>{plural(rows.length, 'open Time Writing item')} of yours {rows.length === 1 ? 'is' : 'are'} still at the project root ({stories} Time Writing stor{stories === 1 ? 'y' : 'ies'}, {plural(rows.length - stories, 'month Task')}).</p>
       <div className="button-row"><WriteBlocked reason={why} /><button ref={opener} type="button" className="primary" disabled={Boolean(why)} title={why || undefined} onClick={() => setOpen(true)}>Move Time Writing items to the current Sprint…</button></div>
@@ -75,7 +75,7 @@ function MoveTimeWritingDialog({ azure, rows, onClose, restoreFocus }: { azure: 
         progress(`Moving ${index + 1} of ${chosen.length}…`)
         const fresh = now.get(item.id), state = fresh?.state.trim().toLowerCase() ?? ''
         if (!fresh || state === 'closed' || state === 'removed' || fresh.iterationPath.trim().toLowerCase() !== fresh.project.trim().toLowerCase()) { skipped.push(`#${item.id}`); continue }
-        try { moved.push(await updateAzureWorkItem(config, pat, item.id, { iterationPath: to })) } catch (failure) { failed.push(`#${item.id}: ${failure instanceof Error ? failure.message : 'failed'}`) }
+        try { moved.push(await updateAzureWorkItem(config, pat, item.id, { iterationPath: to }, undefined, fresh)) } catch (failure) { failed.push(`#${item.id}: ${failure instanceof Error ? failure.message : 'failed'}`) }
       }
       if (moved.length) azure.applyWorkItems(moved, 'Move Time Writing items', `${moved.length} Time Writing item(s) moved from the project root to ${to} (BKL-61): ${moved.map((entry) => `#${entry.id}`).join(', ')}.`)
       const text = `${moved.length} of ${chosen.length} moved to ${shortPath(to)}${moved.length ? ` (${moved.map((entry) => `#${entry.id}`).join(', ')})` : ''}.${skipped.length ? ` Left alone, moved, closed or removed meanwhile: ${skipped.join(', ')}.` : ''}${failed.length ? ` ${failed.length} failed — ${failed.join(' · ')}` : ''}`

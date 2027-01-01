@@ -22,11 +22,7 @@ const ratio = (work: number, available: number) => available > 0 ? Math.round(wo
 export function packStreamsOf(state: Pick<AppState, 'azureSources' | 'releaseSource'> & Partial<Pick<AppState, 'releaseSourceSettings' | 'azureBacklogScope'>>, profiles: AzureConnectionProfileSummary[], windchill: WindchillData, at: string, items?: readonly AzureWorkItem[]): StreamMonth[] {
   const { ien, windchill: counting } = ienCounting(state, items, windchill)
   return [
-    // QV-58: a CP / DP / IOCC month without data takes the counts an Admin entered (marked as entered).
-    ...ienStreamsOf(state, profiles, ien)(at).map((stream) => {
-      const completed = completedCount(stream), entered = Boolean(stream.noData && stream.entered)
-      return { name: stream.name, releases: entered ? (completed ? [`${completed} completed release${completed === 1 ? '' : 's'} (entered)`] : []) : stream.releases.map(label), supported: supportedCount(stream) ?? completed }
-    }),
+    ...ienStreamsOf(state, profiles, ien)(at).map((stream) => ({ name: stream.name, releases: stream.releases.map(label), supported: supportedCount(stream) ?? completedCount(stream) })),
     // S&S IT, then each ECP export on its own (CON-87).
     // STR-43: the lines Pulse Check counts (windchillLinesOf), one function for both.
     ...windchillLinesOf(counting, at).map(({ name, releases }) => ({ name, releases, supported: releases.length })),
@@ -44,10 +40,13 @@ export function rowsUtilization(rows: { month: string; person: string; actual: n
 }
 
 export function packUtilization(items: AzureWorkItem[], month: string, settings: CapacitySettings): Utilization {
-  const people = (at: string) => { try { return capacityModel(items, at, settings).people.filter((person) => person.name !== 'Unassigned' && person.utilization != null) } catch { return [] } }
+  // A month that cannot be worked out is named (problem): the figures of the others would look complete.
+  let problem = ''
+  const people = (at: string) => { try { return capacityModel(items, at, settings).people.filter((person) => person.name !== 'Unassigned' && person.utilization != null) } catch (failure) { problem ||= `${at}: ${failure instanceof Error ? failure.message : String(failure)}`; return [] } }
   // CAP-55: a profile with a typed formula runs it on the people's figures added up.
   const profile = defaultProfile(settings)
   const sum = (list: Parameters<typeof groupUtilization>[0]) => { const value = groupUtilization(list, profile, ratio).actual; return value == null ? null : Math.round(value * 10) / 10 }
   const now = people(month)
-  return { month: sum(now), ytd: sum(yearMonths(month).flatMap(people)), qeMonth: sum(now.filter((person) => profileOf(person.name, settings)?.role === 'QE')) }
+  const ytd = sum(yearMonths(month).flatMap(people)), qeMonth = sum(now.filter((person) => profileOf(person.name, settings)?.role === 'QE'))
+  return problem ? { month: null, ytd: null, qeMonth: null, problem } : { month: sum(now), ytd, qeMonth }
 }

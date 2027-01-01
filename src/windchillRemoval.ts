@@ -31,9 +31,13 @@ export async function deleteWindchillExportInGit(config: GitConfig, token: strin
     return out
   }
   if (!(await present(config.branch)).length) return { deleted }
+  const gone = new Error('gone')
   const result = await commitFiles({ ...config, path: '' }, token, async (commit) => {
     deleted = await present(commit)
+    // Deleted by someone else since: no empty commit.
+    if (!deleted.length) throw gone
     return { files: Object.fromEntries(deleted.map((path) => [path, null])), message: `Delete Windchill export: ${name}` }
-  }, fetchImpl)
+  }, fetchImpl).catch((failure: unknown) => { if (failure === gone) return null; throw failure })
+  if (!result) return { deleted: [] }
   return { deleted, commitUrl: result.commitUrl }
 }

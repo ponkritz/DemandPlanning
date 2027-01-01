@@ -16,7 +16,7 @@ const cara = { name: 'Cara Lund', id: 'c3c3c3c3-0000-4000-8000-00000000000c' }, 
 const source = { kind: 'azure-team', server: 'https://dev.azure.com/example', project: 'Project', team: 'QE Team' }
 const fixed = { by: 'Tom Owner', random: () => 0.5, now: () => Date.UTC(2026, 10, 25, 9, 0, 0) }
 const later = { ...fixed, now: () => Date.UTC(2026, 10, 26, 9, 0, 0) }
-const qeList = () => createList(emptySharedLists(), { name: 'QE team', source, members: [ana, ben, cara] }, fixed)
+const qeList = () => ({ ...createList(emptySharedLists(), { name: 'QE team', source, members: [ana, ben, cara] }, fixed), id: 'qe-team' })
 const fileWith = (...lists) => ({ schema: 1, kind: 'shared-lists', lists })
 const catalogOf = (file, values = []) => new Map(listCatalog(file, values).map((entry) => [entry.ref, entry]))
 const page = (rows = []) => ({ schema: 1, kind: 'on-demand-page', id: 'audits', name: 'Audits', description: '', keyPrefix: 'AUD', columns: [{ id: 'c1', name: 'Auditor', type: 'dropdown', options: ['Ana Silva', 'Ben Okafor', 'Cara Lund'], required: false, list: 'team:qe-team' }, { id: 'c2', name: 'Reviewers', type: 'multi', options: [], required: false, list: 'team:qe-team' }, { id: 'c3', name: 'Note', type: 'text', options: [], required: false }], rows, insights: [] })
@@ -45,7 +45,7 @@ test('LST-02, LST-04: the shared lists file — round trip, items cleaned, broke
   assert.equal(sourceLabel(source), 'dev.azure.com/example · Project · QE Team')
   assert.doesNotMatch(text, /token|pat/i)
   assert.equal(listNameProblem(fileWith(list), 'qe TEAM'), 'A list named “qe TEAM” exists.')
-  assert.equal(newListId('QE team', ['qe-team']), 'qe-team-2')
+  assert.match(newListId('QE team', ['qe-team']), /^qe-team-[a-z0-9]{6}$/)
 })
 
 test('LST-06: Refresh — the difference by identity id (added, removed, renamed), one log entry, nothing else changed (TC-LST-02)', () => {
@@ -200,7 +200,7 @@ test('CON-115, LST-12: who may change the lists — the right (Tool Owner, Admin
   const policy = defaultPolicy()
   for (const role of ['Tool Owner', 'Admin', 'Scrum Master']) assert.ok(policy.roles[role].actions.includes('lists.manage'), role)
   for (const role of ['Product Owner', 'People Manager', 'Team Member']) assert.ok(!policy.roles[role].actions.includes('lists.manage'), role)
-  assert.match(serializeAccess(policy), /"permissions": 17/)
+  assert.match(serializeAccess(policy), /"permissions": 21/)
   // A file written before permissions 9: the starting matrix for the roles it lists; saved again, Not set stays.
   const v8 = JSON.parse(serializeAccess(policy)); v8.permissions = 8
   for (const rights of Object.values(v8.roles)) rights.actions = rights.actions.filter((key) => key !== 'lists.manage')
@@ -231,7 +231,7 @@ test('CON-115, LST-12: who may change the lists — the right (Tool Owner, Admin
   assert.ok(!ownsAPage({ ...layout, groups: { 'g-qa': { ...layout.groups['g-qa'], acceptsPages: false } } }, 'gina@example.com'), 'a group co-owner only while the group takes pages')
 })
 
-test('LST-02: newer lists in Git are loaded quietly; Search pages and settings finds the team lists (TC-LST-08)', () => {
+test('LST-02: newer lists in Git are loaded quietly; Search the app finds the team lists (TC-LST-08)', () => {
   assert.deepEqual(pagesOfFile('data/shared-lists.json', 'data/planning-data.json'), { pages: ['admin:epics'], quiet: 'lists', loader: 'sharedLists' })
   assert.equal(fileLabel(`data/${sharedListsFile}`), 'Built-in lists')
   assert.ok(searchSettings('qe list').some((entry) => entry.label === 'Lists'), 'SET-26: the Value lists and Team lists are one tab, Lists')
@@ -250,7 +250,7 @@ test('LST-04, LST-15: keys from Azure DevOps — identity ids, no email in Git; 
   assert.deepEqual(read, [{ name: 'Sam Lee', id: 'a1a1a1a1-0000-4000-8000-00000000000a', email: 'sam.lee@example.com' }, { name: 'Sam Lee', id: 'a1a1ffff-0000-4000-8000-000000000001', email: 'sam.lee2@example.com' }, { name: 'Guest' }])
   assert.deepEqual(await fetchTeamMembers(config, 'x', transport), [{ name: 'Guest' }, { name: 'Sam Lee', email: 'sam.lee2@example.com' }], 'People & access reads as before (by name)')
   // Saved: names and ids only — no email, and who refreshed it by name only.
-  const list = createList(emptySharedLists(), { name: 'QE team', source, members: read }, { ...fixed, by: 'tom.owner@example.com' })
+  const list = { ...createList(emptySharedLists(), { name: 'QE team', source, members: read }, { ...fixed, by: 'tom.owner@example.com' }), id: 'qe-team' }
   const text = serializeSharedLists(fileWith(list))
   assert.doesNotMatch(text, /@/)
   assert.equal(list.createdBy, 'someone')

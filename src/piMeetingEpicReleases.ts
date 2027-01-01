@@ -47,6 +47,7 @@ export function featureHours(feature: Pick<MeetingFeature, 'team'>, spanKnown: b
 }
 const noData = 'Not worked out: the executive figures were not given to this meeting.'
 export const averageFormula = 'Average per Epic = the Epic’s hours in the PI (as on Hours per Epic) ÷ its releases in the PI, each release once.'
+const unreadStreams = (exec: Meeting['exec']) => (exec?.releases ?? []).filter((entry) => entry.releases == null).map((entry) => streamLabel(entry.stream))
 // PIR-161…PIR-163: the Epics of the PI's Features (No Epic left out) in the order of the slides — by group (the order of
 // `groups`: each section's Epics; General / Misc last), then Epic in the chosen order — with their releases and figures.
 export function epicReleaseFigures(meeting: Meeting, groups: readonly { label: string; features: readonly MeetingFeature[] }[] = []): EpicReleases[] {
@@ -60,18 +61,20 @@ export function epicReleaseFigures(meeting: Meeting, groups: readonly { label: s
   const byFeature = releasesOfFeatures(exec?.releaseList ?? [], kept)
   const spanKnown = Boolean(exec?.span)
   const hoursWhy = !exec ? noData : exec.hours.why
+  // PIR-163: a ticked stream that was not read has no count: "—", never 0; a figure with a part missing says "not complete".
+  const unread = unreadStreams(exec)
   return [...epics].map(([epicId, features]): EpicReleases & { rank: number; groupAt: number } => {
     const rows = [...features].sort((a, b) => a.id - b.id).flatMap((feature) => (byFeature.get(feature.id) ?? []).map((release) => ({ release, featureId: feature.id, featureTitle: feature.title, hours: featureHours(feature, spanKnown) })))
       .sort((a, b) => a.release.month.localeCompare(b.release.month) || a.release.stream.localeCompare(b.release.stream) || releaseLabel(a.release).localeCompare(releaseLabel(b.release), undefined, { numeric: true }) || a.featureId - b.featureId)
     const unique = new Map(rows.map((row) => [`${row.release.stream}\u0000${row.release.key}`, row.release]))
     const entry = exec && !exec.hours.why ? exec.hours.byEpic.find((epic) => epic.epicId === epicId) : undefined
     const epicHours = exec && !exec.hours.why ? round1(entry?.hours ?? 0) : null
-    const averageWhy = epicHours == null ? hoursWhy : !unique.size ? 'No release of the ticked streams in the PI is tracked by a Feature of this Epic.' : ''
+    const averageWhy = epicHours == null ? hoursWhy : !unique.size && unread.length ? `Not read: ${unread.join(', ')}` : !unique.size ? 'No release of the ticked streams in the PI is tracked by a Feature of this Epic.' : ''
     const group = groupOf.get(epicId)
     return {
       epicId, epic: features[0].epic || `Epic #${epicId}`, group: group?.label ?? '', rows, releases: unique.size,
       completed: [...unique.values()].filter((release) => release.status === 'Completed').length, supported: [...unique.values()].filter((release) => release.status === 'Supported').length,
-      epicHours, hoursWhy: epicHours == null ? hoursWhy : '', historical: Boolean(entry?.historical), average: epicHours != null && unique.size ? round1(epicHours / unique.size) : null, averageWhy,
+      epicHours, hoursWhy: epicHours == null ? hoursWhy : '', historical: Boolean(entry?.historical), average: !averageWhy && epicHours != null ? round1(epicHours / unique.size) : null, averageWhy,
       rank: order(features[0]), groupAt: group?.at ?? groups.length,
     }
   }).sort((a, b) => a.groupAt - b.groupAt || a.rank - b.rank || a.epicId - b.epicId).map(({ rank: _rank, groupAt: _groupAt, ...rest }) => rest)
@@ -93,19 +96,20 @@ export function epicReleaseSlides(meeting: Meeting, groups: readonly { label: st
   if (!streams.length) return flowSlides(kind, 'RELEASES PER EPIC', title, [paragraph('', 'No release-based streams chosen.'), paragraph('muted', 'The streams are ticked in PI Review → Setup → Meeting presentation.')])
   const epics = epicReleaseFigures(meeting, groups)
   if (!epics.length) return flowSlides(kind, 'RELEASES PER EPIC', title, [paragraph('muted', 'No Feature of the PI has an Epic.')])
-  const unread = exec.releases.filter((entry) => entry.releases == null).map((entry) => `${streamLabel(entry.stream)}: ${entry.why}`)
+  const notRead = exec.releases.filter((entry) => entry.releases == null).map((entry) => `${streamLabel(entry.stream)}: ${entry.why}`), missing = unreadStreams(exec)
   const lead = exec.historyCutoff && epics.some((epic) => epic.historical || epic.rows.length) ? `${historyNote(exec.historyCutoff)}; from ${monthLabel(exec.historyCutoff)} on, Azure DevOps — never both for a month. ` : ''
   return epics.flatMap((epic) => {
     const blocks: Block[] = [
+      ...(notRead.length ? [paragraph('warning', `Not read: ${notRead.join(' · ')}`, { max: 2 })] : []),
+      ...(exec.hours.missingWhy && !exec.hours.why ? [paragraph('warning', exec.hours.missingWhy, { max: 2 })] : []),
       tiles([
-        { label: 'Releases in the PI', value: number(epic.releases), detail: epic.releases ? `${epic.completed} Completed · ${epic.supported} Supported` : 'none tracked by its Features' },
+        { label: 'Releases in the PI', value: missing.length && !epic.releases ? '—' : number(epic.releases), detail: `${epic.releases ? `${epic.completed} Completed · ${epic.supported} Supported` : missing.length ? '' : 'none tracked by its Features'}${missing.length ? `${epic.releases ? ' · ' : ''}not read: ${missing.join(', ')}` : ''}` },
         { label: 'Epic hours in the PI', value: hoursText(epic.epicHours), detail: epic.epicHours == null ? epic.hoursWhy : epic.historical ? `as on Hours per Epic, ${historicalTag}` : 'as on Hours per Epic' },
-        { label: 'Average per Epic', value: epic.average == null ? '—' : hoursText(epic.average), detail: epic.average == null ? epic.averageWhy : `${hoursText(epic.epicHours)} ÷ ${plural(epic.releases, 'release')}` },
+        { label: 'Average per Epic', value: epic.average == null ? '—' : hoursText(epic.average), detail: epic.average == null ? epic.averageWhy : `${hoursText(epic.epicHours)} ÷ ${plural(epic.releases, 'release')}${missing.length || (exec.hours.missingWhy && !exec.hours.why) ? ' · not complete' : ''}` },
       ]),
       ...(epic.rows.length ? [table({ label: `Releases of ${epic.epic}`, columns: [{ label: 'Release / document', width: 25 }, { label: 'Stream', width: 11 }, { label: 'Month', width: 10 }, { label: 'Status', width: 11 }, { label: 'Documents', width: 10, num: true }, { label: 'Feature', width: 23 }, { label: 'Hours', width: 10, num: true }],
         rows: epic.rows.map((row) => [cellOf(releaseLabel(row.release) || '—'), cellOf(streamLabel(row.release.stream)), cellOf(monthLabel(row.release.month)), cellOf(row.release.status), cellOf(row.release.documents ?? '—'), cellOf(`#${row.featureId} ${row.featureTitle}`), cellOf(hoursText(row.hours))]) })]
         : [paragraph('muted', `No release of ${streams.map(streamLabel).join(', ')} in the PI is tracked by a Feature of this Epic (a Feature whose title names the release and its version).`)]),
-      ...(unread.length ? [paragraph('muted', `Not read: ${unread.join(' · ')}`, { max: 2 })] : []),
       note(`${lead}A release is on this slide when the title of a Feature of the Epic in the PI names it (the name-matching rule of the Release pages); a release tracked by several Features is listed for each and counted once. Hours: that Feature’s Team hours in the PI. ${averageFormula}`),
     ]
     return flowSlides(kind, `RELEASES PER EPIC${epic.group ? ` · ${epic.group.toUpperCase()}` : ''}`, `${epic.epic} (#${epic.epicId})`, blocks)

@@ -42,13 +42,13 @@ export default function PiMeetingConfirm({ source, editors, actionWhy, onContinu
   const reading = Boolean(key && !blocked && !done && movedUnread(lists).length)
   const startRead = useEffectEvent((at: string) => {
     let live = true
-    const { promise, stop } = sharedRead(at, (onProgress) => readMovedFeatures(lists, { config, pat, readBlocked }, onProgress), (count, total) => { if (live) setProgress({ key: at, done: count, total }) })
+    const { promise, stop } = sharedRead(at, (onProgress) => readMovedFeatures(lists, { config, pat, readBlocked, iterations: context?.iterations }, onProgress), (count, total) => { if (live) setProgress({ key: at, done: count, total }) })
     promise.then((result) => { if (live) setFinished({ key: at, note: result.note }) }, () => { if (live) setFinished({ key: at, note: movedReadNote(movedUnread(lists).length, 'the history could not be read') }) })
     return () => { live = false; stop() }
   })
   useEffect(() => { if (reading) return startRead(key) }, [key, reading])
   // From the histories in memory (re-derived on every render: after the read they hold what was read).
-  const result = movedResult(lists, blocked)
+  const result = movedResult(lists, blocked, context?.iterations)
   const note = done ? done.note : result.note
   const counted = withMoved(rows, result.moved[0]?.moved ?? [], context)
   const titles = useMemo(() => new Map((context?.items ?? []).filter((item) => item.workItemType === 'Epic').map((item) => [item.id, item.title])), [context])

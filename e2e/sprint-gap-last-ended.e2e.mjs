@@ -34,7 +34,7 @@ const iterations = [
 ]
 const raw = (id, type, title, parent, state, iterationPath) => ({ id, rev: 1, fields: { 'System.TeamProject': 'Quality', 'System.WorkItemType': type, 'System.Title': title, 'System.State': state, 'System.AreaPath': 'Quality', 'System.IterationPath': iterationPath, ...(parent ? { 'System.Parent': parent } : {}), 'System.AssignedTo': { displayName: 'Lea Lead', uniqueName: me } } })
 function fakeAzure() {
-  const world = [raw(100, 'Epic', 'DP releases', undefined, 'Active', root), raw(400, 'Feature', 'Data hub', 100, 'New', 'Quality\\PI 99')], posts = []
+  const world = [raw(100, 'Epic', 'DP releases', undefined, 'Active', root), raw(400, 'Feature', 'Data hub', 100, 'New', 'Quality\\PI 99'), raw(401, 'User Story', 'Data hub story', 400, 'New', 'Quality\\PI 99')], posts = []
   let nextId = 900
   const route = (route) => {
     const request = route.request(), url = new URL(request.url()), path = decodeURIComponent(url.pathname)
@@ -138,11 +138,22 @@ test('TC-NAV-59: between Sprints the last ended Sprint — Time Writing creates 
   assert.equal(await target.inputValue(), ended)
   assert.match(await text(target.locator('option:checked')), /^PI 99 › Sprint 99\.1 \(.*\) \(today is between Sprints\)$/)
 
+  // TC-ATM-28: the story with only the PI is listed apart and not ticked; ticked, it is counted.
+  const undated = page.getByRole('list', { name: 'User Stories without a Sprint' })
+  await undated.waitFor()
+  const only = undated.getByRole('checkbox')
+  assert.equal(await only.count(), 1); assert.equal(await only.isChecked(), false)
+  assert.match(await text(undated), /Data hub story/)
+  assert.equal(await page.getByRole('button', { name: 'Move 0 items' }).isDisabled(), true)
+  await only.check()
+  assert.equal(await page.getByRole('button', { name: 'Move 1 item', exact: true }).isEnabled(), true)
+  await shot(page, 'sprint-check-undated')
+
   // (4) DP Create Features: the last ended Sprint first (preselected) and the next dated Sprint, nothing later.
   await page.locator('.sidebar nav button').filter({ hasText: /(^|[^A-Za-z])Digital Platform$/ }).first().click()
   await page.locator('.page-loading').waitFor({ state: 'detached' })
   await page.getByRole('button', { name: /^(Fetch|Refresh) from Azure$/ }).first().click()
-  await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'All months' }).click()
+  await page.getByLabel('Period', { exact: true }).selectOption('all')
   const table = page.locator('.panel', { has: page.locator('h2', { hasText: /^Releases/ }) }).first()
   await table.locator('tbody tr', { hasText: 'Viewer' }).first().waitFor()
   await table.getByRole('button', { name: 'Select all shown', exact: true }).click()

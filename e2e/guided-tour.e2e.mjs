@@ -118,9 +118,9 @@ test('TC-TOUR-01: a first open starts the tour before Get started; Get started o
 test('TC-TOUR-02: Take the tour in the profile menu replays the tour from step 1; Finish returns to the page shown before and the focus to the profile button', async () => {
   const { page, context, errors } = await openPage(app, { init: counting })
   await loadSample(page)
-  await navigate(page, 'Team overview')
+  await navigate(page, 'Team Capacity')
   const usage = (await storage(page))[usageKey]
-  assert.match(usage, /"overview":1/)
+  assert.match(usage, /"teamcapacity":1/)
 
   await profileItem(page, 'Take the tour')
   const step1 = await atStep(page, 1)
@@ -134,7 +134,7 @@ test('TC-TOUR-02: Take the tour in the profile menu replays the tour from step 1
   await last.getByRole('button', { name: 'Finish', exact: true }).click()
   await anyTour(page).waitFor({ state: 'detached' })
   await waitProfileFocus(page)
-  await waitHeading(page, 'Team overview')
+  await waitHeading(page, 'Team Capacity')
 
   // Again, and Escape on step 3: ends at once, no question.
   await profileItem(page, 'Take the tour')
@@ -145,7 +145,7 @@ test('TC-TOUR-02: Take the tour in the profile menu replays the tour from step 1
   await anyTour(page).waitFor({ state: 'detached' })
   await waitProfileFocus(page)
   assert.equal(await page.getByRole('dialog').count(), 0, 'no question')
-  await waitHeading(page, 'Team overview')
+  await waitHeading(page, 'Team Capacity')
 
   // TOUR-08: the pages the tour opened (and the page shown again) are not counted as visits.
   assert.equal((await storage(page))[usageKey], usage)
@@ -160,7 +160,7 @@ test('TC-TOUR-03: the steps with Back, Next and Finish; Tab and Shift+Tab stay i
   await waitHighlighted(page, stepAt(1))
   assert.equal(await step1.getAttribute('aria-modal'), 'true')
   const describedBy = await step1.getAttribute('aria-describedby')
-  assert.match(await text(page.locator(`[id="${describedBy}"]`)), /^Home has one tile per area\./)
+  assert.match(await text(page.locator(`[id="${describedBy}"]`)), /^Home starts with the pages that matter most for your role\./)
   await waitFocus(page, 'Next')
   assert.equal(await step1.getByRole('button', { name: 'Back', exact: true }).count(), 0)
 
@@ -302,10 +302,10 @@ test('TC-TOUR-05: the tour sends no request to Azure DevOps or Git and changes n
   await guide.getByRole('button', { name: 'Close', exact: true }).last().click()
   await guide.waitFor({ state: 'detached' })
   await loadSample(page)
-  await navigate(page, 'Team overview')
-  // SPD-34: the draw of Team overview is stored a moment after it is painted; wait for it, so it is not taken for a
+  await navigate(page, 'Pulse Check')
+  // SPD-34: the draw of the page is stored a moment after it is painted; wait for it, so it is not taken for a
   // change made by the tour (the tour itself records nothing).
-  await page.waitForFunction(() => { try { return (JSON.parse(localStorage.getItem('demand-planning-page-speed-v1') ?? '{}').pages?.overview ?? []).length > 0 } catch { return false } })
+  await page.waitForFunction(() => { try { return (JSON.parse(localStorage.getItem('demand-planning-page-speed-v1') ?? '{}').pages?.pulse ?? []).length > 0 } catch { return false } })
 
   const before = await storage(page)
   const requests = []
@@ -316,7 +316,7 @@ test('TC-TOUR-05: the tour sends no request to Azure DevOps or Git and changes n
   await page.getByRole('button', { name: 'Finish', exact: true }).click()
   await anyTour(page).waitFor({ state: 'detached' })
   await waitProfileFocus(page)
-  await waitHeading(page, 'Team overview')
+  await waitHeading(page, 'Pulse Check')
   const afterTour = await storage(page)
   assert.deepEqual(requests, [], 'no request to Azure DevOps or GitHub during the tour')
   const changed = [...new Set([...Object.keys(before), ...Object.keys(afterTour)])].filter((key) => before[key] !== afterTour[key])
@@ -353,7 +353,7 @@ test('TC-TOUR-06: with data, each step points at the exact button or field it na
   await profileItem(page, 'Take the tour')
   // The element each step must outline, by its own name or text (not the whole page).
   const expected = {
-    refresh: /^Refresh from Azure$/, month: /^Month/, setup: /^Setup · \d\/3$/, profile: /^Profile \(/, add: /^＋ Add a new activity$/, hours: /Planned \(h\).*Actual \(h\)/,
+    refresh: /^Refresh from Azure$/, month: /^Month/, setup: /^Setup · \d\/3$/, profile: /^Profile \(/, add: /^＋ Add a new activity$/, hours: /^Planned hours for /,
     save: /^(Nothing to save|Save)/, filter: /^All$/, edit: /^Edit$/, close: /^Close (Feature|User Story|Task)$/, mydash: /^＋ Add block…$/,
   }
   await walk(page, { each: async (n) => {

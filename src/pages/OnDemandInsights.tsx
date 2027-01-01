@@ -13,7 +13,7 @@ import { MultiSelect } from '../components/MultiSelect'
 import { EmptyState, Info, Modal, Notice, Panel, Pill, RequiredLegend, RequiredMark, WriteBlocked } from '../components/ui'
 import { narrowPeriod, offeredMonths, offeredQuarters, periodQuarters, periodYears, type Period } from '../dashboard'
 import { amountProblem, anyCurrency, chartCurrency, cleanSetup, currenciesOf, filterCurrency, filterKind, filterRowColumns, insightsLocalKey, insightsViewerKey, isFiltered, maxInsightFilters, narrowInsightRows, offeredYears, periodColumns, readChoice, resolveFilterSetup, scopeText, emptyChoice, type FieldChoice, type ResolvedSetup, type ViewerChoice } from '../insightFilters'
-import { optionLabel, cleanOptions, hasOptions, narrativeError, insightKindOf as kindOf, newId, parseNarrative, type ColorPins, type Insight, type InsightFilter, type InsightFilterSetup, type InsightMeasure, type OnDemandColumn, type OnDemandPage } from '../onDemand'
+import { optionLabel, cleanOptions, hasOptions, hasSecond, narrativeError, overTime, insightKindOf as kindOf, newId, parseNarrative, type ColorPins, type Insight, type InsightFilter, type InsightFilterSetup, type InsightMeasure, type OnDemandColumn, type OnDemandPage } from '../onDemand'
 import type { PersonalViewsStore } from '../usePersonalViews'
 import { PageViewForEveryone } from '../components/ViewForEveryone'
 import { PdfExport, type PrintItem } from '../components/PrintView'
@@ -21,7 +21,7 @@ import { NarrativeFields } from '../components/NarrativeFields'
 import { EditorTabs } from '../components/EditorTabs'
 import { coloredColumnOf, editorCounts, editorTabLabels, editorTabsFor, filterError, firstErrorTab, panelId, splitProblems, tabId, type EditorTab } from '../chartEditor'
 import { narrativeInfo } from '../narratives'
-import { blankInsight, categoryColumns, filterColumns, filterText, insightError, insightProblems, insightRules, insightSubject, insightTypeLabel, insightTypes, measureColumns, measuresFor, noneKey, noneLabel, secondColumns, secondLabel, withPivotFields, withType } from '../onDemandInsights'
+import { blankInsight, categoryColumns, categoryLabelOf, filterColumns, filterText, insightError, insightProblems, insightRules, insightSubject, insightTypeLabel, insightTypes, measureColumns, measuresFor, noneKey, noneLabel, secondColumns, secondLabel, valueLabelOf, withPivotFields, withType } from '../onDemandInsights'
 import { PivotFields } from '../components/PivotFields'
 import { SimpleTableFields } from '../components/SimpleTable'
 import { pageMemory } from '../pageMemory'
@@ -128,7 +128,7 @@ export function InsightsTab({ page, canSetup, setupReason, blockNote, saveBar, v
   return <>
     {/* OND-61: the heading in one line — the explanation behind ⓘ, Filters… and ＋ Add chart / table beside the title. */}
     <Panel className="od-insights-head" eyebrow={eyebrow} title="Insights"
-      info={<>{page.insights.length} chart{page.insights.length === 1 ? '' : 's'} and tables from the {page.rows.length} row{page.rows.length === 1 ? '' : 's'} of {page.name}, the same for everyone. Charts and summary tables built from the rows on the Data tab: a bar / column chart, a line over time, a pie / donut, a Pareto, a KPI or a summary table, each with Count of rows, Sum, Average, Minimum or Maximum of a Number or Currency column (one currency at a time, never converted) or a Distinct count, filters of its own and display options (orientation, date grouping, Top N, running total, percent of total, a target line, colours, width and height). Click a bar, slice or point to list the rows behind it. When the filter row has a Currency filter, the currency chosen there is also shown by each chart that sums, averages or takes the minimum or maximum of that column (another can still be chosen above the chart); charts of other columns keep their own currency. Each change is saved to Git at once, {texts?.savedWith ?? 'with the page'}, and shown to everyone who sees the page; {owners} add, edit, reorder, size and remove them (the chart’s ⋯). Anyone can resize a chart for themselves with the handle on its bottom-right corner (or focus it and use the arrow keys): it is remembered for them, and Reset to default goes back to the owners’ size.</>}
+      info={<>{page.insights.length} chart{page.insights.length === 1 ? '' : 's'} and tables from the {page.rows.length} row{page.rows.length === 1 ? '' : 's'} of {page.name}, the same for everyone. Click a bar, slice or point to list its rows. {owners} add and change them with the chart’s ⋯; each change is saved at once. Anyone can resize a chart for themselves with its bottom-right corner; Reset to default undoes that.</>}
       action={<span className="button-row nowrap">
         <button type="button" className="ghost" disabled={Boolean(filtersReason)} title={filtersReason || undefined} onClick={() => setSettingUp(true)}>Filters…</button>
         {canSetup && page.insights.length > 0 && <button type="button" className="ghost" aria-pressed={arrange} title="Drag a chart by ⠿ to move it, or its corner to size it, for everyone" onClick={() => setArranging(!arrange)}>{arrange ? 'Done arranging' : 'Arrange charts'}</button>}
@@ -137,7 +137,7 @@ export function InsightsTab({ page, canSetup, setupReason, blockNote, saveBar, v
       </span>}>
       <WriteBlocked reason={blockNote} />
       {!blockNote && noColumns && canSetup && <p className="muted">{addReason}</p>}
-      {arrange && <p className="muted chart-arrange-note" role="status">Arranging the charts for everyone on the 12-column grid: drag a chart by ⠿ to move it (the others make room) and its bottom-right corner to size it — or focus ⠿ or the corner and use the arrow keys (Shift + arrows on the corner move it), Enter to keep. Each change is saved to Git at once. Done arranging goes back to your own view.</p>}
+      {arrange && <p className="muted chart-arrange-note" role="status">Arranging for everyone: drag ⠿ to move, the corner to size, or use the arrow keys and Enter. Each change is saved at once.</p>}
       {setup.dropped.length > 0 && <Notice tone="warning">Filter row: {setup.dropped.join(' ')}{canSetup ? ' Filters… sets it up again.' : ''}</Notice>}
       {!page.insights.length && <EmptyState title="No charts or tables yet." detail={canSetup && !noColumns ? 'Add the first one with ＋ Add chart / table.' : canSetup ? undefined : texts ? `${owners.replace(/^./, (first) => first.toUpperCase())} add them.` : 'Someone allowed to set up On-Demand pages adds them.'} />}
       {saveBar}
@@ -227,6 +227,7 @@ function InsightDialog({ eyebrow, page, insight, isNew, onCancel, onSave }: { ey
     onSave({ ...draft, title: draft.title.trim().replace(/\s+/g, ' '), ...(draft.type === 'narrative' ? { narrative: parseNarrative(draft.narrative) } : {}) }, pins)
   }
   const measureNeedsNumber = draft.measure !== 'count'
+  const categoryLabel = categoryLabelOf(draft.type), valueLabel = valueLabelOf(draft)
   const preview = { ...draft, filters: draft.filters.filter((filter) => filter.values?.length || filter.from || filter.to) }
   const onOptions = (options: Insight['options']) => { const next = { ...draft }; if (options) next.options = options; else delete next.options; setDraft(next); setError('') }
   const panels: Record<EditorTab, () => ReactNode> = {
@@ -240,45 +241,45 @@ function InsightDialog({ eyebrow, page, insight, isNew, onCancel, onSave }: { ey
       {draft.type === 'table' && <PivotFields page={page} insight={{ ...draft, type: 'table' }} onChange={(rows, columns) => { setDraft(withPivotFields(draft, rows, columns)); setError('') }} />}
       {/* CHT-84: a Simple table's columns, sort and row limit take the place of the fields and the measure. */}
       {draft.type === 'list' && <SimpleTableFields page={page} spec={draft.list} onChange={(list) => edit({ list })} />}
-      {draft.type !== 'kpi' && draft.type !== 'narrative' && draft.type !== 'table' && draft.type !== 'list' && <label>{draft.type === 'line' ? 'Months of' : 'Categories by'}
-        <select aria-label={draft.type === 'line' ? 'Months of' : 'Categories by'} value={draft.category} onChange={(event) => edit({ category: event.target.value, second: draft.second === event.target.value ? '' : draft.second })}>
+      {draft.type !== 'kpi' && draft.type !== 'narrative' && draft.type !== 'table' && draft.type !== 'list' && <label>{categoryLabel}
+        <select aria-label={categoryLabel} value={draft.category} onChange={(event) => edit({ category: event.target.value, second: draft.second === event.target.value ? '' : draft.second })}>
           {!categoryColumns(page, draft.type).some((column) => column.id === draft.category) && <option value={draft.category}>— Choose —</option>}
-          {categoryColumns(page, draft.type).map((column) => <option key={column.id} value={column.id}>{column.name} ({column.type === 'date' ? 'by month' : column.type === 'multi' ? 'Multi-select' : column.type === 'dropdown' ? 'Dropdown' : 'Text'})</option>)}
+          {categoryColumns(page, draft.type).map((column) => <option key={column.id} value={column.id}>{column.name} ({column.type === 'date' ? 'by month' : column.type === 'multi' ? 'Multi-select' : column.type === 'dropdown' ? 'Dropdown' : column.type === 'number' ? 'Number' : column.type === 'currency' ? 'Currency' : 'Text'})</option>)}
         </select>
-        <small>{draft.type === 'line' ? 'A Date column, grouped by month (or as chosen in Group dates by).' : 'A Dropdown, Multi-select, Text or Date (by month, or as chosen in Group dates by) column.'}</small>
+        <small>{draft.type === 'histogram' ? 'The Number or Currency column whose values are counted.' : overTime(draft.type) ? 'A Date column, grouped by month (or as chosen in Group dates by).' : 'A Dropdown, Multi-select, Text or Date (by month, or as chosen in Group dates by) column.'}</small>
       </label>}
       {/* CHT-66: a Narrative's Group by takes the place of Categories by. */}
       {draft.type === 'narrative' && <NarrativeFields part="data" page={page} insight={draft} onChange={(next) => { setDraft(next); setError('') }} />}
-      {draft.type !== 'pie' && draft.type !== 'pareto' && draft.type !== 'kpi' && draft.type !== 'narrative' && draft.type !== 'table' && draft.type !== 'list' && <label>{secondLabel(draft.type)}
+      {hasSecond(draft.type) && draft.type !== 'table' && <label>{secondLabel(draft.type)}
         <select aria-label={secondLabel(draft.type)} value={draft.second} onChange={(event) => edit({ second: event.target.value })}>
           <option value="">— None —</option>
           {draft.second && !seconds.some((column) => column.id === draft.second) && <option value={draft.second}>(not available)</option>}
           {seconds.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
         </select>
-        <small>A Dropdown or Multi-select column.</small>
+        <small>{draft.type === 'heatmap' ? 'A Dropdown, Multi-select, Text or Date column.' : 'A Dropdown or Multi-select column.'}</small>
       </label>}
-      {draft.type !== 'list' && <div className="form-row">
+      {draft.type !== 'list' && draft.type !== 'histogram' && <div className="form-row">
         <label>Measure
           <select aria-label="Measure" value={draft.measure} onChange={(event) => { const measure = event.target.value as InsightMeasure; const fits = measureColumns(page, measure); setDraft(withType(page, { ...draft, measure, value: measure === 'count' ? '' : fits.some((column) => column.id === draft.value) ? draft.value : fits[0]?.id || '' }, draft.type)); setError('') }}>
             {measuresFor(draft.type).map((measure) => { const none = measure.key !== 'count' && !measureColumns(page, measure.key).length; return <option key={measure.key} value={measure.key} disabled={none}>{measure.label}{none ? measure.key === 'distinct' ? ' (needs a column other than Long text)' : ' (needs a Number or Currency column)' : ''}</option> })}
           </select>
         </label>
-        {measureNeedsNumber && <label>{draft.measure === 'distinct' ? 'Of the column' : 'Of the Number column'}
-          <select aria-label={draft.measure === 'distinct' ? 'Of the column' : 'Of the Number column'} value={draft.value} onChange={(event) => edit({ value: event.target.value })}>
+        {measureNeedsNumber && <label>{valueLabel}
+          <select aria-label={valueLabel} value={draft.value} onChange={(event) => edit({ value: event.target.value })}>
             {!numbers.some((column) => column.id === draft.value) && <option value={draft.value}>— Choose —</option>}
             {numbers.map((column) => <option key={column.id} value={column.id}>{column.name}{column.type === 'currency' ? ' (Currency)' : ''}</option>)}
           </select>
         </label>}
       </div>}
       {draft.type !== 'narrative' && draft.type !== 'list' && <ChartOptionsFields part="data" page={page} insight={draft} pins={pins} onPins={setPins} onOptions={onOptions} />}
-      {draft.type !== 'line' && draft.type !== 'pareto' && draft.type !== 'kpi' && draft.type !== 'narrative' && draft.type !== 'list' && <label>Sort
+      {!overTime(draft.type) && draft.type !== 'histogram' && draft.type !== 'pareto' && draft.type !== 'kpi' && draft.type !== 'narrative' && draft.type !== 'list' && <label>Sort
         <select aria-label="Sort" value={draft.sort} onChange={(event) => edit({ sort: event.target.value === 'label' ? 'label' : 'value' })}>
           <option value="value">Largest first</option>
           <option value="label">By option order, month or name</option>
         </select>
       </label>}
     </>,
-    filters: () => <fieldset className="od-filters"><legend>Filters <Info label="Filters">Only the rows that pass every filter are counted. A Dropdown / Multi-select filter keeps the rows with any of the ticked values (“{noneLabel}”: no value or one not in the list); a Date filter keeps the rows whose date is in the months from / to (either may be left open). The filters are stated under the chart’s title.</Info></legend>
+    filters: () => <fieldset className="od-filters"><legend>Filters <Info label="Filters">Only rows that pass every filter count. “{noneLabel}”: no value, or one not in the list. The filters are stated under the chart’s title.</Info></legend>
       {draft.filters.map((filter, index) => {
         const column = page.columns.find((entry) => entry.id === filter.column)
         return <div key={index} className="od-filter">
@@ -336,7 +337,7 @@ function insightTabErrors(page: OnDemandPage, insight: Insight, tabs: EditorTab[
   const split = splitProblems(insightProblems(page, insight), insightProblems(page, { ...insight, filters: [] }))
   const target = insight.options?.target
   const errors: Partial<Record<EditorTab, string>> = {
-    data: !insight.title.trim() ? 'Give the chart or table a title.' : insight.type === 'line' && !categoryColumns(page, 'line').length ? 'A line over time needs a Date column on the page.' : split.data,
+    data: !insight.title.trim() ? 'Give the chart or table a title.' : overTime(insight.type) && !categoryColumns(page, 'line').length ? `${insight.type === 'line' ? 'A line' : 'An area'} over time needs a Date column on the page.` : split.data,
     filters: filterError(insight.filters, (id) => page.columns.find((column) => column.id === id)?.name ?? '?') || split.filters,
     format: target && !Number.isFinite(target.value) ? 'The target line needs a number.' : '',
     narrative: insight.type === 'narrative' ? narrativeError(insight.narrative, Boolean(insight.category)) : '',
@@ -443,16 +444,16 @@ function FilterSetupDialog({ eyebrow, page, onCancel, onSave }: { eyebrow: strin
   const addReason = fields.length >= maxInsightFilters ? `At most ${maxInsightFilters} filters.` : next ? '' : 'Every column that can filter is in the row already.'
   return <Modal eyebrow={eyebrow} title="Filters of the Insights tab" onClose={onCancel}>
     <form onSubmit={(event) => { event.preventDefault(); onSave(cleanSetup(period, fields)) }} className="pgb-form ins-setup" noValidate>
-      <p className="muted">A filter row above the charts lets each viewer narrow every chart and table of this tab, on top of each chart’s own filters. Each viewer’s choice is remembered for them; nothing ticked = all.</p>
+      <p className="muted">Filters above the charts for each viewer. Their choice is remembered.</p>
       <label>Period on
         <select aria-label="Period on" value={period} onChange={(event) => { setPeriod(event.target.value); setFields(fields.filter((id) => id !== event.target.value)) }}>
           <option value="">— None —</option>
           {dates.map((column) => <option key={column.id} value={column.id}>{column.name}</option>)}
         </select>
-        <small>{dates.length ? 'Year → Quarter → Month over this Date column; nothing ticked = the current year. Rows without a date in it are left out while it applies.' : 'The period needs a Date column on the page.'}</small>
+        <small>{dates.length ? 'Year → Quarter → Month over this Date column; nothing ticked = the current year. Rows without a date are left out.' : 'The period needs a Date column on the page.'}</small>
       </label>
       <fieldset className="od-filters"><legend>Filters of the filter row</legend>
-        <small>Up to {maxInsightFilters}, in this order: a Dropdown or Multi-select (tick values, “{noneLabel}” too), a Date (from / to month), a Text (contains), a Number (from / to) or a Currency (one currency, then from / to amount in it: amounts are never converted or compared across currencies).</small>
+        <small>Up to {maxInsightFilters}: Dropdown or Multi-select (tick values, “{noneLabel}” too), Date (from / to month), Text (contains), Number (from / to) or Currency (one currency, from / to).</small>
         {fields.map((id, index) => <div key={id} className="od-filter-head">
           <select aria-label={`Filter ${index + 1} column`} value={id} onChange={(event) => setFields(fields.map((entry, at) => at === index ? event.target.value : entry))}>
             {free(id).map((entry) => <option key={entry.id} value={entry.id}>{entry.name} ({kindText(entry)})</option>)}

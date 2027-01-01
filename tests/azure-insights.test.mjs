@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { azureInsights, timeWritingMonth, closedMonth } from '../src/azureInsights.ts'
+import { azureInsights, timeWritingMonth } from '../src/azureInsights.ts'
+import { closedMonthOf } from '../src/closedOn.ts'
+const closedMonth = (closedDate) => closedMonthOf({ state: 'Active', closedDate })
 import { mapAzureWorkItem } from '../src/azureDevOps.ts'
 
 const item = (id, extra = {}) => ({ key: `org/project/${id}`, id, title: 'Release - Time Writing', workItemType: 'User Story', state: 'Active', assignedTo: 'QE', ...extra })

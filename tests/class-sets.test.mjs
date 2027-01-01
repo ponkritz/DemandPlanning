@@ -48,7 +48,7 @@ test('DPF-07, DPF-09: an Epic’s Release Classification values come from its ow
 })
 
 test('DPF-08: bulk rows — the classification prefilled from the release number, picked per row, and it picks the set (TC-DPF-07)', () => {
-  const setup = epic({ qeColumns: { matchColumn: 'Product', qeColumn: 'QE' }, classSets: { Hotfix: { featureDoD: 'Hotfix DoD', stories: stories('Smoke test') } } })
+  const setup = epic({ classSets: { Hotfix: { featureDoD: 'Hotfix DoD', stories: stories('Smoke test') } } })
   const row = (id, release) => ({ key: `dp/${id}`, id, title: `Dose ${release}`, workItemType: 'Release', state: 'Active', fields: { 'Custom.PsName': 'Dose', 'Custom.Release': release, 'Custom.SourceProgram': 'DP' } })
   const options = { setup, board: [], featureMatch: () => undefined, classValues: ['Major', 'Hotfix'] }
   const plan = bulkPlan([row(1, '5.0.0.0'), row(2, '5.2.1.3'), row(3, 'R1')], { ...options, classes: { 3: 'Hotfix' } })

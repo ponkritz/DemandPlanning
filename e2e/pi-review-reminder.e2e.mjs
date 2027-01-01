@@ -204,3 +204,23 @@ test('TC-PIR-298: the Scrum Master sets the reminder to 20 days in PI Review set
   assert.deepEqual(errors, [])
   await context.close()
 })
+
+test('TC-NAV-74: Home shows PI Review on the first medium card while the review is near, and not before', async () => {
+  for (const [when, near] of [[inWindow, true], [new Date('2026-11-20T09:00:00Z'), false]]) {
+    const { page, context, errors, state } = await open({ when })
+    if (near) { const dialog = reminderDialog(page); await dialog.waitFor(); await dialog.getByRole('button', { name: 'Later' }).click() }
+    await page.locator('.sidebar nav button', { hasText: 'Home' }).first().click()
+    const review = page.locator('.home-card', { hasText: 'PI Review' })
+    if (near) {
+      await review.first().waitFor()
+      assert.match(await page.locator('.home-card').nth(1).getAttribute('aria-label'), /PI Review$/)
+      assert.deepEqual(await page.locator('.home-card-title').evaluateAll((all) => all.map((title) => getComputedStyle(title).fontSize)), ['24px', '20px', '20px', '14px', '14px', '14px', '14px'], 'each size its own type')
+    } else {
+      await until(async () => state.iterationReads >= 1, 'the iterations read')
+      await page.waitForLoadState('networkidle')
+      assert.equal(await review.count(), 0)
+    }
+    assert.deepEqual(errors, [])
+    await context.close()
+  }
+})

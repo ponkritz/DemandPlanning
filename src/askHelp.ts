@@ -149,7 +149,7 @@ export function guidance(question: string, context: HelpContext, targets: AskTar
     return recommend(local, reason, [], ['Where do I find Backlog Health?', 'How do I change my PAT?'])
   }
   if (/\b(how many|how much|total)\b/.test(q) && hours.test(q)) return recommend('Time Writing', 'This help search does not calculate totals. Check the selected month in Time Writing. Monthly totals cannot establish a weekly figure.', ['activities'])
-  if (/\b(overloaded|overbooked|over capacity)\b/.test(q)) return recommend('Team overview', 'Select the period in Team overview and check planned utilization by person. This search does not read individual workloads.', ['overview'])
+  if (/\b(overloaded|overbooked|over capacity)\b/.test(q)) return recommend('Team Capacity → Workload', 'Select the period in Team Capacity → Workload and check planned utilization by person. This search does not read individual workloads.', ['teamcapacity'])
   if (/\b(open risks|risk list)\b/.test(q)) return recommend('Risks', 'Open Risks and check the status filter for open items.', ['risks'])
   if (/\bnpra\b/.test(q) && /\b(mean|meaning|define|what|stand)\b/.test(q)) return recommend('README · NPRA', 'NPRA means non-project related activities. Your team’s bucket rules determine which hours count.', ['teamcapacity'])
   if (/\b(pto|time off|vacation|sick leave)\b/.test(q) && !/\b(capacity|calculation|rules)\b/.test(q)) return recommend('User guide · Leave and holidays', 'In Time Writing, select the month and open Leave and holidays. Use the relevant absence activity for your hours.', ['activities'])

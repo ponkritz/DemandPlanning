@@ -13,7 +13,7 @@ import type { AzureWorkItem } from './domain'
 import { windchillReleasesOf, type WindchillInput } from './cumulativeReleases.ts'
 import { allStreams, labelOf, sameStream, type StreamDef } from './streams.ts'
 import { normalizeReleaseSourceSettings, streamEpics } from './releaseSettings.ts'
-import { bulkEpicFor, bulkStreams, loadMyBulkEpics, type BulkStream } from './bulkEpics.ts'
+import { bulkEpicFor, bulkStreamNames } from './bulkEpics.ts'
 import { classificationOf, detectClassification, type EpicSetupFile } from './epicSetup.ts'
 import type { ReleaseInput } from './piMeetingData.ts'
 import type { AppState } from './domain'
@@ -44,8 +44,6 @@ function windchillInput(name: string, stream: StreamDef, months: readonly string
   if (!perMonth.some(({ lines }) => lines.some((line) => line.imported))) return { stream: name, why: `No Windchill export imported for ${labelOf(stream)} (Release Details → ${labelOf(stream)}).`, releases: [] }
   return { stream: name, noClasses: true, sameSupported: true, releases: perMonth.flatMap(({ month, lines }) => lines.flatMap((line) => line.releases.map((release) => ({ key: `${line.name}|${release.key}`.toLowerCase(), release: release.release, name: release.name, month })))) }
 }
-// PIR-248 (b), OI-27: where Tool Validations' Periodic Review / New Validation are kept is not known yet.
-export const toolTypeWhy = 'Periodic Review / New Validation: where these values are kept is not known yet.'
 // PIR-243: months — the months of the PI (piMonths: each month whose 15th day is inside the PI's dates).
 // STR-37: items — the fetched board's work items, for IEN from its Pulse Check source (ienCounting).
 export function meetingReleaseInputs(streams: readonly string[], months: readonly string[], state: ReleaseState, profiles: AzureConnectionProfileSummary[], epicFile: EpicSetupFile | null, windchill?: WindchillInput, items?: readonly AzureWorkItem[]): ReleaseInput[] {
@@ -62,20 +60,18 @@ export function meetingReleaseInputs(streams: readonly string[], months: readonl
     if (stream === ienStreamDef() && ien.source !== 'windchill') return ienInput(name, months, ien, counting)
     if (stream.source !== 'azure') return windchillInput(name, stream, months, windchill && counting)
     const found = perMonth.map((entry) => ({ month: entry.month, stream: entry.streams.find((item) => sameStream(item.name, name)) }))
-    // PIR-244 (QV-58): a month of DP, CP or IOCC without data uses the counts an Admin entered for it.
-    const enteredOf = (entry: (typeof found)[number]) => entry.stream?.noData ? entry.stream.entered : undefined
-    const notSet = found.find((entry) => (!entry.stream || entry.stream.notSetUp || entry.stream.noData || !entry.stream.fetchedAt) && !enteredOf(entry))
+    const notSet = found.find((entry) => !entry.stream || entry.stream.notSetUp || entry.stream.noData || !entry.stream.fetchedAt)
     // PIR-209: Content / Model Releases without its Azure DevOps data still counts its model releases, as its page does (CMR-09).
     if (notSet && !(stream.models && !stream.custom && models?.result)) return { stream: name, why: `No Release Details data: ${notSet.stream?.noData || (notSet.stream && !notSet.stream.notSetUp ? 'not fetched yet' : 'no connection is set up for it')}.`, releases: [] }
-    const entered = Object.fromEntries(found.flatMap((entry) => { const counts = enteredOf(entry); return counts ? [[entry.month, { completed: counts.completed ?? 0, supported: counts.supported ?? 0 }]] : [] }))
     // PIR-244: a stream whose data has no Supported count (Content / Model Releases, a custom stream "Like DP").
-    const noSupported = found.some((entry) => entry.stream?.supported != null || enteredOf(entry)) ? '' : stream.models ? 'One count of releases, no Supported (CMR-07).' : 'Counts releases only, no Supported (STR-03).'
-    // PIR-248: IOCC and a custom stream "Like IOCC" by Type of Release; Tool Validations "—" with why (OI-27); the others
+    const noSupported = found.some((entry) => entry.stream?.supported != null) ? '' : stream.models ? 'One count of releases, no Supported (CMR-07).' : 'Counts releases only, no Supported (STR-03).'
+    // PIR-248: IOCC and a custom stream "Like IOCC" by Type of Release; Tool Validations by count only ("—"); the others
     // by the Release Classification of the Epic whose list classifies the stream's releases.
-    const bulk = (bulkStreams as readonly string[]).includes(stream.name) ? bulkEpicFor(stream.name as BulkStream, settings.bulkEpics, loadMyBulkEpics()).epicId : undefined
+    // PIR-54: the shared bulk Epic only, never the builder's own: every builder gets the same counts.
+    const bulk = bulkStreamNames().includes(stream.name) ? bulkEpicFor(stream.name, settings.bulkEpics, undefined).epicId : undefined
     const epicId = [bulk, ...(epics[name] ?? [])].find((id) => id != null && classificationOf(epicFile, id).values.length > 0)
     const classes = epicId != null ? classificationOf(epicFile, epicId) : undefined
-    const breakdown = stream.rule === 'iocc' ? { byType: true } : stream.rule === 'tool' ? { classWhy: toolTypeWhy } : classes ? { classify: (release: string) => detectClassification(classes, release) } : { classWhy: `No Epic of ${name} has a Release Classification list (Admin → Feature setup).` }
+    const breakdown = stream.rule === 'iocc' ? { byType: true } : stream.rule === 'tool' ? { noClasses: true } : classes ? { classify: (release: string) => detectClassification(classes, release) } : { classWhy: `No Epic of ${name} has a Release Classification list (Admin → Feature setup).` }
     return {
       stream: name,
       // PIR-209: Content / Model Releases — its Azure DevOps releases (the first models.azure of the month) and its model
@@ -88,7 +84,6 @@ export function meetingReleaseInputs(streams: readonly string[], months: readonl
       // PIR-161, PIR-244: the Supported releases by name, in their month (a month without its stream: none).
       supported: found.flatMap((entry) => entry.stream?.supportedReleases ? entry.stream.supportedReleases.map((release) => ({ key: release.key, name: release.name, release: release.release, month: entry.month }))
         : (entry.stream?.supportedEntries ?? []).map((release) => ({ key: release.key, name: release.name ?? release.label, release: release.release ?? '', month: entry.month }))),
-      ...(Object.keys(entered).length ? { entered } : {}),
       ...(noSupported ? { noSupported } : {}),
       ...breakdown,
     }

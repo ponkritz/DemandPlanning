@@ -46,6 +46,7 @@ test('PIR-34: Edit review… edits only my newest review comment, and only when 
   const unheaded = { ...older, id: 8, text: older.text.replace('Feature Review for PI 26.4', '') }
   assert.equal(editTargetOf([unheaded], rita, counts()), undefined)
   // Two comments of mine at the same time: the higher ID.
+  assert.equal(editTargetOf([review(22, '2026-10-05T10:00:00Z', 'A'), { ...review(21, '2026-10-01T10:00:00Z', 'B'), updated: '2026-10-10T10:00:00Z' }], rita, counts()).comment.id, 21, 'the review edited last (M07-015)')
   assert.equal(editTargetOf([review(20, '2026-10-05T10:00:00Z', 'A'), review(21, '2026-10-05T10:00:00Z', 'B')], rita, counts()).comment.id, 21)
 })
 

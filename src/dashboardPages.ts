@@ -1,9 +1,9 @@
 import { csvCell } from './csv.ts'
-import { merge3 } from './gitSaveQueue.ts'
-import { blankNarrative, cleanOptions, hasOptions, hiddenFigure, isHiddenFigure, measureKeys, narrativeError, narrativeOut, parseColors, parseList, parseNarrative, pivotLevels, pivotLevelsOut, type ListSpec, type ChartOptions, type Narrative, type Insight, type InsightFilter, type InsightMeasure, type OnDemandColumn, type OnDemandPage, type OnDemandRow, type ColorPins } from './onDemand.ts'
+import { cannotJoin, cannotMerge, merge3 } from './gitSaveQueue.ts'
+import { blankNarrative, cleanOptions, hasOptions, hasSecond, hiddenFigure, isHiddenFigure, measureKeys, narrativeError, narrativeOut, parseColors, parseList, overTime, parseNarrative, pivotLevels, pivotLevelsOut, type ListSpec, type ChartOptions, type Narrative, type Insight, type InsightFilter, type InsightMeasure, type InsightType, type OnDemandColumn, type OnDemandPage, type OnDemandRow, type ColorPins } from './onDemand.ts'
 import { parseQueryRefs, queryOfSource, queryRefOut, type AzureQueryRef } from './azureQueryRef.ts'
 import { emptyList, listSubject } from './simpleTable.ts'
-import { bucketsOf, categoryColumns, chartData, pivotColumnFields, pivotRowFields, dateGroupLabels, filterColumns, formatValue, grainOf, insightProblems, kpiData, measureText, noneKey, otherKey, passesFilter, secondColumns, valueColumns, withType, type ChartData } from './onDemandInsights.ts'
+import { bucketsOf, categoryColumns, chartData, pivotColumnFields, pivotRowFields, dateGroupLabels, filterColumns, filterRowsFor, formatValue, grainOf, insightProblems, insightSubject, insightTypes, kpiData, measureText, noneKey, otherKey, passesFilter, secondColumns, secondLabel, startsFull, valueColumns, withType, type ChartData } from './onDemandInsights.ts'
 
 // DSH-01…DSH-12 On-Demand Dashboard pages: a page type of the page builder (PGB-01) that is read only for everyone and
 // built by its owners from blocks — KPI tiles, bar, line and pie charts and summary tables — over the rows of any table
@@ -13,13 +13,20 @@ import { bucketsOf, categoryColumns, chartData, pivotColumnFields, pivotRowField
 // dashboards/<page-id>.json, next to the page's own file (on-demand/<page-id>.json keeps its name and description).
 // Kept free of React so that every rule is tested on its own (tests/dashboard-pages.test.mjs).
 
-export type BlockType = 'kpi' | 'bar' | 'line' | 'pie' | 'table' | 'pareto' | 'narrative' | 'list'
+export type BlockType = InsightType
+// CHT-91…CHT-95: the same hint as on the Insights tab.
+const hintOf = (type: InsightType) => insightTypes.find((entry) => entry.key === type)?.hint ?? ''
 export const blockTypes: { key: BlockType; label: string; hint: string }[] = [
-  { key: 'kpi', label: 'KPI tile', hint: 'One number: the count, sum or average of the rows, shown as a tile above the tabs.' },
-  { key: 'bar', label: 'Bar chart', hint: 'A value per category, optionally stacked by a Dropdown or Multi-select.' },
+  { key: 'kpi', label: 'KPI tile', hint: 'One number: the count, sum, average, median, minimum, maximum or distinct count of the rows, shown as a tile above the tabs.' },
+  { key: 'bar', label: 'Bar chart', hint: 'A value per category, optionally stacked, grouped or 100% stacked by a Dropdown or Multi-select (Series, on the Format tab).' },
   { key: 'line', label: 'Line chart', hint: 'A value per month of a Date column.' },
+  { key: 'area', label: 'Area chart', hint: hintOf('area') },
   { key: 'pie', label: 'Pie chart', hint: 'Each category’s share of the total; more than 5 categories: the 5 largest and “Other”.' },
   { key: 'pareto', label: 'Pareto chart', hint: 'Categories largest first as columns, the cumulative share (%) as a line on a 0–100% axis and an 80% line.' },
+  { key: 'heatmap', label: 'Heatmap', hint: hintOf('heatmap') },
+  { key: 'bullet', label: 'Planned against actual', hint: hintOf('bullet') },
+  { key: 'waterfall', label: 'Waterfall', hint: hintOf('waterfall') },
+  { key: 'histogram', label: 'Histogram', hint: hintOf('histogram') },
   { key: 'table', label: 'Pivot table', hint: 'Rows by up to 3 fields (largest first) and optional columns by up to 2, with subtotals and totals; groups open and close, a click lists the rows behind a number; the first 10 rows, Show all, Export.' },
   { key: 'narrative', label: 'Narrative (text)', hint: 'Sentences about the measure — the total, the highest and lowest, the change against the previous period — and rules of your own, as plain text (CHT-60).' },
   { key: 'list', label: 'Simple table', hint: 'The rows themselves with the columns you tick, in that order, after the filters and the period; optionally sorted and cut to a number of rows; with search, Filter by column and Export (CHT-84).' },
@@ -95,16 +102,18 @@ export const pageOfSource = (source: string) => source.startsWith('page:') ? sou
 // capped (DSH-21): why the rows are not complete (an Azure query over 5,000 rows or 30 columns); readAt: when they were read.
 // sample (OND-143): the rows are the synthetic Azure DevOps sample's (a publish refuses them); samePerson (OND-143): who a
 // Team member value is, so that two spellings of one person count once (the Time Writing hours only).
+// loading: the problem is only that the source is still being read. filterColumns: the columns the filter row may use when
+// the block hides some of them (blockDataset).
 // scope (MYD-37…MYD-40, My dashboard only): the rows were limited to the viewer (`mine`: the field that names the
 // person and how many rows the source had) or the source has no such field and stays team-wide (`team`).
 export type DatasetScope = { kind: 'mine'; field: string; total: number } | { kind: 'team' }
 export const teamWideText = 'Team-wide: this source has no Assigned To'
 export const scopeText = (scope: DatasetScope | undefined, shown: number) => !scope ? '' : scope.kind === 'team' ? `${teamWideText}.` : `Only yours: the rows whose ${scope.field} is you (${shown} of ${scope.total}).`
-export interface Dataset { key: string; name: string; page: OnDemandPage; problem?: string; kind?: string; note?: string; statusDays?: number; capped?: string; readAt?: string; sample?: boolean; samePerson?: (name: string) => string; scope?: DatasetScope }
+export interface Dataset { key: string; name: string; page: OnDemandPage; problem?: string; loading?: boolean; filterColumns?: OnDemandColumn[]; kind?: string; note?: string; statusDays?: number; capped?: string; readAt?: string; sample?: boolean; samePerson?: (name: string) => string; scope?: DatasetScope }
 const asPage = (id: string, name: string, columns: OnDemandColumn[], rows: OnDemandRow[]): OnDemandPage => ({ schema: 1, kind: 'on-demand-page', id, name, description: '', keyPrefix: 'DSH', columns, rows, insights: [] })
 // A table page's rows as saved in Git (the viewer's unsaved changes are not shown).
 export const pageDataset = (page: OnDemandPage): Dataset => ({ key: pageSource(page.id), name: page.name, page })
-export const missingDataset = (source: string, problem: string): Dataset => ({ key: source, name: source === hoursSource ? hoursSourceName : pageOfSource(source), page: asPage('missing', '', [], []), problem, ...(source === hoursSource ? { kind: 'as in Team overview' } : {}) })
+export const missingDataset = (source: string, problem: string): Dataset => ({ key: source, name: source === hoursSource ? hoursSourceName : pageOfSource(source), page: asPage('missing', '', [], []), problem, ...(source === hoursSource ? { kind: 'as in Team Capacity' } : {}) })
 export const datasetPage = asPage
 // DSH-03: the data sources offered — every table page as saved in Git, except dashboards and the page itself, by name.
 // PGB-24 (LIM-253): a Table (Query) page holds no rows in Git — its query is added to a dashboard with ＋ Add Azure query….
@@ -158,7 +167,7 @@ export function parseDashboard(raw: string, expectedId?: string, pattern: RegExp
     if (!title) { dropped.push(`${label} has no title: left out.`); return [] }
     blockIds.add(item.id as string)
     const type = item.type as BlockType
-    const measure: InsightMeasure = type !== 'list' && measureKeys.includes(item.measure as InsightMeasure) ? item.measure as InsightMeasure : 'count'
+    const measure: InsightMeasure = type !== 'list' && type !== 'histogram' && measureKeys.includes(item.measure as InsightMeasure) ? item.measure as InsightMeasure : 'count'
     const blockFilters = (Array.isArray(item.filters) ? item.filters : []).flatMap((raw): InsightFilter[] => {
       const filter = raw as Partial<Record<keyof InsightFilter, unknown>> | null
       const column = ref(filter?.column)
@@ -172,8 +181,8 @@ export function parseDashboard(raw: string, expectedId?: string, pattern: RegExp
     const tab = ref(item.tab)
     // CHT: the display options validated as an insight's (a KPI tile takes none); unknown ones dropped.
     const options = type === 'kpi' ? undefined : cleanOptions(type, measure, item.options)
-    return [{ id: item.id as string, title, type, source: item.source, category: type === 'kpi' || type === 'list' ? '' : ref(item.category), second: type === 'kpi' || type === 'pie' || type === 'pareto' || type === 'narrative' || type === 'list' ? '' : ref(item.second), measure, value: measure === 'count' ? '' : ref(item.value), filters: blockFilters,
-      sort: type === 'line' ? 'label' : type === 'table' || type === 'kpi' || type === 'pareto' || type === 'narrative' ? 'value' : item.sort === 'label' ? 'label' : 'value', period: ref(item.period), tab: tab && tabIds.has(tab) ? tab : '', ...(options ? { options } : {}), ...(item.hideStatus === true && isToolSource(item.source) ? { hideStatus: true } : {}), ...(type === 'narrative' ? { narrative: parseNarrative((item as { narrative?: unknown }).narrative) } : {}), ...pivotLevels(type, item as Record<string, unknown>, ref), ...(type === 'list' ? { list: parseList((item as { list?: unknown }).list) } : {}), ...slideFields(item as Record<string, unknown>) }]
+    return [{ id: item.id as string, title, type, source: item.source, category: type === 'kpi' || type === 'list' ? '' : ref(item.category), second: hasSecond(type) ? ref(item.second) : '', measure, value: measure === 'count' ? '' : ref(item.value), filters: blockFilters,
+      sort: overTime(type) || type === 'histogram' ? 'label' : type === 'table' || type === 'kpi' || type === 'pareto' || type === 'narrative' ? 'value' : item.sort === 'label' ? 'label' : 'value', period: ref(item.period), tab: tab && tabIds.has(tab) ? tab : '', ...(options ? { options } : {}), ...(item.hideStatus === true && isToolSource(item.source) ? { hideStatus: true } : {}), ...(type === 'narrative' ? { narrative: parseNarrative((item as { narrative?: unknown }).narrative) } : {}), ...pivotLevels(type, item as Record<string, unknown>, ref), ...(type === 'list' ? { list: parseList((item as { list?: unknown }).list) } : {}), ...slideFields(item as Record<string, unknown>) }]
   })
   if (blocks.length > maxBlocks) dropped.push(`Only the first ${maxBlocks} blocks are shown (${blocks.length} in the file).`)
   const colors = parseColors(file.colors)
@@ -242,12 +251,14 @@ export function mergeById<T extends { id: string }>(base: T[] | null, mine: T[],
 export function mergeDashboardText(baseText: string | null, mineText: string, theirsText: string, mineLater: boolean): string {
   const read = (raw: string | null) => { if (!raw) return null; try { return parseDashboard(raw, undefined, mergeSourcePattern).dashboard } catch { return null } }
   const mine = read(mineText), theirs = read(theirsText), base = read(baseText)
-  if (!mine || !theirs) return mineText
+  if (!mine || !theirs) return cannotMerge(mineText, theirsText)
   const tabs = mergeById(base?.tabs ?? null, mine.tabs, theirs.tabs, mineLater)
   const filters = mergeById(base?.filters ?? null, mine.filters, theirs.filters, mineLater)
   const blocks = mergeById(base?.blocks ?? null, mine.blocks, theirs.blocks, mineLater)
+  // GIT-72: over a limit together: refused, never a tab, block or filter dropped.
+  for (const [list, max, what] of [[tabs, maxTabs, 'tabs'], [blocks, maxBlocks, 'blocks'], [filters, maxViewerFilters, 'filters']] as const) if (list.length > max) cannotJoin(new Error(`A dashboard holds at most ${max} ${what}; together there are ${list.length}.`))
   // Read back through the parser: every rule of the file applies to the merged result (a tab removed by one save takes
-  // the other's blocks on it to the first tab; the caps apply).
+  // the other's blocks on it to the first tab; the caps apply when read).
   // CHT-09: the colour pins are one entry, the later save's where both changed them.
   const colors = later(base?.colors, mine.colors, theirs.colors, mineLater)
   // DSH-18: the Azure query references merged by id, as the blocks.
@@ -295,7 +306,9 @@ export function blankBlock(dataset: Dataset, id: string, type: BlockType = 'kpi'
   // TVL-18: a Tool Validations source counts every tool, whatever the period (its dates are validation and due dates);
   // a builder may still pick a Date column for the period.
   const timeless = dataset.key.startsWith('tools:')
-  return { id, title: '', type, source: dataset.key, category: chart ? categoryColumns(page, chart)[0]?.id ?? '' : '', second: '', measure: hours ? 'sum' : 'count', value: hours ? valueColumns(page)[0]?.id ?? '' : '', filters: [], sort: type === 'line' ? 'label' : 'value', period: timeless ? '' : periodColumns(page)[0]?.id ?? '', tab, ...(type === 'narrative' ? { narrative: blankNarrative() } : {}), ...(type === 'list' ? { list: emptyList() } : {}) }
+  const out: DashboardBlock = { id, title: '', type, source: dataset.key, category: chart ? categoryColumns(page, chart)[0]?.id ?? '' : '', second: '', measure: hours ? 'sum' : 'count', value: hours ? valueColumns(page)[0]?.id ?? '' : '', filters: [], sort: overTime(type) ? 'label' : 'value', period: timeless ? '' : periodColumns(page)[0]?.id ?? '', tab, ...(type === 'narrative' ? { narrative: blankNarrative() } : {}), ...(type === 'list' ? { list: emptyList() } : {}) }
+  // CHT-92…CHT-95: the second column, the plan or the numbers to count start with the first that fits.
+  return startsFull(type) ? withBlockType(dataset, out, type) : out
 }
 // TVL-26: the data source as a block sees it — for a block on a Tool Validations source with "Show expiry status" off,
 // without the Status and Days left columns (not offered in the pop-up, not shown in the block, its table or drill-down);
@@ -304,7 +317,7 @@ const statusless = new WeakMap<Dataset, Dataset>()
 export function blockDataset(dataset: Dataset, block: Pick<DashboardBlock, 'source' | 'hideStatus'>): Dataset {
   if (!block.hideStatus || !isToolSource(block.source) || dataset.problem) return dataset
   let hidden = statusless.get(dataset)
-  if (!hidden) { hidden = { ...dataset, page: { ...dataset.page, columns: dataset.page.columns.filter((column) => !toolStatusColumns.includes(column.id)) } }; statusless.set(dataset, hidden) }
+  if (!hidden) { hidden = { ...dataset, filterColumns: dataset.page.columns, page: { ...dataset.page, columns: dataset.page.columns.filter((column) => !toolStatusColumns.includes(column.id)) } }; statusless.set(dataset, hidden) }
   return hidden
 }
 // The block with "Show expiry status" switched on or off: switched off, a field on Status or Days left is replaced by the
@@ -344,15 +357,19 @@ export function withBlockType(dataset: Dataset, block: DashboardBlock, type: Blo
   return { ...out, ...pivotLevelsOut(next) }
 }
 export function withSource(dataset: Dataset, block: DashboardBlock): DashboardBlock {
+  if (startsFull(block.type)) return { ...blankBlock(dataset, block.id, block.type, block.tab), ...slideFields(block as unknown as Record<string, unknown>), title: block.title }
   const fresh: DashboardBlock = { ...blankBlock(dataset, block.id, block.type, block.tab), ...slideFields(block as unknown as Record<string, unknown>) }
   if (dataset.key === hoursSource) return { ...fresh, ...(block.options ? { options: block.options } : {}), title: block.title, measure: block.measure === 'average' ? 'average' : 'sum' }
   return { ...fresh, ...(block.options ? { options: block.options } : {}), title: block.title, measure: block.measure !== 'count' && valueColumns(dataset.page).length ? block.measure : 'count', value: block.measure !== 'count' ? valueColumns(dataset.page)[0]?.id ?? '' : '' }
 }
 
+// Why a block over this source cannot be set up: a source still being read whose columns are known can be.
+const setupProblem = (dataset: Dataset) => dataset.loading && dataset.page.columns.length ? '' : dataset.problem ?? ''
+
 // Why a block cannot be shown with its data source as it is now — empty when it can (OND-17 for the columns, plus the
 // data source and the period column).
 export function blockProblems(dataset: Dataset, block: DashboardBlock): string[] {
-  if (dataset.problem) return [dataset.problem]
+  const unread = setupProblem(dataset); if (unread) return [unread]
   const page = dataset.page
   const problems: string[] = []
   if (block.type === 'kpi') {
@@ -369,11 +386,12 @@ export function blockProblems(dataset: Dataset, block: DashboardBlock): string[]
 }
 export function blockError(dataset: Dataset, block: DashboardBlock): string {
   if (!block.title.trim()) return 'Give the block a title.'
-  if (dataset.problem) return dataset.problem
+  const unread = setupProblem(dataset); if (unread) return unread
   // CHT-84: the hours are shown as totals only (OND-143) — never as a list of their rows.
   if (dataset.key === hoursSource && block.type === 'list') return 'A Simple table lists rows: the Time Writing hours are shown as totals only. Choose another type or data source.'
   if (dataset.key === hoursSource && block.measure !== 'sum' && block.measure !== 'average') return 'Time Writing hours are measured as the Sum or Average of Planned hours or Booked hours: choose one of them.'
-  if (block.type === 'line' && !categoryColumns(dataset.page, 'line').length) return 'A line chart needs a Date column in the data source.'
+  if (overTime(block.type) && !categoryColumns(dataset.page, 'line').length) return `${block.type === 'line' ? 'A line' : 'An area'} chart needs a Date column in the data source.`
+  if (block.type === 'histogram' && !categoryColumns(dataset.page, 'histogram').length) return 'A histogram needs a Number or Currency column in the data source.'
   if (block.type !== 'kpi' && block.type !== 'narrative' && block.type !== 'list' && !categoryColumns(dataset.page, block.type).length) return 'The data source has no column to group by (a Dropdown, Multi-select, Text or Date column).'
   if (block.type === 'narrative') { const problem = narrativeError(block.narrative, Boolean(block.category)); if (problem) return problem }
   const empty = block.filters.find((filter) => !filter.values?.length && !filter.from && !filter.to)
@@ -393,6 +411,7 @@ export function narrowRows(dataset: Dataset, block: DashboardBlock, months: stri
   const periodColumn = block.period ? page.columns.find((column) => column.id === block.period && column.type === 'date') : undefined
   const wanted = months ? new Set(months) : null
   let outside = 0, noDate = 0, filtered = 0
+  const columns = dataset.filterColumns ?? page.columns
   const active = filters.filter((filter) => filter.source === dataset.key && chosen[filter.id]?.length)
   const rows = page.rows.filter((row) => {
     if (periodColumn && wanted) {
@@ -401,13 +420,13 @@ export function narrowRows(dataset: Dataset, block: DashboardBlock, months: stri
       if (!wanted.has(bucket.key)) { outside++; return false }
     }
     for (const filter of active) {
-      const column = page.columns.find((entry) => entry.id === filter.column)
+      const column = columns.find((entry) => entry.id === filter.column)
       if (column && hasOptions(column.type) && !passesFilter(column, { column: column.id, values: chosen[filter.id] }, row)) { filtered++; return false }
     }
     return true
   })
   const byPeriod = Boolean(periodColumn && wanted)
-  const base = byPeriod && block.type === 'narrative' ? { ...page, rows: page.rows.filter((row) => active.every((filter) => { const column = page.columns.find((entry) => entry.id === filter.column); return !column || !hasOptions(column.type) || passesFilter(column, { column: column.id, values: chosen[filter.id] }, row) })) } : undefined
+  const base = byPeriod && block.type === 'narrative' ? { ...page, rows: page.rows.filter((row) => active.every((filter) => { const column = columns.find((entry) => entry.id === filter.column); return !column || !hasOptions(column.type) || passesFilter(column, { column: column.id, values: chosen[filter.id] }, row) })) } : undefined
   return { page: { ...page, rows }, all: page.rows.length, outside, noDate, filtered, byPeriod, ...(base ? { base } : {}) }
 }
 
@@ -431,6 +450,8 @@ export function narrowToDays(dataset: Dataset, block: DashboardBlock, span: { st
 // ---- aggregation (DSH-05) ----
 // A KPI tile: the measure over the rows (each row once), one currency at a time for a Currency column (OND-24).
 export interface KpiValue { value: number | null; rows: number; used: number; currency: string; currencies: { code: string; rows: number }[]; otherCurrency: number; noNumber: number }
+// The rows a KPI tile's number is made of: after its own filters.
+export const kpiRows = (page: OnDemandPage, block: DashboardBlock) => filterRowsFor(page, asInsight(block))
 export function kpiValue(page: OnDemandPage, block: DashboardBlock, currency = ''): KpiValue {
   const data = kpiData(page, asInsight(block), currency)
   return { value: data.total, rows: data.rows.matched, used: data.rows.used, currency: data.currency, currencies: data.currencies, otherCurrency: data.rows.otherCurrency, noNumber: data.rows.noNumber }
@@ -470,9 +491,10 @@ export function blockSubject(dataset: Dataset, block: DashboardBlock, currency =
   if (block.type === 'kpi') return measure
   if (block.type === 'narrative' && !block.category) return measure
   if (block.type === 'list') return listSubject(page, block)
+  if (block.type === 'histogram' || block.type === 'bullet') return insightSubject(page, asInsight(block), currency)
   // CHT-74: a Pivot table names its nested fields, outermost first.
-  const by = block.type === 'line' ? `per ${dateGroupLabels[grainOf(asInsight(block))].unit} of ${column(block.category)}` : `by ${pivotRowFields(block).map(column).join(', then ') || column(block.category)}`
-  const split = block.second ? `, ${block.type === 'table' ? 'columns by' : block.type === 'line' ? 'one line per' : block.options?.grouping === 'grouped' ? 'grouped by' : 'stacked by'} ${pivotColumnFields(block).map(column).join(', then ')}` : ''
+  const by = overTime(block.type) ? `per ${dateGroupLabels[grainOf(asInsight(block))].unit} of ${column(block.category)}` : `by ${pivotRowFields(block).map(column).join(', then ') || column(block.category)}`
+  const split = block.second ? `, ${block.type === 'table' || block.type === 'heatmap' ? 'columns by' : overTime(block.type) ? secondLabel(block.type).toLowerCase() : block.options?.grouping === 'grouped' ? 'grouped by' : block.options?.grouping === 'share' ? '100% stacked by' : 'stacked by'} ${pivotColumnFields(block).map(column).join(', then ')}` : ''
   return `${measure} ${by}${split}`
 }
 export function periodNote(dataset: Dataset, block: DashboardBlock) {

@@ -1,3 +1,4 @@
+import { auditActor } from './auditActor'
 import { useMemo } from 'react'
 import { allStreams, defaultMatchThreshold, profileForStream, readsLikeDp, streamLabel, streamNamedBy } from './streams'
 import { dpMilestoneSprintsSaved, normalizeReleaseSourceSettings, streamEpics } from './releaseSettings'
@@ -24,7 +25,7 @@ export function useDpMilestones(store: PageProps['store'], azure: AzureWorkspace
   const copy = isDp ? undefined : allStreams().find((entry) => entry.name === stream)
   const dpStream = isDp ? dpOnly : copy?.custom && readsLikeDp(copy) ? copy : undefined
   const dpProfile = dpStream && (isDp ? !dpStream.custom : dpStream.custom) ? profileForStream(dpStream, azure.connectionProfiles) : undefined
-  const dpData = dpProfile ? viewSource(store.state, dpProfile.id, dpProfile.role, dpProfile.query, releaseSources) : undefined
+  const dpData = dpProfile ? viewSource(store.state, dpProfile, releaseSources) : undefined
   const sharedReleaseSettings = useMemo(() => normalizeReleaseSourceSettings(store.state.releaseSourceSettings), [store.state.releaseSourceSettings])
   const copyEpics = isDp ? undefined : dpStream?.epics
   const dpEpics = useMemo(() => isDp ? streamEpics(store.state.releaseSourceSettings, dpStream?.name ?? 'DP') : copyEpics ?? noEpics, [isDp, store.state.releaseSourceSettings, dpStream, copyEpics])
@@ -38,7 +39,7 @@ export function useDpMilestones(store: PageProps['store'], azure: AzureWorkspace
     // Nor while this browser's planning data differs from Git (a restored backup, a switch not yet committed).
     settingsLoaded: git.connected && ['synced', 'saving'].includes(git.status) && !git.dirty,
     // DMS-17: one audit entry per User Story as soon as it is changed (or may have been, unconfirmed).
-    onStep: (audit) => store.addAudit({ actor: 'u-owner', action: name, entity: 'AzureDevOps work item', entityId: `#${audit.item.id}`, detail: audit.detail }),
+    onStep: (audit) => store.addAudit({ actor: auditActor(), action: name, entity: 'AzureDevOps work item', entityId: `#${audit.item.id}`, detail: audit.detail }),
     onDone: ({ changed, allConfirmed }) => {
       // DMS-19: the stories written are merged when every write was confirmed, else the connection is fetched once.
       if (changed.length) azure.applyWorkItems(changed, name, `${name}: ${changed.length} User Stor${changed.length === 1 ? 'y' : 'ies'} changed (${changed.map((item) => `#${item.id}`).join(', ')}).`.slice(0, 300))

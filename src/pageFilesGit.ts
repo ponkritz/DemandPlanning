@@ -55,18 +55,25 @@ export async function ensureUpdateMarker(config: GitConfig, token: string, minVe
 // (OND-133: kept by its id for good, only the title changes), else moved: the old file deleted and the new one created
 // in ONE commit, from the commit it is made on (a save or a rename made meanwhile is merged first; nothing is
 // overwritten). A new page is created at "<name>--<id>".
-export interface TextChange { text: string; base: string | null; at: string; message: string; merge: Merge }
+// GIT-71 (M03-001): existed says that the page was in Git before this change (its base, or a listing here). Such a page
+// that is nowhere in Git now was deleted by someone else, or is kept as row files now: the save is refused, never a
+// create — that would bring the page back without its place in the menu.
+export interface TextChange { text: string; base: string | null; at: string; message: string; merge: Merge; existed?: () => boolean }
+export const pageGoneText = (name: string) => `Not saved: the page “${name}” was deleted in Git by someone else. Your change is kept here. To use it, copy it into another page. If the page is restored in GitHub, choose Retry.`
+export const pageMovedText = (name: string) => `Not saved: the page “${name}” is now kept as row files. Your change is kept here. Reload the page from Git, then choose Retry or make the change again.`
 export interface PageSaved extends QueuedOutcome { text: string; replaced: string | null; stem: string; fromStem: string | null; dashboard?: { from: string; to: string } }
 class Relocate extends Error {}
 export async function writePageFile(config: GitConfig, token: string, id: string, change: TextChange, knownStem: string | null, fetchImpl: Fetch = gitFetch, tries = maxSaveTries): Promise<PageSaved> {
-  let stem = knownStem, listed = false
+  let stem = knownStem, listed = false, asRows = false
   for (let attempt = 1; attempt <= tries + 1; attempt++) {
     let latest: { text: string | null; sha: string | null } = stem ? await readPageText(at(config, stemFilePath(stem)), token, fetchImpl) : { text: null, sha: null }
     if (latest.text == null && !listed) {
       listed = true
       const found = await locate(config, token, id, fetchImpl)
+      asRows = Boolean(found?.rows)
       if (found && !found.rows && found.stem !== stem) { stem = found.stem; latest = await readPageText(at(config, stemFilePath(stem)), token, fetchImpl) }
     }
+    if (latest.text == null && (asRows || change.base != null || change.existed?.())) throw new Error((asRows ? pageMovedText : pageGoneText)(nameOf(change.text) ?? id))
     let next = change.text
     if (latest.text != null && latest.text !== change.base && latest.text !== change.text) {
       const theirs = stem ? await latestStamp(at(config, stemFilePath(stem)), token, fetchImpl) : null
@@ -155,11 +162,13 @@ export async function saveRowHead(config: GitConfig, token: string, id: string, 
 export async function bringStrays(config: GitConfig, token: string, fromStem: string, toStem: string, message: string, fetchImpl: Fetch = gitFetch): Promise<boolean> {
   if (fromStem === toStem) return false
   let moved = false
+  const nothing = new Error('nothing to bring')
   const head = await listEntries(at(config, stemFolderPath(fromStem)), token, fetchImpl)
   if (!head.length || head.some((entry) => entry.name === 'page.json')) return false
   await commitFiles(at(config, ''), token, async (commit) => {
     const files: Record<string, CommitFile> = {}
     const strays = await folderFiles(config, token, fromStem, commit, fetchImpl)
+    if (!strays.length) throw nothing
     if (strays.some((entry) => entry.file === 'page.json')) throw new Error(`${stemFolderPath(fromStem)}/ is a copy of the page of its own.`)
     for (const { file, sha } of strays) {
       files[`${stemFolderPath(fromStem)}/${file}`] = null
@@ -171,7 +180,7 @@ export async function bringStrays(config: GitConfig, token: string, fromStem: st
     }
     moved = strays.length > 0
     return { files: rebase(config, files), message }
-  }, fetchImpl)
+  }, fetchImpl).catch((failure: unknown) => { if (failure !== nothing) throw failure })
   return moved
 }
 

@@ -67,7 +67,7 @@ async function opened(fail) {
   const azure = fakeAzure(world, fail)
   const page = {
     world, loaded, items: loaded, audits: [], refreshes: 0, calls: azure.calls, transport: azure.transport,
-    write: (c, p, id, update) => updateAzureWorkItem(c, p, id, update, azure.transport),
+    write: (c, p, id, update, _transport, seen) => updateAzureWorkItem(c, p, id, update, azure.transport, seen),
     applyWorkItems: (incoming, action) => { if (!incoming.length) return; page.items = mergeAzureWorkItems(page.items, incoming); page.audits.push(`${action}: ${incoming.map((item) => `#${item.id}`).join(', ')}`) },
     refresh: async () => { page.refreshes += 1 },
     item: (id) => page.items.find((entry) => entry.id === id),
@@ -123,8 +123,8 @@ test('SPD-09: each merge-only save merges the items read back by ID and does not
   // (1) My Tasks [Board], (3) Sprint check — a New User Story set to Active whose Feature is already Active.
   const active = await opened()
   assert.deepEqual(await changeState(active, 11, 'Active'), { failed: 0, others: 0 })
-  assert.deepEqual(asked(active.calls), ['PATCH 11', 'GET 11'], 'the write and the read-back of the one item, nothing else')
-  assert.deepEqual([active.calls[0].state, active.calls[0].iterationPath], ['Active', undefined], 'only the State is written')
+  assert.deepEqual(asked(active.calls), ['GET 11', 'PATCH 11', 'GET 11'], 'the write and the read-back of the one item, nothing else')
+  assert.deepEqual([active.calls[1].state, active.calls[1].iterationPath], ['Active', undefined], 'only the State is written')
   assert.equal(active.refreshes, 0)
   assert.equal(active.item(11).state, 'Active'); onlyChanged(active, [11])
   assert.deepEqual(active.audits, ['Close item: #11'], 'one audit entry, as before')
@@ -132,25 +132,25 @@ test('SPD-09: each merge-only save merges the items read back by ID and does not
   const closed = await opened()
   assert.deepEqual(await changeState(closed, 12, 'Closed', () => { throw new Error('no question is asked') }), { failed: 0, others: 0 })
   assert.deepEqual(await changeState(closed, 16, 'Closed'), { failed: 0, others: 0 })
-  assert.deepEqual(asked(closed.calls), ['PATCH 12', 'GET 12', 'PATCH 16', 'GET 16'])
+  assert.deepEqual(asked(closed.calls), ['GET 12', 'PATCH 12', 'GET 12', 'GET 16', 'PATCH 16', 'GET 16'])
   assert.equal(closed.refreshes, 0); onlyChanged(closed, [12, 16])
   assert.deepEqual([closed.item(12).state, closed.item(16).state], ['Closed', 'Closed'])
   // The follow-up question refused: nothing else was written, so nothing is fetched again.
   const refused = await opened()
   assert.deepEqual(await changeState(refused, 31, 'Closed', () => false), { failed: 0, others: 0 })
-  assert.deepEqual(asked(refused.calls), ['PATCH 31', 'GET 31']); assert.equal(refused.refreshes, 0)
+  assert.deepEqual(asked(refused.calls), ['GET 31', 'PATCH 31', 'GET 31']); assert.equal(refused.refreshes, 0)
 
   // (3) Sprint check — Move Feature to <PI>: only the Feature's Iteration Path.
   const pi = await opened()
   const feature = await pi.write(config, 'pat', 10, { iterationPath: 'Quality\\PI 2026.4' }); pi.applyWorkItems([feature], 'State check')
-  assert.deepEqual(asked(pi.calls), ['PATCH 10', 'GET 10']); assert.deepEqual([pi.calls[0].state, pi.calls[0].iterationPath], [undefined, 'Quality\\PI 2026.4'])
+  assert.deepEqual(asked(pi.calls), ['GET 10', 'PATCH 10', 'GET 10']); assert.deepEqual([pi.calls[1].state, pi.calls[1].iterationPath], [undefined, 'Quality\\PI 2026.4'])
   assert.deepEqual([pi.item(10).iterationPath, pi.item(10).state], ['Quality\\PI 2026.4', 'Active']); onlyChanged(pi, [10])
 
   // (4) Sprint check — Move to the current Sprint, Move Time Writing items: every move confirmed.
   const moved = await opened()
   const result = await moveAll(moved, [12, 16, 13], 'Quality\\PI 2026.4\\Sprint 2')
   assert.deepEqual([result.updated.length, result.failed.length], [3, 0])
-  assert.deepEqual(asked(moved.calls), ['PATCH 12', 'GET 12', 'PATCH 16', 'GET 16', 'PATCH 13', 'GET 13'])
+  assert.deepEqual(asked(moved.calls), ['GET 12', 'PATCH 12', 'GET 12', 'GET 16', 'PATCH 16', 'GET 16', 'GET 13', 'PATCH 13', 'GET 13'])
   assert.equal(moved.refreshes, 0); onlyChanged(moved, [12, 13, 16])
   assert.ok([12, 13, 16].every((id) => moved.item(id).iterationPath === 'Quality\\PI 2026.4\\Sprint 2'))
   assert.deepEqual(moved.audits, ['Move to current sprint: #12, #16, #13'])
@@ -191,7 +191,7 @@ test('SPD-09: each merge-only save merges the items read back by ID and does not
   const finish = between(myWork, 'async function finish(', 'finally { setBusy(\'\') }'), applyState = between(sprintCheck, 'async function applyState(', 'finally { setBusy(\'\') }')
   for (const [name, body] of [['My Tasks [Board]', finish], ['Sprint check', applyState]]) {
     assert.match(body, /const outcome = \{ failed: 0, others: 0 \}/, name)
-    assert.match(body, /const updated = await updateAzureWorkItem\(config, pat, item\.id, \{ state \}\); azure\.applyWorkItems\(\[updated\], /, name)
+    assert.match(body, /const updated = await updateAzureWorkItem\(config, pat, item\.id, \{ state \}, undefined, item\); azure\.applyWorkItems\(\[updated\], /, name)
     assert.equal(count(body, 'azure.refresh()'), count(body, "if (fetchAfterSave(outcome)) { note({ tone: 'info', text: 'Refreshing data…' }); await azure.refresh() }"), `${name}: every refresh is behind fetchAfterSave(outcome)`)
     assert.equal(count(body, 'Refreshing data…'), count(body, 'azure.refresh()'), name)
     assert.ok(count(body, 'azure.refresh()') >= 1, name)
@@ -201,7 +201,7 @@ test('SPD-09: each merge-only save merges the items read back by ID and does not
   assert.match(between(myWork, '<WorkItemEditor ', '<StoryEditor '), /onUpdated=\{azure\.featureCreated\}/, 'the items the form read back are merged')
   // (3) Move Feature to <PI>: merged, never a refresh.
   const moveToPi = between(sprintCheck, 'async function moveToPi(', 'finally { setBusy(\'\') }')
-  assert.match(moveToPi, /const updated = await updateAzureWorkItem\(config, pat, item\.id, \{ iterationPath: pi \}\); azure\.applyWorkItems\(\[updated\], /)
+  assert.match(moveToPi, /const updated = await updateAzureWorkItem\(config, pat, item\.id, \{ iterationPath: pi \}, undefined, item\); azure\.applyWorkItems\(\[updated\], /)
   assert.doesNotMatch(moveToPi, /Refreshing data…/)
   // (4) Both moves: merged, the refresh only on a failed move.
   const moveSprint = between(sprintCheck, "runInBackground('bulk:move'", 'return { text, failed: failed.length > 0 }'), moveTw = between(moveTimeWriting, "runInBackground('bulk:move-time-writing'", 'return { text, failed: failed.length > 0 }')
@@ -209,17 +209,17 @@ test('SPD-09: each merge-only save merges the items read back by ID and does not
   for (const body of [moveSprint, moveTw]) {
     assert.equal(count(body, 'azure.refresh()'), 1)
     assert.ok(body.includes("if (fetchAfterSave({ failed: failed.length })) { progress('Refreshing the backlog…'); await azure.refresh() }"))
-    assert.match(body, /await updateAzureWorkItem\(config, pat, item\.id, \{ iterationPath: (?:target|to) \}\)/, 'only the Iteration Path is written')
+    assert.match(body, /await updateAzureWorkItem\(config, pat, item\.id, \{ iterationPath: (?:target|to) \}, undefined, (?:item|fresh)\)/, 'only the Iteration Path is written')
   }
   // (5) The holiday hours: merged, no refresh in that job.
   const holidayJob = between(activities, 'runInBackground(\'activities:save\', `Holiday ', 'return { text, failed: false }')
-  assert.match(holidayJob, /const updated = await updateAzureTimeWritingEffort\(config, pat, entry\.id, effort\.plan, effort\.actual\); azure\.applyWorkItems\(\[updated\], 'Update Azure effort'/)
+  assert.match(holidayJob, /const updated = await updateAzureTimeWritingEffort\(config, pat, entry\.id, effort\.plan, effort\.actual, false, undefined, undefined, azure\.items\.find\(\(item\) => item\.id === entry\.id\)\); azure\.applyWorkItems\(\[updated\], 'Update Azure effort'/)
   // Nothing is fetched again on the success path: the only refresh of the job is inside its catch (SPD-10).
   const holidayCatch = holidayJob.slice(holidayJob.indexOf('catch (failure) {'), holidayJob.indexOf('const text = `${entry.name} (#${entry.id}) is now'))
   assert.ok(holidayCatch.startsWith('catch (failure) {') && holidayCatch.includes('return { text, failed: true }'), 'the failure path returns before the success path')
   assert.doesNotMatch(holidayJob.replace(holidayCatch, ''), /azure\.refresh\(\)|Refreshing/)
   // (6) Save: one refresh, behind the outcome of the whole save.
-  const save = between(activities, 'runInBackground(\'activities:save\', `Save ${chosen.length + changed.length}', 'return { text, failed: failed.length > 0 }')
+  const save = between(activities, 'runInBackground(\'activities:save\', `Save ${chosen.length + changed.length}', 'return { text, failed: problems }')
   assert.equal(count(save, 'azure.refresh()'), 1)
   assert.ok(save.includes("if (fetchAfterSave({ created: chosen.length, others, failed: failed.length + unconfirmed })) { progress('Refreshing your work…'); await azure.refresh() }"))
   assert.match(save, /others \+= result\.others; unconfirmed \+= result\.failed/)
@@ -235,7 +235,7 @@ test('SPD-10: each save that changes more than its item still fetches the Time W
   // A User Story set to Active whose Feature is New: the Feature is set to Active with it (ATM-28).
   const started = await opened()
   assert.deepEqual(await changeState(started, 21, 'Active'), { failed: 0, others: 1 })
-  assert.deepEqual(asked(started.calls), ['PATCH 21', 'GET 21', 'PATCH 20', 'GET 20'])
+  assert.deepEqual(asked(started.calls), ['GET 21', 'PATCH 21', 'GET 21', 'GET 20', 'PATCH 20', 'GET 20'])
   assert.equal(started.refreshes, 1, 'fetched again'); onlyChanged(started, [20, 21])
   assert.deepEqual([started.item(20).state, started.item(21).state], ['Active', 'Active'], 'both are merged before the refresh')
   // The last open User Story closed and its Feature closed with it (the follow-up confirmed).
@@ -306,7 +306,7 @@ test('SPD-10: a write that failed or could not be confirmed fetches again (TC-SP
   assert.equal(ignored.failed.length, 1); assert.equal(stubborn.refreshes, 1); onlyChanged(stubborn, [])
   // … and one that cannot be read back.
   const unread = await opened((request) => request.operation === 'items' && request.ids[0] === 12 ? { value: [] } : undefined)
-  assert.match((await moveAll(unread, [12], 'Quality\\PI 2026.4\\Sprint 2')).failed[0], /could not be read back/); assert.equal(unread.refreshes, 1)
+  assert.match((await moveAll(unread, [12], 'Quality\\PI 2026.4\\Sprint 2')).failed[0], /could not be read/); assert.equal(unread.refreshes, 1)
 
   // The story is Active, its Feature could not be set to Active: fetched again.
   const feature = await opened(notConfirmed(20))
@@ -315,7 +315,7 @@ test('SPD-10: a write that failed or could not be confirmed fetches again (TC-SP
   // The write of the one item itself could not be confirmed (it may have reached Azure DevOps): fetched again, nothing merged.
   const own = await opened(notConfirmed(11))
   assert.deepEqual(await changeState(own, 11, 'Active'), { failed: 1, others: 0 })
-  assert.deepEqual(asked(own.calls), ['PATCH 11']); assert.equal(own.refreshes, 1); onlyChanged(own, []); assert.deepEqual(own.audits, [])
+  assert.deepEqual(asked(own.calls), ['GET 11', 'PATCH 11']); assert.equal(own.refreshes, 1); onlyChanged(own, []); assert.deepEqual(own.audits, [])
   // The story is Closed, the Feature that should close with it could not be: fetched again.
   const related = await opened(notConfirmed(30))
   assert.deepEqual(await changeState(related, 31, 'Closed', () => true), { failed: 1, others: 0 })
@@ -346,7 +346,7 @@ test('SPD-10: a write that failed or could not be confirmed fetches again (TC-SP
   // the failure reach its catch, which fetches again on the outcome).
   const finish = between(myWork, 'async function finish(', 'finally { setBusy(\'\') }'), applyState = between(sprintCheck, 'async function applyState(', 'finally { setBusy(\'\') }')
   assert.match(finish, /catch \(failure\) \{ outcome\.failed \+= 1; note\(\{ tone: 'error', text: `The Feature could not be set to Active: /)
-  assert.match(applyState, /outcome\.failed = 1; const feature = await activateFeatureOf\(config, pat, azure\.items, updated\); outcome\.failed = 0;/)
+  assert.match(applyState, /try \{ const feature = await activateFeatureOf\(config, pat, azure\.items, updated\);[^\n]*catch \(failure\) \{ outcome\.failed \+= 1;[^\n]*The Feature could not be set to Active/)
   // The write of the item itself failed: it is counted first thing in the catch of both pages, which then fetches again.
   for (const [name, body] of [['My Tasks [Board]', finish], ['Sprint check', applyState]]) assert.match(body.slice(body.lastIndexOf('catch (failure) {')), /^catch \(failure\) \{ outcome\.failed \+= 1; note\(\{ tone: 'error', text: `#\$\{item\.id\}: [^\n]*?\}\); if \(fetchAfterSave\(outcome\)\) \{ note\(\{ tone: 'info', text: 'Refreshing data…' \}\); await azure\.refresh\(\) \} \}/, name)
 

@@ -26,7 +26,7 @@ const cpItems = [
 // DoseNav 2.1 — DT 5 Oct; Cora 3.0 — DT 20 Oct; Vista 1.0 — DT 10 Nov.
 const state = {
   ...seedState,
-  azureSources: [{ connectionId: 'cp', name: 'cp', role: 'reference', organization: 'o', project: 'p', query: 'q', fetchedAt: '2026-11-20T08:00:00Z', columns: [{ ref: 'Custom.DocType', name: 'Type' }, ...slotColumns], items: cpItems },{ connectionId: 'dp', name: 'dp', role: 'reference', organization: 'o', project: 'p', query: 'q', fetchedAt: '2026-11-20T08:00:00Z', items: [dp(1, 'DoseNav', '2.1', done('DDT', '2026-10-05')), dp(2, 'Cora', '3.0', done('DDT', '2026-10-20')), dp(3, 'Vista', '1.0', done('DDT', '2026-11-10'))] }],
+  azureSources: [{ connectionId: 'cp', name: 'cp', role: 'reference', organization: '', project: '', query: '', fetchedAt: '2026-11-20T08:00:00Z', columns: [{ ref: 'Custom.DocType', name: 'Type' }, ...slotColumns], items: cpItems },{ connectionId: 'dp', name: 'dp', role: 'reference', organization: '', project: '', query: '', fetchedAt: '2026-11-20T08:00:00Z', items: [dp(1, 'DoseNav', '2.1', done('DDT', '2026-10-05')), dp(2, 'Cora', '3.0', done('DDT', '2026-10-20')), dp(3, 'Vista', '1.0', done('DDT', '2026-11-10'))] }],
 }
 // PI 2026.4 runs 29 Sep – 8 Dec 2026: its months are October and November (15 Sep and 15 Dec are outside it).
 const span = (from, to) => ({ startDate: `${from}T00:00:00Z`, finishDate: `${to}T00:00:00Z` })
@@ -79,18 +79,18 @@ const rowNames = async (page, count) => {
 test('TC-QV-90: a Release page by Date range and PI — the tiles and the Releases table follow, ⓘ names the period and its rule, Use the PI’s dates gives a Date range, and the choice is remembered after a reload', async () => {
   const { page, context, errors } = await open()
   await navigate(page, 'Pulse Check')
-  await page.locator('header.topbar input[type=month]').fill('2026-11')
+  await page.getByLabel('Month', { exact: true }).fill('2026-11')
   await openDp(page)
-  const show = page.getByRole('radiogroup', { name: 'Show' })
-  assert.deepEqual(await show.getByRole('radio').allInnerTexts(), ['Selected month', 'PI', 'Date range', 'All months'])
-  assert.equal(await show.getByRole('radio', { name: 'Selected month' }).getAttribute('aria-checked'), 'true', 'Selected month by default')
+  const show = page.getByLabel('Period', { exact: true })
+  assert.deepEqual(await show.locator('option').allInnerTexts(), ['Month', 'PI', 'Date range', 'All months'])
+  assert.equal(await show.inputValue(), 'month', 'Selected month by default')
   assert.deepEqual(await tiles(page), [['Releases in November 2026', '1'], ['Completed', '1'], ['Supported', '1']])
   assert.deepEqual(await rowNames(page, 1), ['Vista'])
   // SM-750: the app may read the iterations for its own needs at start; the page adds a read only once PI is chosen.
   const readsBefore = iterationReads.length
 
   // Date range: starts as the header month, then October by day.
-  await show.getByRole('radio', { name: 'Date range' }).click()
+  await show.selectOption('range')
   const from = page.getByLabel('From', { exact: true }), to = page.getByLabel('To', { exact: true })
   await from.waitFor()
   assert.deepEqual([await from.inputValue(), await to.inputValue()], ['2026-11-01', '2026-11-30'], 'a new range starts as the header month')
@@ -106,12 +106,12 @@ test('TC-QV-90: a Release page by Date range and PI — the tiles and the Releas
   await info.hover()
   const tip = page.getByRole('tooltip')
   await tip.waitFor()
-  assert.match(await text(tip), /Period: 4 Oct 2026 – 31 Oct 2026 \(28 days, both included\), counted by the UTC day of each date/)
+  assert.match(await text(tip), /Period: 4 Oct 2026 – 31 Oct 2026 \(28 days, both included\), by the UTC day of each date/)
   await page.keyboard.press('Escape')
   await page.mouse.move(0, 0)
 
   // PI: its months (October and November), read from the Time Writing connection's iterations.
-  await show.getByRole('radio', { name: 'PI' }).click()
+  await show.selectOption('pi')
   const pi = page.getByLabel('PI', { exact: true })
   await pi.locator('option', { hasText: 'PI 2026.4' }).waitFor({ state: 'attached' })
   await pi.selectOption({ label: (await pi.locator('option', { hasText: 'PI 2026.4' }).innerText()).trim() })
@@ -120,7 +120,7 @@ test('TC-QV-90: a Release page by Date range and PI — the tiles and the Releas
   assert.ok(iterationReads.length > readsBefore, 'the iterations are read once PI is chosen')
   await info.hover()
   await tip.waitFor()
-  assert.match(await text(tip), /Period: PI 2026\.4, 29 Sept? 2026 – 8 Dec 2026\. A PI counts its months — each month whose 15th day is inside its dates: October 2026, November 2026/)
+  assert.match(await text(tip), /Period: PI 2026\.4, 29 Sept? 2026 – 8 Dec 2026\. A PI counts each month whose 15th day is inside its dates: October 2026, November 2026/)
   await page.keyboard.press('Escape')
   await page.mouse.move(0, 0)
 
@@ -128,19 +128,19 @@ test('TC-QV-90: a Release page by Date range and PI — the tiles and the Releas
   await page.reload()
   await page.locator('.sidebar nav').waitFor()
   await navigate(page, 'Pulse Check')
-  await page.locator('header.topbar input[type=month]').fill('2026-11')
+  await page.getByLabel('Month', { exact: true }).fill('2026-11')
   await openDp(page)
-  assert.equal(await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'PI' }).getAttribute('aria-checked'), 'true')
+  assert.equal(await page.getByLabel('Period', { exact: true }).inputValue(), 'pi')
   assert.deepEqual(await tilesOf(page, 'Releases in PI 2026.4'), [['Releases in PI 2026.4', '3'], ['Completed', '3'], ['Supported', '3']])
 
   // Use the PI's dates: a Date range over the PI's exact days.
   await page.getByRole('button', { name: 'Use the PI’s dates' }).click()
   await page.getByLabel('From', { exact: true }).waitFor()
   assert.deepEqual([await page.getByLabel('From', { exact: true }).inputValue(), await page.getByLabel('To', { exact: true }).inputValue()], ['2026-09-29', '2026-12-08'])
-  assert.equal(await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Date range' }).getAttribute('aria-checked'), 'true')
+  assert.equal(await page.getByLabel('Period', { exact: true }).inputValue(), 'range')
   assert.deepEqual(await tilesOf(page, /^Releases in 29 Sept? 2026 – 8 Dec 2026$/), [[(await tiles(page))[0][0], '3'], ['Completed', '3'], ['Supported', '3']])
   // Back to Selected month.
-  await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Selected month' }).click()
+  await page.getByLabel('Period', { exact: true }).selectOption('month')
   assert.deepEqual(await tilesOf(page, 'Releases in November 2026'), [['Releases in November 2026', '1'], ['Completed', '1'], ['Supported', '1']])
   assert.deepEqual(errors, [])
   await context.close()
@@ -149,11 +149,11 @@ test('TC-QV-90: a Release page by Date range and PI — the tiles and the Releas
 test('TC-QV-90: Clinical Platform by Date range — the tiles follow the period too (QV-85), its Releases table lists the containers signed on its days, and the choice is kept for this page only', async () => {
   const { page, context, errors } = await open()
   await navigate(page, 'Pulse Check')
-  await page.locator('header.topbar input[type=month]').fill('2026-11')
+  await page.getByLabel('Month', { exact: true }).fill('2026-11')
   await openDp(page, 'Clinical Platform')
   assert.deepEqual(await tiles(page), [['Releases in November 2026', '1'], ['Completed', '1'], ['Supported', '1']])
-  const show = page.getByRole('radiogroup', { name: 'Show' })
-  await show.getByRole('radio', { name: 'Date range' }).click()
+  const show = page.getByLabel('Period', { exact: true })
+  await show.selectOption('range')
   await page.getByLabel('From', { exact: true }).fill('2026-10-01')
   await page.getByLabel('To', { exact: true }).fill('2026-10-31')
   assert.deepEqual(await tilesOf(page, 'Releases in 1 Oct 2026 – 31 Oct 2026'), [['Releases in 1 Oct 2026 – 31 Oct 2026', '2'], ['Completed', '1'], ['Supported', '2']])
@@ -161,11 +161,11 @@ test('TC-QV-90: Clinical Platform by Date range — the tiles follow the period 
   await rows.nth(1).waitFor()
   assert.equal(await rows.count(), 2, '26.5 (Release Notes 16 Oct) and 26.7 (Test Plan 11 Oct)')
   // All months lists every container but keeps the header month's tiles (QV-72).
-  await show.getByRole('radio', { name: 'All months' }).click()
+  await show.selectOption('all')
   assert.deepEqual(await tilesOf(page, 'Releases in November 2026'), [['Releases in November 2026', '1'], ['Completed', '1'], ['Supported', '1']])
-  // Another Release page keeps its own choice: Digital Platform still opens on Selected month.
+  // Another Release page keeps its own choice: Digital Platform still opens on Month.
   await openDp(page)
-  assert.equal(await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'Selected month' }).getAttribute('aria-checked'), 'true')
+  assert.equal(await page.getByLabel('Period', { exact: true }).inputValue(), 'month')
   assert.deepEqual(errors, [])
   await context.close()
 })

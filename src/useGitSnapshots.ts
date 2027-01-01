@@ -1,8 +1,9 @@
-import { assertCanManageStreams } from './accessSave'
+import { assertCanImportWindchill, assertCanManageStreams, mayImportWindchill } from './accessSave'
 import { useRef, useState } from 'react'
 import type { useAppStore } from './store'
 import { deleteFile, fileSha, GitConflictError, gitRequestCount, listFolder, readRawFile, readTextFile, siblingConfig, writeTextFile, type GitConfig } from './gitStorage'
 import { applySnapshots, parseSnapshot, serializeSnapshot, snapshotDigest, snapshotFile, snapshotFileName, snapshotFolder, type SnapshotFile, type ViewSnapshot } from './gitSnapshots'
+import { latestStamp, saveStamp } from './gitSaveQueue'
 import { formatDateTime } from './format'
 import { applyWindchillSnapshots, parseWindchillSnapshot, windchillDigest, windchillFolder, windchillSnapshotFile, type WindchillSnapshotFile, type WindchillSource } from './windchillSnapshots'
 import { loadRemovedWindchill, loadWindchillViews, notRemovedHere, saveWindchillViews, type WindchillView } from './windchillViews'
@@ -10,6 +11,8 @@ import { windchillAnalysisFolder } from './fileNames'
 import { loadAzureConnectionProfile, saveAzureConnectionProfile, type AzureConnectionProfileSummary, listAzureConnectionProfiles } from './azureCredentials'
 import { connectionKey, parseViewsReset, resetPending, viewsResetPath } from './viewDefinitions'
 import { isOtherView } from './otherViews'
+import { ownDataFolder, viewDataPath } from './ownViewData'
+import { readWorkEmail } from './workEmail'
 import { saveMeasurement, speedThresholdsOf, startGitMeasurement } from './connectionSpeed'
 import type { GitViews } from './useGitViews'
 
@@ -37,7 +40,9 @@ export function useGitSnapshots({ store, isSample, config, token, writeCheck, re
     // CON-133: the data of the stream mapping's connections goes only with a change of the stream mapping (CON-93).
     assertCanManageStreams()
     let removed = 0
-    for (const id of ids) if (await deleteFile(siblingConfig(config, `${snapshotFolder}/${snapshotFileName(id)}`), token, commitMessage)) removed += 1
+    // CON-262: an own view's data is in the person's own folder.
+    const folders = [snapshotFolder, ownDataFolder(readWorkEmail())].filter(Boolean)
+    for (const id of ids) for (const folder of folders) if (await deleteFile(siblingConfig(config, `${folder}/${snapshotFileName(id)}`), token, commitMessage)) removed += 1
     return removed
   }
 
@@ -58,7 +63,10 @@ export function useGitSnapshots({ store, isSample, config, token, writeCheck, re
   async function pushSnapshotNow(profile: AzureConnectionProfileSummary, source: ViewSnapshot) {
     // SET-17: My views stay on this computer: their data is never saved to Git.
     if (!config || !token || isSample || profile.mine) return
-    const target = siblingConfig(config, `${snapshotFolder}/${snapshotFileName(profile.id)}`)
+    // CON-262: a stream's data is shared (azure-data/); an own view's data goes to the person's own folder, never to the shared one.
+    const path = viewDataPath(profile, readWorkEmail())
+    if (!path) { note(profile.id, 'info', 'Not saved to Git: your work email is not known. Read it from your token in My settings.'); return }
+    const target = siblingConfig(config, path)
     try {
       if ((await writeCheck.current) === false) { note(profile.id, 'info', 'Not saved to Git: the Git token here is read-only.'); return }
       // An admin cleaned up the connections after this computer started (CON-88): its old views are not saved back.
@@ -70,7 +78,10 @@ export function useGitSnapshots({ store, isSample, config, token, writeCheck, re
       try { digests = JSON.parse(localStorage.getItem(digestKey) ?? '{}') as Record<string, string> } catch { digests = {} }
       const unchanged = digests[profile.id] === digest
       note(profile.id, 'info', 'Saving to Git…')
-      const message = `${profile.viewName || profile.reason}: ${source.items.length} items fetched ${formatDateTime(source.fetchedAt)}${unchanged ? ' (data unchanged)' : ''}`
+      // The data fetched last stays: a slower computer's older fetch never replaces a newer one.
+      const fetchedAt = saveStamp(new Date(source.fetchedAt)), inGit = await latestStamp(target, token)
+      if (inGit && inGit > fetchedAt) { note(profile.id, 'info', 'Not saved to Git: newer data is already there.'); return }
+      const message = `${profile.viewName || profile.reason}: ${source.items.length} items fetched ${formatDateTime(source.fetchedAt)}${unchanged ? ' (data unchanged)' : ''} [saved ${fetchedAt}]`
       const text = serializeSnapshot(snapshotFile(profile, source))
       try { await writeTextFile(target, token, text, await fileSha(target, token), message) }
       catch (error) { if (!(error instanceof GitConflictError)) throw error; await writeTextFile(target, token, text, await fileSha(target, token), message) }
@@ -83,7 +94,9 @@ export function useGitSnapshots({ store, isSample, config, token, writeCheck, re
     const folder = siblingConfig(config, snapshotFolder)
     // CON-110: the data of a view removed for everyone is not loaded, and does not add the view back.
     const removedIds = new Set((await readViewRemovals()).removals.map((entry) => entry.id))
-    const entries = (await listFolder(folder, token)).filter((entry) => entry.name.endsWith('.json') && !removedIds.has(entry.name.replace(/\.json$/, '')))
+    // CON-262: then the data of this person's own views, from their own folder.
+    const ownFolder = listAzureConnectionProfiles().some((profile) => profile.baseUrl && isOtherView(profile)) ? ownDataFolder(readWorkEmail()) : ''
+    const entries = [...await listFolder(folder, token), ...(ownFolder ? await listFolder(siblingConfig(config, ownFolder), token) : [])].filter((entry) => entry.name.endsWith('.json') && !removedIds.has(entry.name.replace(/\.json$/, '')))
     const failed: string[] = [], applied: string[] = [], otherQuery: string[] = []
     let files = 0, added = 0
     const queryOf = (id: string) => loadAzureConnectionProfile(id)?.query
@@ -125,7 +138,10 @@ export function useGitSnapshots({ store, isSample, config, token, writeCheck, re
   async function pullSnapshot(connectionId: string) {
     if (!config || !token) throw new Error('Connect Git storage first.')
     if ((await readViewRemovals()).removals.some((entry) => entry.id === connectionId)) return null
-    const text = await readRawFile(siblingConfig(config, `${snapshotFolder}/${snapshotFileName(connectionId)}`), token)
+    // CON-262: an own view's data is in the person's own folder; in the shared one until it is moved (CON-263).
+    const profile = loadAzureConnectionProfile(connectionId), sharedPath = `${snapshotFolder}/${snapshotFileName(connectionId)}`
+    const path = (profile && viewDataPath(profile, readWorkEmail())) || sharedPath
+    const text = await readRawFile(siblingConfig(config, path), token) || (path === sharedPath ? null : await readRawFile(siblingConfig(config, sharedPath), token))
     if (!text) return null
     const file = parseSnapshot(text)
     if (file.connection.id !== connectionId) throw new Error(`${snapshotFileName(connectionId)} in Git belongs to another view.`)
@@ -141,16 +157,20 @@ export function useGitSnapshots({ store, isSample, config, token, writeCheck, re
   async function pushWindchill(view: WindchillView, source: WindchillSource) {
     const id = `wc:${view.id}`
     if (!config || !token || isSample) return
+    // CON-267: results fetched without the right stay in this browser; the shared file is left as it is.
+    if (!mayImportWindchill()) { note(id, 'info', 'Not saved to Git: this needs “Import Windchill exports” (Role rights). The results are only in this browser.'); return }
     const target = siblingConfig(config, `${windchillFolder}/${view.id}.json`)
     try {
       const digest = await windchillDigest(source)
       let digests: Record<string, string> = {}
       try { digests = JSON.parse(localStorage.getItem(digestKey) ?? '{}') as Record<string, string> } catch { digests = {} }
-      if (digests[id] === digest) { note(id, 'info', 'Unchanged since the last save to Git.'); return }
+      // The digest is of one repository, branch and folder: another one gets its own copy.
+      const scoped = `${target.owner}/${target.repo}@${target.branch}:${target.path}`
+      if (digests[id] === `${scoped}#${digest}`) { note(id, 'info', 'Unchanged since the last save to Git.'); return }
       note(id, 'info', 'Saving to Git…')
       const sha = await fileSha(target, token)
       await writeTextFile(target, token, `${JSON.stringify(windchillSnapshotFile(view, source))}\n`, sha, `Windchill ${view.name}: ${source.rows.length} results fetched ${formatDateTime(source.fetchedAt)}`)
-      try { localStorage.setItem(digestKey, JSON.stringify({ ...digests, [id]: digest })) } catch { /* next fetch commits again */ }
+      try { localStorage.setItem(digestKey, JSON.stringify({ ...digests, [id]: `${scoped}#${digest}` })) } catch { /* next fetch commits again */ }
       note(id, 'success', `Saved to Git (${target.path}).`)
     } catch (error) { note(id, 'error', `Not saved to Git: ${error instanceof Error ? error.message : String(error)}`) }
   }
@@ -162,6 +182,7 @@ export function useGitSnapshots({ store, isSample, config, token, writeCheck, re
   async function deleteWindchillExport(viewId: string, name: string) {
     if (!config || !token) throw new Error('Connect Git storage first.')
     if (isSample) throw new Error('Synthetic sample data is loaded. Saving to Git is disabled.')
+    assertCanImportWindchill()
     const result = await (await import('./windchillRemoval')).deleteWindchillExportInGit(config, token, viewId, name)
     try { const digests = JSON.parse(localStorage.getItem(digestKey) ?? '{}') as Record<string, string>; delete digests[`wc:${viewId}`]; localStorage.setItem(digestKey, JSON.stringify(digests)) } catch { /* only used to skip unchanged saves */ }
     return result
@@ -172,6 +193,7 @@ export function useGitSnapshots({ store, isSample, config, token, writeCheck, re
   async function pushWindchillAnalysis(viewId: string, text: string, message: string): Promise<string> {
     if (!config || !token) throw new Error('Connect Git storage (My settings → Connections) first.')
     if (isSample) throw new Error('Not saved while the sample data is shown.')
+    assertCanImportWindchill()
     const target = siblingConfig(config, `${windchillAnalysisFolder}/${viewId}-locations.json`)
     const sha = await fileSha(target, token)
     await writeTextFile(target, token, text, sha, message)
@@ -188,7 +210,7 @@ export function useGitSnapshots({ store, isSample, config, token, writeCheck, re
     if (!views.some((view) => view.id === viewId)) { try { saveWindchillViews([...views, file.view]) } catch { /* shown for this session only */ } }
     const applied = applyWindchillSnapshots(store.state.windchillSources, [file]).applied.length > 0
     if (applied) store.update((draft) => { draft.windchillSources = applyWindchillSnapshots(draft.windchillSources, [file]).sources; return draft })
-    return { applied, fetchedAt: file.source.fetchedAt }
+    return { applied, fetchedAt: file.source.fetchedAt, source: file.source }
   }
   // GIT-61: the Windchill exports in Git whose version (blob sha) differs from the one loaded here — read, applied and
   // remembered; with none loaded yet (the read at start failed or has not run) every export is read (pullWindchill).

@@ -1,9 +1,10 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
-import { navigate, openGitStorage, openPage, openPerson, startApp, text } from './helpers.mjs'
+import { navigate, openGitStorage, openSection, openPage, openPerson, startApp, text } from './helpers.mjs'
 import { fakeGitHub } from './fakeGitHub.mjs'
 import { defaultPolicy, serializeAccess } from '../src/access.ts'
 import { planningData, serializePlanning } from '../src/gitStorage.ts'
+import { partPath, splitPlanning } from '../src/planningSplit.ts'
 
 // GIT-41…GIT-45 (TC-GIT-42 UAT, TC-GIT-43): the shared planning data moves once from the single planning-data.json to one
 // file per part in setup/, in one commit, leaving planning-data.json as it was; a later People change saves only
@@ -98,5 +99,39 @@ test('TC-GIT-42: the first Save to Git (Move to one file per part on People) mov
   await page.locator('.people-table tr[data-row-key="Omar Haddad"]').waitFor()
   assert.match(await text(page.locator('.people-table tr[data-row-key="Rita Gomez"]')), /India/)
   assert.deepEqual(errors.filter((entry) => !/401|Unauthorized|Failed to load resource/.test(entry)), [])
+  await context.close()
+})
+
+test('TC-GIT-64: after a backup is restored, Save to Git writes only the parts the person may change and names the others; TC-SET-50: a value that is not valid is named before the restore', async () => {
+  const policy = defaultPolicy()
+  policy.defaultRole = 'Admin'
+  policy.roles.Admin = { ...policy.roles.Admin, actions: policy.roles.Admin.actions.filter((action) => !action.startsWith('capacity.') && action !== 'people.capacityRoles') }
+  const data = planningData({ baselineRules: [], releaseScopes: [], resourceProfiles: {}, capacitySettings: { hoursPerDay: 8 }, tableDefaults: { defaultDensity: 'compact' } })
+  const gh = fakeGitHub({ files: { 'access.json': serializeAccess(policy), ...Object.fromEntries(Object.entries(splitPlanning(data)).map(([part, body]) => [partPath('planning-data.json', part), body])) } })
+  const { page, context } = await openPage(app, { init: () => {
+    localStorage.setItem('demand-planning-git-storage-v1', JSON.stringify({ owner: 'example', repo: 'storage', branch: 'main', path: 'planning-data.json' }))
+    localStorage.setItem('demand-planning-git-token-v1', 'test-token')
+    localStorage.setItem('demand-planning-work-email-v1', 'lead@example.com')
+  } })
+  await context.route('https://api.github.com/**', gh.route)
+  await page.reload()
+  await openSection(page, 'Data & history', 'Backup and restore')
+  const panel = page.locator('.panel', { hasText: 'Backup and restore' }).last()
+  const backup = { schemaVersion: 1, periods: [], audits: [], baselineRules: [], releaseScopes: [], resourceProfiles: {}, capacitySettings: { ...data.capacitySettings, hoursPerDay: 6, planLockDay: 40 }, tableDefaults: { defaultDensity: 'comfortable' } }
+  await panel.locator('input[type=file]').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(backup)) })
+  await panel.getByText('Last day to update the plan: 40 is not valid, 5 is used').waitFor()
+  await panel.getByRole('checkbox').check()
+  await panel.getByRole('button', { name: 'Restore this backup' }).click()
+  await navigate(page, 'Overview')
+  const bar = page.locator('.git-bar').first()
+  await bar.getByText(/Left out of Save to Git, because you do not have the right to change them: Capacity settings\./).waitFor()
+  const before = gh.writes.length
+  await bar.getByRole('button', { name: 'Save to Git' }).click()
+  // Only the part without a right is left: nothing more to save, and it is still named.
+  await bar.getByRole('button', { name: 'Load latest from Git' }).waitFor()
+  assert.deepEqual(gh.writes.slice(before).map((write) => write.paths), [['setup/table-defaults.json']])
+  assert.equal(JSON.parse(gh.read('setup/capacity.json')).capacitySettings.hoursPerDay, 8, 'kept as in Git')
+  const jobsPanel = await jobs(page)
+  assert.match(await text(jobsPanel.locator('li.job', { hasText: 'Save to Git' })), /Left out, because you do not have the right to change them: Capacity settings/)
   await context.close()
 })

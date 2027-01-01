@@ -3,7 +3,7 @@ import { keepsOwner, offeredOwners, ownerOptions, readOwnerFilter, writeOwnerFil
 import { productOwnerOf } from './epicSetup'
 import { useEpicSetupFile } from './useEpicSetup'
 
-// PIR-69: the Product Owner filter of a page (PI Review, the Release Details pages, Team overview) — the Product Owners
+// PIR-69: the Product Owner filter of a page (PI Review, the Release Details pages, Team Capacity) — the Product Owners
 // set in the Epic setup, the choice remembered per page in this browser; keeps: whether a row is kept, by the Product
 // Owners of its Features' Epics; ofEpic: an Epic's Product Owner.
 export function useOwnerFilter(page: string) {

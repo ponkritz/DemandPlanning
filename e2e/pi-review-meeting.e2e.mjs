@@ -208,7 +208,7 @@ test('TC-PIR-308: the day after the meeting Rita is asked to move only her Featu
   await moveDialog(page).getByRole('button', { name: 'Move 2 Features' }).click()
   await moveDialog(page).waitFor({ state: 'detached' })
   await until(() => state.patches.length === 4, 'the four moves')
-  const set = (value) => [{ op: 'add', path: '/fields/System.IterationPath', value }]
+  const set = (value) => [{ op: 'test', path: '/rev', value: 1 }, { op: 'add', path: '/fields/System.IterationPath', value }]
   assert.deepEqual(state.patches, [{ id: 201, body: set('Project\\PI 2027.1') }, { id: 401, body: set('Project\\PI 2027.1') }, { id: 402, body: set('Project\\PI 2027.1') }, { id: 206, body: set('Project\\PI 2027.1') }])
   // The result in Background jobs.
   await page.locator('.jobs-indicator button').first().click()

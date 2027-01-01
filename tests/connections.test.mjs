@@ -93,7 +93,7 @@ test('Windows app proxy: on-prem collection base URL and API version; plain http
   const { azureReadRequest, azureTimeWritingEffortRequest } = createRequire(import.meta.url)('../electron/azure-devops.cjs')
   const onPrem = { organization: 'DefaultCollection', project: 'Quality Hub', team: 'Team A', pat: 'p', baseUrl: 'https://tfs.example.com/tfs/DefaultCollection', apiVersion: '6.0' }
   assert.equal(azureReadRequest({ ...onPrem, operation: 'areas' }).url, 'https://tfs.example.com/tfs/DefaultCollection/Quality%20Hub/Team%20A/_apis/work/teamsettings/teamfieldvalues?api-version=6.0')
-  assert.equal(azureTimeWritingEffortRequest({ ...onPrem, operation: 'update-time-writing-effort', workItemId: 5, planHours: 8 }).url, 'https://tfs.example.com/tfs/DefaultCollection/Quality%20Hub/_apis/wit/workitems/5?api-version=6.0')
+  assert.equal(azureTimeWritingEffortRequest({ ...onPrem, operation: 'update-time-writing-effort', workItemId: 5, rev: 3, planHours: 8 }).url, 'https://tfs.example.com/tfs/DefaultCollection/Quality%20Hub/_apis/wit/workitems/5?api-version=6.0')
   assert.equal(azureReadRequest({ organization: 'org', project: 'P', team: 'T', pat: 'p', operation: 'areas' }).url, 'https://dev.azure.com/org/P/T/_apis/work/teamsettings/teamfieldvalues?api-version=7.1')
   assert.throws(() => azureReadRequest({ ...onPrem, operation: 'areas', baseUrl: 'http://tfs.example.com/tfs/DefaultCollection' }), /https/)
   assert.equal(azureReadRequest({ ...onPrem, operation: 'areas', apiVersion: '7.1&evil=1' }).url.endsWith('api-version=7.1'), true)

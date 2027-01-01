@@ -1,5 +1,5 @@
 import { zip } from './xlsx.ts'
-import { xmlAllowed } from './pptxTemplate.ts'
+import { fitScale, xmlAllowed } from './pptxTemplate.ts'
 
 // A small PowerPoint (.pptx) writer, without a library: a .pptx is a zip of XML parts (like .xlsx, see xlsx.ts). Every
 // slide is 16:9 with a title, a subtitle and boxes laid out on a grid, each box a heading with bullet lines. Enough for
@@ -16,9 +16,12 @@ const run = (value: string, size: number, bold = false, color = '1F2A44') => `<a
 const para = (runs: string, bullet = false) => `<a:p><a:pPr${bullet ? ' marL="171450" indent="-171450"' : ''}>${bullet ? '<a:buChar char="•"/>' : '<a:buNone/>'}</a:pPr>${runs}</a:p>`
 
 let shapeId = 1
-function textShape(x: number, y: number, w: number, h: number, paragraphs: string, fill?: string) {
+// lines: the text of the box at 10 pt, so that it opens shrunk to fit.
+function textShape(x: number, y: number, w: number, h: number, paragraphs: string, fill?: string, lines: string[] = []) {
   shapeId += 1
-  return `<p:sp><p:nvSpPr><p:cNvPr id="${shapeId}" name="Text ${shapeId}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${fill ? `<a:solidFill><a:srgbClr val="${fill}"/></a:solidFill>` : '<a:noFill/>'}</p:spPr><p:txBody><a:bodyPr wrap="square" lIns="91440" tIns="45720" rIns="91440" bIns="45720" rtlCol="0" anchor="t"><a:normAutofit/></a:bodyPr><a:lstStyle/>${paragraphs}</p:txBody></p:sp>`
+  const scale = fitScale(lines, w - 160_000, h - 320_000, 1000)
+  const fit = scale < 1 ? `<a:normAutofit fontScale="${Math.round(scale * 100_000)}" lnSpcReduction="${scale < 0.8 ? 20000 : 10000}"/>` : '<a:normAutofit/>'
+  return `<p:sp><p:nvSpPr><p:cNvPr id="${shapeId}" name="Text ${shapeId}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${fill ? `<a:solidFill><a:srgbClr val="${fill}"/></a:solidFill>` : '<a:noFill/>'}</p:spPr><p:txBody><a:bodyPr wrap="square" lIns="91440" tIns="45720" rIns="91440" bIns="45720" rtlCol="0" anchor="t">${fit}</a:bodyPr><a:lstStyle/>${paragraphs}</p:txBody></p:sp>`
 }
 
 function slideXml(slide: PptxSlide) {
@@ -31,7 +34,7 @@ function slideXml(slide: PptxSlide) {
       const x = Math.round(margin + box.col * (colW + gap)), y = Math.round(gridY + box.row * (rowH + gap))
       const w = Math.round(colW * (box.colSpan ?? 1) + gap * ((box.colSpan ?? 1) - 1)), h = Math.round(rowH * (box.rowSpan ?? 1) + gap * ((box.rowSpan ?? 1) - 1))
       const body = box.lines.length ? box.lines.map((line) => para(run(line, 1000), true)).join('') : para(run(' ', 1000))
-      return textShape(x, y, w, h, para(run(box.title, 1200, true, '0B2A6F')) + body, 'F2F4F8')
+      return textShape(x, y, w, h, para(run(box.title, 1200, true, '0B2A6F')) + body, 'F2F4F8', box.lines)
     }),
   ].join('')
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld ${NS}><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>${shapes}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`

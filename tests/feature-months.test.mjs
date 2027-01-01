@@ -230,6 +230,24 @@ test('BKL-35: Time Writing Tasks for the chosen person — an unassigned story i
   assert.match(confirm, /No second Task is created\. Continue\?$/)
 })
 
+test('KB-408: a Time Writing story someone claimed since it was read is not taken from them (TC-BKL-24)', async () => {
+  const { ensureTimeWritingStory } = await import('../src/azureDevOps.ts')
+  const world = new Map([
+    [2, raw(2, { 'System.WorkItemType': 'Feature', 'System.Title': 'DP | Core | 5.2' })],
+    [3, { ...raw(3, { 'System.WorkItemType': 'User Story', 'System.Title': 'DP | Core | 5.2 - Time Writing', 'System.Parent': 2 }), rev: 4 }],
+  ])
+  const base = fakeAzure(world), edits = []
+  let storyReads = 0
+  const transport = async (request) => {
+    if (request.operation === 'edit-work-item') { edits.push(request); return {} }
+    // Ben claims the story just before its second read.
+    if (request.operation === 'items' && request.ids.includes(3) && ++storyReads === 2) world.get(3).fields['System.AssignedTo'] = { displayName: 'Ben Okafor', uniqueName: 'ben@x.com' }
+    return base.transport(request)
+  }
+  await assert.rejects(ensureTimeWritingStory(config, pat, 2, 'ana@x.com', transport), /#3 was assigned to Ben Okafor meanwhile; not changed/)
+  assert.deepEqual(edits, [], 'nothing is written')
+})
+
 test('BKL-36: a renamed Feature’s Time Writing story and month Tasks take its new name — everyone’s; leave, holidays and own titles are left alone (TC-BKL-25)', async () => {
   const { staleTimeWritingTitles, syncTimeWritingTitles } = await import('../src/azureDevOps.ts')
   const { syncTitlesAfterSave } = await import('../src/monthTaskAction.ts')

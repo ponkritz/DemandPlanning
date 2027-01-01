@@ -37,7 +37,7 @@ export function HoursPerStoryPanel({ store, items, me }: { store: StoryHoursStor
     <TablePanel className="admin-section hours-per-story-epics" title="Hours per User Story · Epics" info="An Epic switched on covers all its open Features, also new ones; a Feature switched off below stays off." count={`${epics.filter((row) => row.on).length} of ${epics.length} Epics on`}>
       {table('epics', epics)}
     </TablePanel>
-    <TablePanel className="admin-section hours-per-story" title="Hours per User Story" info="On a Feature switched on, “＋ Time Writing Task” on a User Story row puts the person's month Task under that story (“{Month} | {Story}”), so hours are tracked per story. Feature totals stay the same." count={`${features.filter((row) => row.on).length} of ${features.length} Features on`}>
+    <TablePanel className="admin-section hours-per-story" title="Hours per User Story" info="Puts each month Task under its User Story, so hours are tracked per story. Feature totals stay the same." count={`${features.filter((row) => row.on).length} of ${features.length} Features on`}>
       {table('features', features)}
     </TablePanel>
     {editing && <SwitchDialog row={editing.row} kind={editing.kind} blocked={blocked} onClose={() => setEditing(null)} onSave={async () => {

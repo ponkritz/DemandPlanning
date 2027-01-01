@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createAzureFeature, createUserStory, popupIterationPairs, betweenSuffix, sprintRecheck, readAzureIterations, type IterationPair } from '../azureDevOps'
+import { presetSprint } from '../bulkCreate'
 import { runInBackground } from '../backgroundJobs'
 import { boardPeople } from '../contentBulk'
 import type { AzureWorkItem } from '../domain'
@@ -35,7 +36,7 @@ export function CreateFeatureDialog({ kind, featureKind, entry, epicId, store, n
       if (!active) return
       const found = popupIterationPairs(options)
       setPairs(found)
-      if (found.length === 1 || found[0]?.between) setChoice(found[0].sprint.path)
+      setChoice(presetSprint(found))
     }).catch((failure) => { if (active) setError(`The PI / Sprint could not be read: ${failure instanceof Error ? failure.message : String(failure)}`) })
     return () => { active = false }
   }, [config, pat])

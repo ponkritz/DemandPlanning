@@ -1,7 +1,7 @@
 import type { AzureWorkItem } from './domain.ts'
 import { mergeAzureWorkItems, readAzureWorkItems, readChildItems, updateAzureWorkItem, type AzureConfig } from './azureDevOps.ts'
 import { readAzureIterations, type AzureIteration } from './azureRead.ts'
-import { runInBackground } from './backgroundJobs.ts'
+import { isRunning, runInBackground } from './backgroundJobs.ts'
 import { dpBoardCandidates, type BoardMatch } from './dpBoardMatch.ts'
 import { dayText, dpMilestonePlan, isDue, type MilestoneEntry, type ReleasePlan } from './dpMilestoneSprints.ts'
 import { dpMilestoneSprintsJobKey, milestoneJobKeyOf, type RunEvent } from './dpMilestoneLastRun.ts'
@@ -50,6 +50,8 @@ export interface MilestoneJobInput {
   onDone: (result: MilestoneJobResult) => void
   filter?: (step: DueStep) => boolean
   onPlanned?: (steps: DueStep[]) => void
+  // DMS-05: a read failed and nothing was written: the steps are due again at the next fetch.
+  onStopped?: (steps: DueStep[]) => void
   // DMS-17: called as soon as a story was changed (or a write may have landed unconfirmed), so the audit entry is kept
   // also when the window is closed before the job ends.
   onStep?: (audit: MilestoneAudit) => void
@@ -66,6 +68,8 @@ export function startDpMilestoneSprintsJob(input: MilestoneJobInput) {
   const planOf = (rows: AzureWorkItem[], board: AzureWorkItem[], iterations: AzureIteration[]) => dueSteps(dpMilestonePlan({ rows, board, ...(input.featureOf ? { featureOf: input.featureOf } : { candidates: dpBoardCandidates(board, input.epicIds) }), iterations, settings: { from: input.from }, today: input.today, threshold: input.threshold }))
   const first = (input.plans ? dueSteps(input.plans) : planOf(input.rows, input.board, input.iterations)).filter(input.filter ?? (() => true))
   // DMS-10: no job when nothing is due.
+  // While the job runs its own steps are left out here: that is not “Nothing due”.
+  if (!first.length && isRunning(milestoneJobKeyOf(input.stream ?? 'DP'))) return false
   if (!first.length) { input.onChecked?.(); input.onRun?.({ state: 'checked', result: 'Nothing due' }); return false }
   const work = async (progress: (text: string) => void) => {
     // DMS-11: the Sprints and the planned stories are read again, and the children of every story to be closed are
@@ -96,8 +100,8 @@ export function startDpMilestoneSprintsJob(input: MilestoneJobInput) {
       progress(`${index + 1} of ${steps.length}: ${label}`)
       let current = story, moved = false
       try {
-        if (entry.moveTo) { current = await write(input.config, input.pat, story.id, { iterationPath: entry.moveTo }); moved = true }
-        if (entry.close) for (const state of closeStates(current)) current = await write(input.config, input.pat, story.id, { state })
+        if (entry.moveTo) { current = await write(input.config, input.pat, story.id, { iterationPath: entry.moveTo }, undefined, story); moved = true }
+        if (entry.close) for (const state of closeStates(current)) current = await write(input.config, input.pat, story.id, { state }, undefined, current)
         if (entry.milestone === 'IQOQ') counts.iqoq++; else if (entry.close) counts.closed++; else counts.moved++
         lines.push(`${label}: ${[moved ? `moved to ${sprintOf(current.iterationPath)}` : '', entry.close ? 'closed' : ''].filter(Boolean).join(' and ')}${entry.skipped ? `, ${entry.skipped}` : ''}`)
       } catch (error) {
@@ -126,11 +130,13 @@ export function startDpMilestoneSprintsJob(input: MilestoneJobInput) {
   const started = (input.run ?? runInBackground)(milestoneJobKeyOf(stream), stream === 'DP' ? 'Digital Platform milestone Sprints' : `${streamLabel(stream)} milestone Sprints`, async (progress) => {
     try {
       const { totals, ...result } = await work(progress)
+      // DMS-21: the day counts as done once the job read what it needed.
+      input.onChecked?.()
       input.onRun?.({ state: result.failed ? 'failed' : 'done', result: totals })
       return result
-    } catch (error) { input.onRun?.({ state: 'failed', result: `Stopped: ${errorText(error)}` }); throw error }
+    } catch (error) { input.onStopped?.(first); input.onRun?.({ state: 'failed', result: `Stopped: ${errorText(error)}` }); throw error }
   })
-  if (started) { input.onPlanned?.(first); input.onChecked?.(); input.onRun?.({ state: 'running', result: '' }) }
+  if (started) { input.onPlanned?.(first); input.onRun?.({ state: 'running', result: '' }) }
   return started
 }
 

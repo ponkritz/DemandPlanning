@@ -32,8 +32,11 @@ export function dpDateColumns(columns: { ref: string; name?: string }[] | undefi
 }
 
 // DPF-14: a value of a date column as a date only — its UTC day, "YYYY-MM-DD". A plain "YYYY-MM-DD" is taken as it is;
-// an ISO date and time (as Azure DevOps returns it, with Z or an offset) is read as an instant and its UTC day kept;
+// an ISO date and time (as Azure DevOps returns it, with Z or an offset) is read as an instant and its UTC day kept —
+// but a day picked in a date field is stored as midnight where it was picked, so an instant that is midnight in India
+// (18:30 UTC) or at a whole hour east of UTC (13:00…23:00 UTC) is the next day, the one picked (M06-019);
 // anything else (a local format such as 3/15/2027) is not a date.
+const pickedEast = (at: Date) => !at.getUTCSeconds() && !at.getUTCMilliseconds() && ((at.getUTCHours() === 18 && at.getUTCMinutes() === 30) || (at.getUTCHours() >= 13 && !at.getUTCMinutes()))
 export function utcDay(value: string | undefined): string | undefined {
   const text = value?.trim()
   if (!text) return undefined
@@ -42,7 +45,7 @@ export function utcDay(value: string | undefined): string | undefined {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,7})?)?(Z|[+-]\d{2}:?\d{2})$/.test(text)) return undefined
   const time = Date.parse(text)
   if (!Number.isFinite(time)) return undefined
-  const day = new Date(time).toISOString().slice(0, 10)
+  const day = new Date(time + (pickedEast(new Date(time)) ? 86400000 : 0)).toISOString().slice(0, 10)
   return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : undefined
 }
 

@@ -25,7 +25,7 @@ export const updateMarkerPath = `${pageFilesFolder}/${updateMarkerStem}.json`
 
 const reservedWindows = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])$/i
 // OND-120: the name part — NFC, the characters a file system or URL refuses (/ \ : * ? " < > | and control characters)
-// made a hyphen, spaces collapsed and trimmed, "--" made "-", no dot, space or hyphen at either end, at most 60
+// made a hyphen, spaces collapsed and trimmed, "--" made "-", ".." made ".", no dot, space or hyphen at either end, at most 60
 // characters and 120 bytes (UTF-8; never half a character), a Windows device name (CON, NUL, COM1 …) prefixed with "_".
 // Empty → "Page".
 export function pageFileName(name: string): string {
@@ -34,6 +34,7 @@ export function pageFileName(name: string): string {
     // eslint-disable-next-line no-control-regex
     .replace(/[/\\:*?"<>|\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '-')
     .replace(/-{2,}/g, '-')
+    .replace(/\.{2,}/g, '.')
     .replace(/^[\s.-]+|[\s.-]+$/g, '')
   const chars = Array.from(out)
   let bytes = 0, kept = 0

@@ -380,7 +380,7 @@ jobs:
   publish-windows:
     name: Publish Windows installer
     if: github.ref == 'refs/heads/main' && vars.BUILD_WINDOWS_INSTALLER == 'true'
-    needs: [validate-and-package, end-to-end]
+    needs: [release-commit, validate-and-package, end-to-end]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -406,6 +406,8 @@ jobs:
       # published separately (macOS runners often queue); latest.json keeps a build number per platform.
       - name: Update the desktop-latest release (Windows)
         env:
+          # The commit that was built (the release commit), not the merge before it.
+          BUILD_SHA: ${{ needs.release-commit.outputs.sha || github.sha }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
@@ -413,17 +415,22 @@ jobs:
           notes="Latest desktop builds from main. Windows: Demand-Planning-Hub-Setup.exe. macOS: Demand-Planning-Hub-mac.dmg. Each platform's build number is in latest.json; checksums in SHA256SUMS*.txt."
           if gh release view desktop-latest --repo "$REPO" > /dev/null 2>&1; then
             gh release edit desktop-latest --repo "$REPO" --title "Demand Planning Hub — latest desktop build" --notes "$notes" --prerelease
-            gh release download desktop-latest --repo "$REPO" --pattern latest.json --dir current || true
+            # A latest.json that is there but cannot be read stops the job: a new one would drop the other platform.
+            if gh release view desktop-latest --repo "$REPO" --json assets --jq '.assets[].name' | grep -qx latest.json; then
+              gh release download desktop-latest --repo "$REPO" --pattern latest.json --dir current
+            fi
           else
-            gh release create desktop-latest --repo "$REPO" --target "$GITHUB_SHA" --title "Demand Planning Hub — latest desktop build" --notes "$notes" --prerelease
+            gh release create desktop-latest --repo "$REPO" --target "$BUILD_SHA" --title "Demand Planning Hub — latest desktop build" --notes "$notes" --prerelease
           fi
           node scripts/desktop-manifest.cjs win32 installers/Demand-Planning-Hub-Setup.exe current/latest.json installers/latest.json
+          # No file: a newer build is published already.
+          if [ ! -f installers/latest.json ]; then exit 0; fi
           gh release upload desktop-latest installers/Demand-Planning-Hub-Setup.exe installers/SHA256SUMS.txt installers/latest.json --repo "$REPO" --clobber
 
   publish-macos:
     name: Publish macOS installer
     if: github.ref == 'refs/heads/main' && vars.BUILD_MACOS_INSTALLER == 'true'
-    needs: [package-macos, end-to-end]
+    needs: [release-commit, package-macos, end-to-end]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -449,6 +456,8 @@ jobs:
       # published separately (macOS runners often queue); latest.json keeps a build number per platform.
       - name: Update the desktop-latest release (macOS)
         env:
+          # The commit that was built (the release commit), not the merge before it.
+          BUILD_SHA: ${{ needs.release-commit.outputs.sha || github.sha }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
@@ -456,11 +465,16 @@ jobs:
           notes="Latest desktop builds from main. Windows: Demand-Planning-Hub-Setup.exe. macOS: Demand-Planning-Hub-mac.dmg. Each platform's build number is in latest.json; checksums in SHA256SUMS*.txt."
           if gh release view desktop-latest --repo "$REPO" > /dev/null 2>&1; then
             gh release edit desktop-latest --repo "$REPO" --title "Demand Planning Hub — latest desktop build" --notes "$notes" --prerelease
-            gh release download desktop-latest --repo "$REPO" --pattern latest.json --dir current || true
+            # A latest.json that is there but cannot be read stops the job: a new one would drop the other platform.
+            if gh release view desktop-latest --repo "$REPO" --json assets --jq '.assets[].name' | grep -qx latest.json; then
+              gh release download desktop-latest --repo "$REPO" --pattern latest.json --dir current
+            fi
           else
-            gh release create desktop-latest --repo "$REPO" --target "$GITHUB_SHA" --title "Demand Planning Hub — latest desktop build" --notes "$notes" --prerelease
+            gh release create desktop-latest --repo "$REPO" --target "$BUILD_SHA" --title "Demand Planning Hub — latest desktop build" --notes "$notes" --prerelease
           fi
           node scripts/desktop-manifest.cjs darwin installers/Demand-Planning-Hub-mac.dmg current/latest.json installers/latest.json
+          # No file: a newer build is published already.
+          if [ ! -f installers/latest.json ]; then exit 0; fi
           gh release upload desktop-latest installers/Demand-Planning-Hub-mac.dmg installers/SHA256SUMS-mac.txt installers/latest.json --repo "$REPO" --clobber
 
   build-web-site:

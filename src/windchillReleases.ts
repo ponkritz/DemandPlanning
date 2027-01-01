@@ -26,8 +26,17 @@ export interface UniqueLocation { location: string; count: number; releases: Loc
 
 const sep = String.raw`[\s_\-|/:;,+&([{]`
 const prefix = String.raw`(?:v|ver\.?|version|r|rel\.?|release)[\s_.:-]*`
-const versionToken = new RegExp(String.raw`(^|${sep}+)(?:${prefix})?(\d+(?:\.\d+)+)(?![\d.]*\d)|(^|${sep}+)${prefix}(\d+)(?![\d.])`, 'gi')
-const trimSeparators = (text: string) => text.replace(/^(?:[\s_\-|/:;,.+&()[\]{}]|(?<![a-z0-9])and(?![a-z0-9]))+|(?:[\s_\-|/:;,.+&([{]|(?<![a-z0-9])and(?![a-z0-9]))+$/gi, '').replace(/\s+/g, ' ').trim()
+const versionToken = new RegExp(String.raw`(^|(?<!${sep})${sep}+)(?:${prefix})?(\d+(?:\.\d+)+)(?![\d.]*\d)|(^|(?<!${sep})${sep}+)${prefix}(\d+)(?![\d.])`, 'gi')
+// The separators and the word "and" off both ends, in one pass from each end: a cell of an export is outside text, so
+// its length must not decide how long the reading takes.
+const leadSeparator = /[\s_\-|/:;,.+&()[\]{}]/, tailSeparator = /[\s_\-|/:;,.+&([{]/, wordChar = /[a-z0-9]/i
+export function trimSeparators(text: string) {
+  const andAt = (at: number) => text.slice(at, at + 3).toLowerCase() === 'and' && !wordChar.test(text[at - 1] ?? '') && !wordChar.test(text[at + 3] ?? '')
+  let from = 0, to = text.length
+  for (;;) { if (from < to && leadSeparator.test(text[from])) from += 1; else if (to - from >= 3 && andAt(from)) from += 3; else break }
+  for (;;) { if (to > from && tailSeparator.test(text[to - 1])) to -= 1; else if (to - from >= 3 && andAt(to - 3)) to -= 3; else break }
+  return text.slice(from, to).replace(/\s+/g, ' ').trim()
+}
 
 // Every release a document name names, in order, with the document name (the text after the last version).
 export function releasesFromDocumentName(text: string): DocumentRelease[] {
@@ -71,16 +80,16 @@ const pureVersion = /^(?:v|ver\.?|version|r|rel\.?|release)?[\s_.:-]*(\d+(?:\.\d
 export function releasesFromLocation(location: string): LocationRelease[] {
   const folders = location.split(/[\\/]+/).map((folder) => folder.trim()).filter(Boolean)
   for (let index = folders.length - 1; index >= 0; index -= 1) {
-    const folder = folders[index], path = folders.slice(0, index + 1).join('/')
+    const folder = folders[index], path = () => folders.slice(0, index + 1).join('/')
     const bare = pureVersion.exec(folder)
     if (bare && /\d/.test(bare[1])) {
       const parent = folders[index - 1]
-      if (parent && !pureVersion.test(parent) && !releasesFromDocumentName(parent).length) { const part = { name: trimSeparators(parent), release: folder, raw: folder }; return [{ ...part, folder: path, clubbed: false, parts: [part] }] }
+      if (parent && !pureVersion.test(parent) && !releasesFromDocumentName(parent).length) { const part = { name: trimSeparators(parent), release: folder, raw: folder }; return [{ ...part, folder: path(), clubbed: false, parts: [part] }] }
       continue
     }
     const found = releasesFromDocumentName(folder)
     const one = oneRelease(found.map((entry) => ({ name: entry.name, release: entry.raw, raw: entry.raw })), found[0]?.span ?? folder)
-    if (one) return [{ name: one.name, release: one.release, folder: path, clubbed: one.clubbed, parts: one.parts }]
+    if (one) return [{ name: one.name, release: one.release, folder: path(), clubbed: one.clubbed, parts: one.parts }]
   }
   return []
 }
@@ -97,12 +106,12 @@ const projectParts = (folder: string) => {
   return /\d/.test(first) ? { name: rest.join(' ').replace(/^[\s_:.-]+/, '').trim(), release: first.replace(/[\s_:.-]+$/, '') } : { name: folder, release: '' }
 }
 export function projectFromLocation(location: string, level = 2): LocationRelease | undefined {
-  const segments = location.split('/').map((segment) => segment.trim()).filter(Boolean)
+  const segments = location.split(/[\\/]+/).map((segment) => segment.trim()).filter(Boolean)
   const at = Number.isInteger(level) && level >= 1 ? level : 2
   const folder = segments[at - 1] ?? ''
   if (!folder) return undefined
   const { name, release } = projectParts(folder)
-  return { name, release, folder: `${location.trim().startsWith('/') ? '/' : ''}${segments.slice(0, at).join('/')}`, clubbed: false, parts: [{ name, release, raw: folder }], project: true }
+  return { name, release, folder: `${/^[\\/]/.test(location.trim()) ? '/' : ''}${segments.slice(0, at).join('/')}`, clubbed: false, parts: [{ name, release, raw: folder }], project: true }
 }
 // CMR-04, CMR-05 (Content / Model Releases): a Location ".../<group folder>/<model folder>/[<sub folder>]/…" of the
 // S&S IT export. The folder at the set level (the path split on "/" or "\\", a leading "/" not counted, each folder's inner
@@ -149,8 +158,10 @@ export function uniqueLocations(rows: Record<string, unknown>[], column: string)
 
 // The column holding the document names: "Name" if the export has it, else the first column whose name contains "name".
 export function documentNameColumn(columns: string[]) {
-  return columns.find((column) => column.trim().toLowerCase() === 'name') ?? columns.find((column) => /name/i.test(column) && !/organi[sz]ation|context|creator|modifier/i.test(column)) ?? columns[0] ?? ''
+  return columns.find((column) => column.trim().toLowerCase() === 'name') ?? columns.find((column) => /name/i.test(column) && !/organi[sz]ation|context|creator|modifier/i.test(column)) ?? columns.find((column) => /title/i.test(column)) ?? columns[0] ?? ''
 }
+// Whether that column only is a guess: no column is named like a name (the page says which column is read).
+export const nameColumnGuessed = (columns: string[]) => Boolean(columns.length) && !/name/i.test(documentNameColumn(columns))
 // CMR-17: the column that dates the documents (S&S IT, ECP and Content / Model Releases alike): a column named "Last
 // Modified" first; else the first modified, released or date column that is not a person or flag column ("Modified By",
 // "Creator", "Modifier", "… User"); else the first column named like one of those, as before.
@@ -422,3 +433,5 @@ export { windchillAnalysisFolder } from './fileNames.ts'
 export function windchillLocationsFile(view: { id: string; name: string }, result: ReturnType<typeof windchillReleases>, documents: number, generatedAt = new Date().toISOString()): WindchillLocationsFile {
   return { schema: 1, kind: 'windchill-locations', viewId: view.id, export: view.name, column: result.locationColumn ?? '', generatedAt, documents, locations: result.locations, releases: result.releases.map((entry) => ({ name: entry.name, release: entry.release, documents: entry.documents.length, locations: entry.locations })) }
 }
+// What the import says when the name column is only a guess (CON-71).
+export const exportNameNote = (columns: string[]) => nameColumnGuessed(columns) && !locationColumn(columns) ? ` No column is named “Name”: the document names are read from “${documentNameColumn(columns)}”.` : ''

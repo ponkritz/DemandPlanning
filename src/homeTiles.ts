@@ -1,10 +1,9 @@
-// NAV-42…44 Home: the start page as a grid of tiles, one per area of the app, each opening the area's main page and
-// carrying quick links straight to its pages. Built from the pages the viewer may open, so a tile or link the person's
+// NAV-42…44 Home: the groups under the lead cards (homeCards.ts), one per area of the app, each opening the area's main page and
+// carrying quick links straight to its pages. Built from the pages the viewer may open, so a group or link the person's
 // roles do not include is not shown. A search filters tiles and links by name.
 
-export type HomeTone = 'peach' | 'mint' | 'sky' | 'lemon' | 'lilac' | 'rose' | 'sand' | 'teal'
 export interface HomeLink { key: string; label: string; icon: string; open: () => void; note?: string; tabs?: HomeLink[] }
-export interface HomeTile { key: string; title: string; detail: string; tone: HomeTone; open: () => void; links: HomeLink[]; badge?: string }
+export interface HomeTile { key: string; title: string; detail: string; open: () => void; links: HomeLink[]; badge?: string }
 
 const words = (query: string) => query.trim().toLowerCase().split(/\s+/).filter(Boolean)
 const has = (text: string, query: string) => words(query).every((word) => text.toLowerCase().includes(word))

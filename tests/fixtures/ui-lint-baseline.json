@@ -2,8 +2,7 @@
   "window-confirm": {},
   "h4": {
     "src/components/HistoryPanel.tsx": 2,
-    "src/components/MonthlyPackPanel.tsx": 1,
-    "src/components/WorkItemEditor.tsx": 1
+    "src/components/MonthlyPackPanel.tsx": 1
   },
   "hex-colour": {
     "src/components/BrandMark.tsx": 5,
@@ -21,7 +20,7 @@
     "src/components/DesignPreview.tsx": 2,
     "src/components/GuidedTour.tsx": 1,
     "src/components/InsightCharts.tsx": 4,
-    "src/components/MonthOverview.tsx": 2,
+    "src/components/MonthOverview.tsx": 1,
     "src/components/NestedPivot.tsx": 1,
     "src/components/PeriodCompareChart.tsx": 1,
     "src/components/PiMeetingSettingsPanel.tsx": 3,
@@ -29,15 +28,15 @@
     "src/components/RetiredFiles.tsx": 1,
     "src/components/WorkloadCharts.tsx": 9,
     "src/components/ui.tsx": 1,
-    "src/pages/DashboardPage.tsx": 6,
+    "src/pages/DashboardPage.tsx": 3,
     "src/pages/MyActivitiesPage.tsx": 1,
     "src/pages/MyDashboardPage.tsx": 1,
     "src/pages/SprintCheckPage.tsx": 5
   },
   "font-size": {
-    "src/App.css": 28,
+    "src/App.css": 27,
     "src/exports.css": 1,
-    "src/fresh.css": 70,
+    "src/fresh.css": 66,
     "src/standalone/viewer.css": 1
   }
 }

@@ -159,6 +159,7 @@ function autoSentence(key: NarrativeAuto, page: OnDemandPage, insight: Insight, 
   if (key === 'change') {
     if (!facts.current || !facts.previous) return ''
     const { current, previous } = facts
+    if (current.value == null) return `${current.label}: no value to compare with ${previous.label}.`
     if (previous.value == null) return `${current.label}: ${amount(current.value)}; nothing in ${previous.label} to compare with.`
     if (previous.value === 0) return `${current.label}: ${amount(current.value)}, up from 0 in ${previous.label}.`
     const change = facts.change ?? 0

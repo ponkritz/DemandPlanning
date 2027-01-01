@@ -7,7 +7,7 @@ import { editorTab, loadSample, navigate, openPage, rolesFile, startApp, text } 
 // Insights tab the owner sets a chart to ⅔ × Large with its own axis names in the Edit pop-up and another to ⅓ with
 // the keyboard in Arrange sizes — saved to Git (TC-CHT-13, UAT); a viewer drags a chart's handle to Full (it snaps,
 // is remembered after a reload, is not written to the page file, Reset to default restores it) and resizes another
-// with the keyboard (TC-CHT-16); a Dashboard block is resized in Arrange blocks… (TC-CHT-15); on Team overview a
+// with the keyboard (TC-CHT-16); a Dashboard block is resized in Arrange blocks… (TC-CHT-15); on Team Capacity a
 // viewer resizes a built-in chart and sees the size a Tool Owner saved for everyone (TC-CHT-19); at 390 px every chart
 // is full width and no handle shows (TC-CHT-20); a long label stays inside the chart (TC-CHT-17). The page and chart
 // ⋯ menus work with the keyboard (TC-OND-49).
@@ -271,16 +271,16 @@ test('TC-CHT-15: a Dashboard block is resized in Arrange blocks… — saved to 
   await context.close()
 })
 
-test('TC-CHT-19: on Team overview someone resizes a built-in chart for themselves and sees the size a Tool Owner saved for everyone', async () => {
+test('TC-CHT-19: on Team Capacity someone resizes a built-in chart for themselves and sees the size a Tool Owner saved for everyone', async () => {
   // The views defaults as a Tool Owner saved them (Save size for everyone, read from Git into this browser).
   const init = () => localStorage.setItem('demand-planning-views-v1:defaults', JSON.stringify({ schema: 1, kind: 'personal-views', sections: {}, menu: { pinned: [], hidden: [] }, filters: { 'chart-size:overview:overrun-hours': { width: 'half', height: 'medium' } } }))
   const { page, context, errors } = await openPage(app, { roles: true, init })
   await loadSample(page)
-  await navigate(page, 'Team overview')
+  await navigate(page, 'Team Capacity')
   await page.getByRole('tab', { name: 'Streams' }).click()
-  const mix = panel(page, 'Epic mix by month'), overrun = panel(page, 'Overrun hours')
+  const mix = panel(page, 'Epic mix by month'), overrun = panel(page, 'Overrun and ad-hoc hours')
   await mix.locator('svg[role="img"]').waitFor()
-  // Everyone's size: Overrun hours at half width, in the grid; no "Size: yours" for it.
+  // Everyone's size: Overrun and ad-hoc hours at half width, in the grid; no "Size: yours" for it.
   await page.locator('div.chart-grid').waitFor()
   assert.match(await overrun.getAttribute('class'), /chart-w-half/)
   assert.equal(await overrun.locator('.chart-size-note').count(), 0)

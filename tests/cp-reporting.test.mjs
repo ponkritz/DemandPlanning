@@ -129,7 +129,7 @@ test('the CP menu entry: its tree-query connection, listed even when hidden from
 test('CP names: the connection with Content is used, a Release with text around the version is read, and a missing version says why (TC-QV-25)', async () => {
   const { cpReportFor } = await import('../src/releaseOverview.ts')
   const tree = [item(1, undefined, 'Release', 'Release 26.2 ClinicalPlatform'), item(2, 1, 'Folder', 'Plans'), doc(3, 2, 'Plan', '2026-10-05T08:00:00Z'), item(4, undefined, 'Release', 'Release 26.5 ClinicalPlatform'), item(5, 4, 'Folder', 'Plans'), doc(6, 5, 'Plan', '2026-10-06T08:00:00Z')]
-  const source = (connectionId, items, columns) => ({ connectionId, name: connectionId, role: 'reference', organization: 'o', project: 'p', query: 'q', fetchedAt: '2026-10-20T00:00:00Z', items, columns })
+  const source = (connectionId, items, columns) => ({ connectionId, name: connectionId, role: 'reference', organization: '', project: '', query: '', fetchedAt: '2026-10-20T00:00:00Z', items, columns })
   // An older CP documents connection (no Content) comes before the CP Releases one: the names come from CP Releases.
   const old = [item(50, undefined, 'Document', 'Care Pathways 3.1 Test Report')]
   const releases = [{ ...item(60, undefined, 'Release', 'CP release'), fields: { 'Custom.Release': 'v26.2.0.0 (asset A)', 'Custom.Content': 'Setebos' } }]

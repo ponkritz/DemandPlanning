@@ -47,14 +47,14 @@ test('AR-007: patterns match in linear time — 200 * on a 200-character Title u
   // Pathological: 200 stars against a Title of 200 characters that does not fit (the regex took seconds from 30 characters).
   const stars = { prefix: ['', ...Array(99).fill('a')], inside: ['', ...Array(49).fill('a')], suffix: [...Array(51).fill('a'), 'Z'] }
   const title = 'a'.repeat(200)
-  const started = performance.now()
-  assert.equal(matchCompiled(stars, title), undefined)
-  assert.ok(performance.now() - started < 50, `took ${performance.now() - started} ms`)
+  // The best of five runs: a busy CI machine can stop the process for some milliseconds; slow code is slow in every run (KB-412).
+  const best = (run) => Math.min(...Array.from({ length: 5 }, () => { const started = performance.now(); run(); return performance.now() - started }))
+  const took = best(() => assert.equal(matchCompiled(stars, title), undefined))
+  assert.ok(took < 50, `took ${took} ms`)
   const twenty = `${'*a'.repeat(9)}{*a*}${'*a'.repeat(8)}*z`
   assert.ok('compiled' in compilePattern(twenty) && twenty.split('*').length - 1 === maxStars)
-  const at = performance.now()
-  assert.equal(matchPatterns('a '.repeat(100), [{ label: '', pattern: twenty }]), undefined)
-  assert.ok(performance.now() - at < 50, 'the longest allowed pattern on a long Title')
+  const longest = best(() => assert.equal(matchPatterns('a '.repeat(100), [{ label: '', pattern: twenty }]), undefined))
+  assert.ok(longest < 50, `the longest allowed pattern on a long Title took ${longest} ms`)
   // Capped on save (the editor shows the error) and on read of the shared and personal files.
   assert.match(compilePattern(`{*}${'*'.repeat(maxStars)}`).error, /at most 20 \*/)
   assert.deepEqual(normalizeNamingPatterns({ Content: [{ label: '', pattern: `{*}${'*x'.repeat(maxStars)}` }, { label: '', pattern: '{*_RELEASE}*' }] }), { Content: [{ label: '', pattern: '{*_RELEASE}*' }] }, 'a pattern with too many * is dropped on read')

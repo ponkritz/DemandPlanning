@@ -39,7 +39,7 @@ test('TC-CMR-06: as Tool Owner set the Windchill folder filter — Content / Mod
   await page.getByLabel('Name', { exact: true }).fill('S&S IT')
   await page.locator('input[type=file]').first().setInputFiles(fixture('windchill-model-releases.csv'))
   await page.locator('.panel').filter({ has: page.locator('h2, h3', { hasText: /^Releases/ }) }).first().waitFor()
-  await page.locator('header.topbar input[type=month]').fill('2026-10')
+  await page.getByLabel('Month', { exact: true }).fill('2026-10')
 
   // CMR-01: the stream by its new name in the menu and on its page; no folder filter yet: Azure DevOps only.
   await openContent(page)
@@ -97,7 +97,7 @@ test('TC-CMR-06: as Tool Owner set the Windchill folder filter — Content / Mod
   // CMR-07, CMR-11: Pulse Check counts the Windchill releases with Content / Model Releases; S&S IT keeps the rest only.
   await navigate(page, 'Pulse Check')
   // Pulse Check's Month tab looks back at the month before the one selected (October with November selected).
-  await page.locator('header.topbar input[type=month]').fill('2026-11')
+  await page.getByLabel('Month', { exact: true }).fill('2026-11')
   await page.getByRole('tab', { name: /^Releases ·/ }).click()
   await page.locator('.release-summary h2', { hasText: /^October 2026/ }).first().waitFor()
   await page.locator('.release-summary li', { hasText: `Content / Model Releases [${azureOnly + 2}]` }).waitFor()
@@ -127,7 +127,7 @@ for (const [timezoneId, displayedDay] of [['UTC', 'October 1, 2026'], ['Asia/Kol
   await page.getByLabel('Name', { exact: true }).fill('S&S IT')
   await page.locator('input[type=file]').first().setInputFiles(fixture('windchill-model-releases-dates.csv'))
   await page.locator('.panel').filter({ has: page.locator('h2, h3', { hasText: /^Releases/ }) }).first().waitFor()
-  await page.locator('header.topbar input[type=month]').fill('2026-10')
+  await page.getByLabel('Month', { exact: true }).fill('2026-10')
   // S&S IT (no folder filter yet) counts its releases of October by Last Modified: Model X 1.0 and Service Tool 3.1
   // (its own rule reads a release from a folder with a version; Model Y has none).
   await page.locator('.release-counts', { hasText: /Releases in October 2026\s*2\s*The releases/ }).waitFor()
@@ -164,7 +164,7 @@ for (const [timezoneId, displayedDay] of [['UTC', 'October 1, 2026'], ['Asia/Kol
   await documents.locator('.notice', { hasText: '1 document without a readable Last Modified date: not counted in any month — for example “last week”.' }).waitFor()
 
   // A month without any release keeps the tabs, so the note can still be read.
-  await page.locator('header.topbar input[type=month]').fill('2025-01')
+  await page.getByLabel('Month', { exact: true }).fill('2025-01')
   await page.getByRole('tab', { name: /^Windchill documents \(4\)$/ }).waitFor()
   await page.locator('.release-counts', { hasText: /0 from Windchill/ }).waitFor()
   assert.deepEqual(errors, [])
@@ -188,7 +188,7 @@ test('TC-CMR-14: Model releases from Windchill at 0 — the page shows where the
   await page.getByLabel('Name', { exact: true }).fill('S&S IT')
   await page.locator('input[type=file]').first().setInputFiles(fixture('windchill-model-releases-zero.csv'))
   await page.locator('.panel').filter({ has: page.locator('h2, h3', { hasText: /^Releases/ }) }).first().waitFor()
-  await page.locator('header.topbar input[type=month]').fill('2026-10')
+  await page.getByLabel('Month', { exact: true }).fill('2026-10')
   await openContent(page)
   const azureOnly = await tileCount(page)
 
@@ -227,7 +227,7 @@ test('TC-CMR-14: Model releases from Windchill at 0 — the page shows where the
   assert.match(await text(table.locator('tbody tr', { hasText: 'Model Y' })), /October 1, 2026 1 Windchill GRP B/, '23:30 Etc/UTC stays on October 1')
 
   // A month without releases: the breakdown on the page and in the Windchill documents tab names October.
-  await page.locator('header.topbar input[type=month]').fill('2025-01')
+  await page.getByLabel('Month', { exact: true }).fill('2025-01')
   // Only the month has no release: one quiet line, the steps and months behind ⓘ (no warning box).
   const quiet = page.locator('.model-zero-quiet')
   await quiet.first().waitFor()
@@ -256,7 +256,7 @@ test('TC-CMR-20: the release folder two folders below the group folder (folder 6
   await page.getByLabel('Name', { exact: true }).fill('S&S IT')
   await page.locator('input[type=file]').first().setInputFiles(fixture('windchill-model-releases-depth.csv'))
   await page.locator('.panel').filter({ has: page.locator('h2, h3', { hasText: /^Releases/ }) }).first().waitFor()
-  await page.locator('header.topbar input[type=month]').fill('2026-10')
+  await page.getByLabel('Month', { exact: true }).fill('2026-10')
   await openContent(page)
   const azureOnly = await tileCount(page)
 

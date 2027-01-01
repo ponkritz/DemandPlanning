@@ -46,7 +46,7 @@ export function SettingsDialog({ pageName, list, shown, title, alsoUsed, readOnl
   return <Modal title={list ? pageSettingsLabel(pageName) : title} eyebrow={settingsEyebrow(pageName)} wide={Boolean(list) || Boolean(shown?.wide)} guard={false} onClose={onClose}>
     {readOnly && <Notice tone="warning" className="setting-read-only">{readOnly}</Notice>}
     {list && !shown && <>
-      <p className="muted page-settings-intro">The shared settings used on this page that your role may change. Each opens here with the same editor as Admin, is saved the same way and applies to everyone.</p>
+      <p className="muted page-settings-intro">Shared settings of this page. Changes apply to everyone.</p>
       <div className="azure-table"><table ref={table} className="settings-list" aria-label={pageSettingsLabel(pageName)}><thead><tr><th>Setting</th><th>Now</th><th>Where it counts on this page</th></tr></thead><tbody>
         {list.map((entry) => <tr key={entry.setting.id}><td><button type="button" className="text-button" data-setting={entry.setting.id} onClick={() => onChoose(entry.setting.id)}>{entry.title}</button></td><td>{entry.value || '—'}</td><td>{entry.where}</td></tr>)}
       </tbody></table></div>

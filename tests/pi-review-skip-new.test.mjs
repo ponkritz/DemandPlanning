@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { defaultPi, isNew, piFeatures, reviewableFeature, setDiscussion } from '../src/piReview.ts'
 import { piReviewSummaryOf } from '../src/piReviewSummary.ts'
+import { readFileSync } from 'node:fs'
+import { moveCandidatesOf } from '../src/piReviewMove.ts'
 import { myReviewFeatures } from '../src/piReviewReminder.ts'
 import { completionOf } from '../src/piReviewCompletion.ts'
 import { clearHistories, movedCandidates, readHistories } from '../src/piMeetingMoved.ts'
@@ -100,4 +102,19 @@ test('TC-PIR-356: PIR-254 — the meeting\'s figures follow (Features in the PI,
   assert.equal(await isMeetingHtml(html), true)
   assert.ok(html.includes('Feature 202'), 'the saved snapshot still lists its New Feature')
   assert.ok(meeting.features.length < saved.features.length, 'a deck built again can count fewer')
+})
+
+test('TC-PIR-411: KB-296 — a Feature under the absence Epic is not on My PI Review, not in the reminder and not offered to move', () => {
+  const rita = { email: 'rita.gomez@example.com', name: 'Rita Gomez' }
+  const withAbsence = [...items, wi(999, 'Epic', { title: 'Absence' }), feature(299, 'Active', pi, { parentId: 999 })]
+  const ids = (list) => list.map((item) => item.id)
+  assert.deepEqual(ids(myReviewFeatures(withAbsence, pi, rita, 999)), keptIds, 'left out with the absence Epic set')
+  assert.ok(ids(myReviewFeatures(withAbsence, pi, rita, undefined)).includes(299), 'without an absence Epic set nothing is left out')
+  const asked = []
+  moveCandidatesOf({ items: withAbsence, pi, me: rita, absenceEpicId: 999, name: 'Rita Gomez', setup, options: [pi, 'p\\PI 27.1'], entryOf: (item) => { asked.push(item.id); return none } })
+  assert.deepEqual(asked, keptIds, 'the move after the meeting looks at the same Features')
+  // The page passes the absence Epic to its list, also to the Features of My Epics.
+  const page = readFileSync(new URL('../src/pages/MyPiReviewPage.tsx', import.meta.url), 'utf8')
+  assert.equal([...page.matchAll(/piFeatures\(items, pi, \{ absenceEpicId \}\)/g)].length, 2)
+  assert.doesNotMatch(page, /piFeatures\(items, pi\)/)
 })

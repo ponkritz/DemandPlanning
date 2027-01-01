@@ -1,3 +1,4 @@
+import { auditActor } from '../auditActor'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { listJobs, showJob, subscribeJobs } from '../backgroundJobs'
 import { bulkSharedBlocked } from '../bulkEpics'
@@ -58,7 +59,7 @@ export function DpMilestoneSprintsPanel({ store, canManage, git, stream = 'DP' }
       const value = next.on || next.from ? next : undefined
       if (isDp) state.releaseSourceSettings = { ...settings, dpMilestoneSprints: value }
       else { const map = { ...(settings.dpMilestoneSprintsByStream ?? {}) }; if (value) map[stream] = value; else delete map[stream]; state.releaseSourceSettings = { ...settings, dpMilestoneSprintsByStream: Object.keys(map).length ? map : undefined } }
-      state.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: 'u-owner', action: 'Update', entity: 'ReleaseSourceSettings', entityId: milestoneJobKeyOf(stream), detail: `${short} milestone Sprints (shared): automatic updates ${next.on ? 'On' : 'Off'}${next.from ? `, only milestones done on or after ${next.from}` : ''}` })
+      state.audits.unshift({ id: crypto.randomUUID(), timestamp: new Date().toISOString(), actor: auditActor(), action: 'Update', entity: 'ReleaseSourceSettings', entityId: milestoneJobKeyOf(stream), detail: `${short} milestone Sprints (shared): automatic updates ${next.on ? 'On' : 'Off'}${next.from ? `, only milestones done on or after ${next.from}` : ''}` })
       return state
     })
     setPending(next)
@@ -73,9 +74,9 @@ export function DpMilestoneSprintsPanel({ store, canManage, git, stream = 'DP' }
   const nextLine = nextRunText({ on: used.on, blocked: view.blocked, waiting: view.waiting, ranToday: Boolean(view.today) && jobRanToday(view.today, undefined, stream), running, name })
   const planLine = view.ready ? totalsText(totals) : view.sprintsError ? `The Sprints of the Time Writing connection could not be read: ${view.sprintsError}` : `Shown once the ${name} data and the Time Writing data are loaded on this computer.`
   return <Panel className="connection-panel dp-milestone-sprints" eyebrow={eyebrow} title={`${name} milestone Sprints`} info={<ul>
-    <li>For each {name} release, the User Stories named <strong>PRD</strong>, <strong>SFV</strong> and <strong>DT</strong> under its Feature are moved to the Sprint that holds the day the milestone was <strong>Done</strong>, and closed. Every <strong>IQOQ</strong> story is only moved, to the latest of those Sprints: a person verifies and closes it.</li>
-    <li>The milestone dates are read from the {name} data (its server is only read). The User Stories are changed on the Time Writing connection on dev.azure.com, with the PAT of the person whose app does it.</li>
-    <li>It runs by itself when a person allowed “Digital Platform milestone Sprints”, “Change the state” and “Move to another Sprint or PI” opens the app. Only New or Active stories are changed; a story with open Tasks is moved, not closed.</li>
+    <li>The <strong>PRD</strong>, <strong>SFV</strong> and <strong>DT</strong> stories of each {name} release move to the Sprint in which the milestone was <strong>Done</strong>, and close. <strong>IQOQ</strong> stories only move, to the latest of those Sprints: a person closes them.</li>
+    <li>The {name} server is only read. The stories change on dev.azure.com, with the PAT of the person whose app runs it.</li>
+    <li>It runs when a person with the rights “Digital Platform milestone Sprints”, “Change the state” and “Move to another Sprint or PI” opens the app. Only New or Active stories change; one with open Tasks moves but stays open.</li>
     <li>Off writes nothing and shows what would be done. Every change is listed in Background jobs and the audit trail.</li>
     <li><strong>Last run</strong> and <strong>Next run</strong> are of this computer only: kept in this browser or desktop app, never in Git or a backup, and not shared with others.</li>
   </ul>}>

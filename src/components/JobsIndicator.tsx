@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { clearFinishedJobs, listJobs, runJobAction, shownJob, subscribeJobs, type Job } from '../backgroundJobs'
 import { formatTime } from '../format'
 
@@ -22,10 +22,20 @@ export function JobsIndicator() {
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [running])
+  // The list closes on Escape (the focus goes back to its button) or a click beside it.
+  const box = useRef<HTMLDivElement>(null), button = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const outside = (event: MouseEvent) => { if (box.current && !box.current.contains(event.target as Node)) setOpen(false) }
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') { setOpen(false); button.current?.focus() } }
+    document.addEventListener('mousedown', outside); document.addEventListener('keydown', key)
+    return () => { document.removeEventListener('mousedown', outside); document.removeEventListener('keydown', key) }
+  }, [open])
   if (!jobs.length) return null
   const label = running ? `⟳ ${running} running` : failed ? `⚠ ${failed} to check` : '✓ Jobs done'
-  return <div className="jobs-indicator">
-    <button type="button" className={`ghost jobs-button${running ? ' jobs-running' : failed ? ' jobs-failed' : ''}`} aria-expanded={open} aria-live="polite" onClick={() => setOpen(!open)}>{label}</button>
+  return <div className="jobs-indicator" ref={box}>
+    <span className="sr-only" role="status">{label}</span>
+    <button ref={button} type="button" className={`ghost jobs-button${running ? ' jobs-running' : failed ? ' jobs-failed' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}>{label}</button>
     {open && <div className="jobs-panel" role="dialog" aria-label="Background jobs">
       <div className="jobs-head"><strong>Background jobs</strong><span className="muted">This page load only</span></div>
       <ul>{jobs.map((job) => <li key={job.id} className={`job job-${job.state}`} aria-current={asked?.id === job.id || undefined}>

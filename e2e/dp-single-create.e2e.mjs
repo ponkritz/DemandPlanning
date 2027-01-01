@@ -114,7 +114,7 @@ async function openDp(page) {
   await page.locator('.sidebar nav button').filter({ hasText: /(^|[^A-Za-z])Digital Platform$/ }).first().click()
   await page.locator('.page-loading').waitFor({ state: 'detached' })
   await page.getByRole('button', { name: /^(Fetch|Refresh) from Azure$/ }).first().click()
-  await page.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: 'All months' }).click()
+  await page.getByLabel('Period', { exact: true }).selectOption('all')
   const table = page.locator('.panel', { has: page.locator('h2', { hasText: /^Releases/ }) }).first()
   await table.locator('tbody tr', { hasText: 'Viewer' }).first().waitFor()
   return table
@@ -160,7 +160,7 @@ test('TC-DPF-18: Create Feature on a DP release row starts like DP Create Featur
   await page.locator('.efe-main .notice', { hasText: 'Saved to Git.' }).waitFor()
   assert.deepEqual(JSON.parse(gh.read('feature-setup.json')).epics[0].stories.map((story) => story.sprintFrom), ['DRfHDate', 'DRPCDate'], 'saved with the stories')
 
-  // (2) Bulk: the Viewer release, the box ticked, the QE picked (no QE page in this test).
+  // (2) Bulk: the Viewer release, the box ticked, the person picked on its row (DPF-06).
   let table = await openDp(page)
   await table.getByRole('checkbox', { name: 'Select Viewer 4.2' }).check()
   await table.getByRole('button', { name: 'Create Features (1)' }).click()
@@ -211,8 +211,7 @@ test('TC-DPF-18: Create Feature on a DP release row starts like DP Create Featur
   assert.equal(await tw.getByLabel(`Original Estimate (h) ${label(1)}`).inputValue(), '4', 'the first month keeps its default after the dates changed')
   for (const offset of [2, 3]) await tw.getByLabel(`Original Estimate (h) ${label(offset)}`).fill('4')
   assert.deepEqual(await tw.locator('tfoot td').allInnerTexts(), ['12', '0', '3 Tasks'])
-  // No QE page here: the note says so, and the person picks the QE as on the bulk row.
-  assert.match(await text(form.locator('section.nf-section').first()), /The QE page columns are not set \(Feature setup of the bulk Epic\): assigned to you unless you choose/, "bulk’s reason")
+  // DPF-17: nobody is prefilled but me; the same person is chosen as on the bulk row.
   await form.getByRole('combobox', { name: 'Assigned to' }).click()
   await form.getByRole('option', { name: 'Rita Gomez' }).click()
   // BKL-65: the saved PAT loads the Sprints by itself, the current one chosen.

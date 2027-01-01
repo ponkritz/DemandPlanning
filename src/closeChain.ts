@@ -1,24 +1,26 @@
 import type { AzureWorkItem } from './domain.ts'
-import { mergeAzureWorkItems, readAzureWorkItems, updateAzureWorkItem, type AzureConfig } from './azureDevOps.ts'
+import { mergeAzureWorkItems, readAzureWorkItems, updateAzureWorkItem, type AzureConfig, type AzureTransport, type SeenItem } from './azureDevOps.ts'
 import { runInBackground } from './backgroundJobs.ts'
 import { activationPlan, ownMonthTaskPlan, planReads, stateLabel, type StatePlan, type StateStep } from './monthTaskStates.ts'
 import type { LockSettings } from './planningLock.ts'
 import { closeFollowUp, closeStates, followUpQuestion, type CloseFollowUp } from './myWork.ts'
 
+// One State write; seen: the item as the person (or the plan) saw it — refused when it changed meanwhile.
+export type StateWrite = (config: AzureConfig, pat: string, id: number, update: { state: string }, transport?: AzureTransport, seen?: SeenItem) => Promise<AzureWorkItem>
 // ATM-28: a User Story set to Active makes its Feature Active when the Feature is still New (no question asked: the
 // Feature's work has started). Returns the updated Feature, or null when nothing had to change.
-export async function activateFeatureOf(config: AzureConfig, pat: string, items: AzureWorkItem[], story: AzureWorkItem, write: (config: AzureConfig, pat: string, id: number, update: { state: string }) => Promise<AzureWorkItem> = updateAzureWorkItem): Promise<AzureWorkItem | null> {
+export async function activateFeatureOf(config: AzureConfig, pat: string, items: AzureWorkItem[], story: AzureWorkItem, write: StateWrite = updateAzureWorkItem): Promise<AzureWorkItem | null> {
   if (story.workItemType !== 'User Story' || story.state.trim().toLowerCase() !== 'active' || story.parentId == null) return null
   const feature = items.find((item) => item.id === story.parentId && item.workItemType === 'Feature' && item.organization === story.organization && item.project === story.project)
   if (!feature || feature.state.trim().toLowerCase() !== 'new') return null
-  return write(config, pat, feature.id, { state: 'Active' })
+  return write(config, pat, feature.id, { state: 'Active' }, undefined, feature)
 }
 
 // After an item is closed from My Tasks [Board] or a state check: ask the follow-up question (closeFollowUp) and, when
 // confirmed, close the related items one by one in the staged order (New → Active → Closed), each write read back as
 // usual. Items in a state that cannot be closed are reported, not written. Nothing is written without the confirmation.
 export interface FollowUpResult { follow: CloseFollowUp; confirmed: boolean; closed: AzureWorkItem[]; skipped: string[]; failed: string[] }
-export async function closeRelated(config: AzureConfig, pat: string, items: AzureWorkItem[], closed: AzureWorkItem, ask: (question: string) => boolean | Promise<boolean>, write: (config: AzureConfig, pat: string, id: number, update: { state: string }) => Promise<AzureWorkItem> = updateAzureWorkItem): Promise<FollowUpResult> {
+export async function closeRelated(config: AzureConfig, pat: string, items: AzureWorkItem[], closed: AzureWorkItem, ask: (question: string) => boolean | Promise<boolean>, write: StateWrite = updateAzureWorkItem): Promise<FollowUpResult> {
   const follow = closeFollowUp(items, closed)
   const result: FollowUpResult = { follow, confirmed: false, closed: [], skipped: [], failed: [] }
   if (!follow) return result
@@ -29,7 +31,7 @@ export async function closeRelated(config: AzureConfig, pat: string, items: Azur
   if (!(await ask(followUpQuestion(follow)))) return result
   result.confirmed = true
   for (const item of closable) {
-    try { let updated = item; for (const state of closeStates(item)) updated = await write(config, pat, item.id, { state }); result.closed.push(updated) }
+    try { let updated = item; for (const state of closeStates(item)) updated = await write(config, pat, item.id, { state }, undefined, updated); result.closed.push(updated) }
     catch (failure) { result.failed.push(`#${item.id}: ${failure instanceof Error ? failure.message : 'update failed'}`) }
   }
   return result
@@ -40,7 +42,6 @@ export async function closeRelated(config: AzureConfig, pat: string, items: Azur
 // a Resolved or Closed one is never reopened and a Removed one stays Removed (both named in the notes, so the person is
 // told). Only items still New are written.
 export interface HoursActivation { activated: AzureWorkItem[]; notes: string[]; failed: string[] }
-export type StateWrite = (config: AzureConfig, pat: string, id: number, update: { state: string }) => Promise<AzureWorkItem>
 export async function activateAfterHours(config: AzureConfig, pat: string, items: AzureWorkItem[], task: AzureWorkItem, write: StateWrite = updateAzureWorkItem): Promise<HoursActivation> {
   const plan = activationPlan(items, task)
   const run = await runStatePlan(config, pat, plan, write)
@@ -56,7 +57,7 @@ export async function runStatePlan(config: AzureConfig, pat: string, plan: State
     progress?.(`Updating ${index + 1} of ${plan.steps.length}…`)
     const label = `${stateLabel(step.item)} #${step.item.id}`
     if (step.needs.some((id) => bad.has(id))) { bad.add(step.item.id); failed.push(`${label} not set to ${step.to}: an item below it could not be changed`); continue }
-    try { let updated = step.item; for (const state of step.states) updated = await write(config, pat, step.item.id, { state }); changed.push(updated); notes.push(step.why) }
+    try { let updated = step.item; for (const state of step.states) updated = await write(config, pat, step.item.id, { state }, undefined, updated); changed.push(updated); notes.push(step.why) }
     catch (failure) { bad.add(step.item.id); failed.push(`${label} not set to ${step.to}: ${failure instanceof Error ? failure.message : 'update failed'}`) }
   }
   return { changed, notes, failed }

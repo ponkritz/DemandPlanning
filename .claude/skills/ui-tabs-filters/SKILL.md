@@ -1,6 +1,6 @@
 ---
 name: ui-tabs-filters
-description: How to build tabs, filter bars and period controls in the Demand Planning app — SectionTabs for sections, ResultTabs for views of one result, MultiSelect, segmented controls, search, Reset filters and the "Show: Selected month / All months" toggle (UI-STANDARDS §7). Use for any tab row, filter or period choice.
+description: 'How to build tabs, filter bars and period controls in the Demand Planning app — SectionTabs for sections, ResultTabs for views of one result, MultiSelect, segmented controls, search, Reset filters and the one Period drop-down (UI-STANDARDS §7). Use for any tab row, filter or period choice.'
 ---
 
 # Tabs and filters (UI-STANDARDS §7)
@@ -22,7 +22,7 @@ description: How to build tabs, filter bars and period controls in the Demand Pl
 - **One filter bar** under the panel heading, in this order: `MultiSelect` filters → segmented controls → search box **last** → **Reset filters** (`ghost`) at the end. Every control is **36 px high** (`--control-height`) with its label above (or beside it), bottoms aligned on one row — set by **one shared rule** in `src/fresh.css` (UI-43) that lists the row classes (`pir-filters`, `people-filters`, `dash-filters`, `compact-filters`, `data-table-toolbar` …, and every `button-row` with `role="group"`); you never set a height on a field or button of a row, and a button label never wraps. A new kind of row is added to that list (and to the sweep `e2e/ui-filter-rows.e2e.mjs`), not given a height of its own. Not in pop-ups, drawers and table cells. The wording is "Reset filters", never "Clear filters".
 - **A table's filters** go in the `DataTable` `toolbar` (UI-STANDARDS §7): one `button-row` with `role="group"` and `aria-label="{Table} filters"`, on the table's toolbar line before Columns / Export, wrapping — never a separate bar between the panel heading and the table. Filter the rows you give the table, so its count, the tiles and a Total row follow. With Group by only (every table by default, UI-61, or `filterByColumn={false}`), `DataTable` puts Group by on this line after Reset filters (UI-37; Team Capacity); a table without filters gets a filter row of Group by alone — never place Group by yourself. With `oneLine` (UI-40; the records pages) Filter by column, Group by and the table's actions join this line too, every control `--control-height` tall, the filters with `inlineLabel`. Pages still to convert: Version history; People, PI Review, My PI Review (own wrappers).
 - **Epic filter**: the Epic picker of UI-STANDARDS §3 — `MultiSelect` with `search`, options "#id title" (see `ui-forms`).
-- **Period**: the top-bar month is the default everywhere. A page needing another period offers **one** control: the segmented toggle **Show: Selected month / All months** (not a drop-down repeating the month), or one period picker — the same on every page.
+- **Period**: a page with one month only has it in the top bar. A page that offers another period has **one** drop-down, **Period**, first in its filter row, then only the fields of the choice: `useReleasePeriod` with `MonthField` (`src/components/PeriodPickers.tsx`), and no month in the top bar (`ownMonth` in `src/App.tsx`).
 
 ## Pattern — filter bar
 
@@ -41,8 +41,8 @@ A page's filters (not of one table, e.g. a period bar):
 
 ```tsx
 <div className="button-row" role="group" aria-label="Release filters">
+  {period.bar}
   <MultiSelect label="Stream" options={streams.map((s) => [s.key, s.name])} value={chosen} onChange={setChosen} />
-  <Segmented label="Show" value={show} onChange={setShow} options={[{ key: 'month', label: 'Selected month' }, { key: 'all', label: 'All months' }]} />
   <input type="search" placeholder="Search…" aria-label="Search releases" value={text} onChange={(e) => setText(e.target.value)} />
   <button type="button" className="ghost" onClick={resetFilters}>Reset filters</button>
 </div>
@@ -71,7 +71,7 @@ A page's filter row (not a table's) is a `FilterBar` (UI-49) around those contro
 - [ ] `SectionTabs` / `ResultTabs` only; no tab styling of your own (UI-44) — the chosen tab is marked with `aria-selected`.
 - [ ] A new segmented control is `Segmented` (arrow keys, one Tab stop); a disabled option has its reason in visible text next to it.
 - [ ] Filter bar order: MultiSelect → segmented → search → Reset filters.
-- [ ] Every control of the row is 36 px (`--control-height`) from the shared rule — no `height`, `min-height`, `line-height` or padding tricks on a field or button of a row; the row is a `button-row` group (or a listed row class) so the rule reaches it.
+- [ ] Every control of the row is 36 px (`--control-height`) from the shared rule — no `height`, `min-height`, `line-height` or padding above / below on a field or button of a row (it would cut the text, UI-88); the row is a `button-row` group (or a listed row class) so the rule reaches it.
 - [ ] A table's filter bar is its `DataTable` `toolbar` (a `button-row` group), not a bar above the table; a page's filter row is a `FilterBar` (UI-49); the label of Reset filters is exactly "Reset filters" (the row keeps it in view).
 - [ ] Period defaults to the top-bar month; one period control at most.
 - [ ] An Epic filter is `MultiSelect` with `search` and "#id title" options.

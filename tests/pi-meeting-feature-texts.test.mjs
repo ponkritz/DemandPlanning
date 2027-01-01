@@ -135,7 +135,8 @@ test('PIR-197 (changed 1 Dec 2026): {ExpectedStatusAtPIClosure} — Done, On Hol
   assert.match(values[0].State, /27\.1/, '{State} still names the move')
   // Without a review: empty reason; an open Feature moved in Azure DevOps is still Not completed.
   assert.equal(expectedStatusAtPiClosure({ state: 'Active', title: 'x', movedTo: 'PI 27.1' }), 'Not completed')
-  assert.equal(expectedStatusAtPiClosure({ state: 'Done', title: 'x', movedTo: 'PI 27.1' }), '')
+  assert.equal(expectedStatusAtPiClosure({ state: 'Done', title: 'x', movedTo: 'PI 27.1' }), 'Done')
+  assert.equal(expectedStatusAtPiClosure({ state: 'Resolved', title: 'x' }), 'Done', 'every finished state (M06-026)')
   for (const name of ['FeatureDescription', 'DefinitionOfDone', 'ExpectedStatusAtPIClosure', 'ReasonForNotCompletingFeature']) assert.equal(deckPlaceholders.find((entry) => entry.name === name)?.layout, 'Feature')
 })
 

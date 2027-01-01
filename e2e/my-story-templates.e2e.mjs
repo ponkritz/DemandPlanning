@@ -100,7 +100,7 @@ async function newStoryForm(page) {
   // Everyone's work (the board opens filtered to the person browsing; the Feature is Tia's).
   const assigned = page.getByRole('button', { name: /^Assigned to:/ })
   await assigned.click()
-  await page.getByRole('listbox', { name: 'Assigned to' }).getByRole('button', { name: 'All', exact: true }).click()
+  await page.getByRole('group', { name: 'Assigned to' }).getByRole('button', { name: 'All', exact: true }).click()
   await page.keyboard.press('Escape')
   await page.locator('.backlog-table tbody tr', { hasText: 'Imaging releases' }).first().waitFor()
   await page.getByRole('button', { name: 'Expand all backlog items' }).click()

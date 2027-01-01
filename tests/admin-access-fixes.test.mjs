@@ -160,7 +160,7 @@ test('CON-134: app access of emails not in Azure DevOps is listed under Role rig
   assert.match(panel, /<h3>Access for emails not in Azure DevOps<\/h3>/)
   assert.match(panel, /withMemberRoles\(access\.policy!, removing\[0\], \[\]\)/)
   assert.match(panel, /<Modal eyebrow="ROLE RIGHTS · APP ACCESS" title=\{`Remove access of \$\{email\}`\}/)
-  assert.match(read('src/pages/AdminPage.tsx'), /<AccessPanel access=\{access\} git=\{git\} people=\{people\} accessOnly=\{accessOnly\} blocked=\{saveBlocked\(saveState, false\)\} \/>/)
+  assert.match(read('src/pages/AdminPage.tsx'), /<AccessPanel access=\{access\} git=\{git\} people=\{people\} accessOnly=\{accessOnly\} teamLoading=\{Boolean\(teamKey\) && team\?\.key !== teamKey\} blocked=\{saveBlocked\(saveState, false\)\} \/>/)
   assert.match(read('src/components/PeoplePanel.tsx'), /Role rights → Access for emails not in Azure DevOps/)
 })
 

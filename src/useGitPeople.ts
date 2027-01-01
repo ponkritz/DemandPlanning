@@ -5,7 +5,7 @@ import { commitSaver, listEntries, readTextFile, type GitConfig } from './gitSto
 import { blobSha } from './planningSplit'
 import { commitPeopleChange, peoplePaths, type PeopleChange, type PeopleResult } from './peopleSave'
 import { backfillFileName, logFileOf, logStamp, parseLog, parseProgress, saverOf, serializeProgress, type BackfillProgress, type LogEntry } from './peopleLog'
-import { planBackfill, runBackfill, type BackfillPlan, type BackfillResult } from './peopleBackfill'
+import type { BackfillPlan, BackfillResult } from './peopleBackfill'
 import type { GitTracking } from './useGitTracking'
 import type { GitSaveQueue } from './useGitSaveQueue'
 
@@ -71,10 +71,13 @@ export function useGitPeople({ config, token, isSample, rememberSaved, seenText,
   async function planPeopleBackfill(firstLiveAt?: string): Promise<{ plan: BackfillPlan; progress: BackfillProgress }> {
     const { config: target, token: key } = ready()
     const progress = await readBackfillProgress()
+    // NFR-08: the fill of older history is loaded when an Admin starts it.
+    const { planBackfill } = await import('./peopleBackfill')
     return { plan: await planBackfill(target, key, { progress, firstLiveAt }), progress }
   }
   async function runPeopleBackfill(plan: BackfillPlan, progress: BackfillProgress, options: { signal?: AbortSignal; onProgress?: (text: string) => void }): Promise<BackfillResult> {
     const { config: target, token: key } = ready()
+    const { runBackfill } = await import('./peopleBackfill')
     return runBackfill(target, key, plan, progress, {
       ...options,
       write: async (entries, next) => { await savePeople({ message: `People & access log: ${entries.length} entries filled from Git history`, entries, files: { [`${logFolder}/${backfillFileName}`]: serializeProgress(next) } }) },

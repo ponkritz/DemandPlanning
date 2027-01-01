@@ -7,7 +7,7 @@ import { recordJob } from './backgroundJobs'
 import { outcomeText } from './gitSaveQueue'
 import { gitReasonOf } from './menuLayout'
 import type { OnDemandPage } from './onDemand'
-import { addTabReason, insightTargets, orphanTabs, restoreTabs, tabsReason, type TabsHost } from './pageTabs'
+import { addTabReason, maxPageTabs, insightTargets, orphanTabs, restoreTabs, tabsReason, type TabsHost } from './pageTabs'
 import { ToolValidationsContext } from './useToolValidations'
 
 // PGB-33…PGB-38: the tabs and insights of an existing added page, for the page components (OnDemandPage, QueryTablePage,
@@ -54,14 +54,17 @@ export function useTabsUi(host: TabsHost | null, extra?: Extra): PageTabsUi {
     ...(tabs.length ? [{ key: 'tabs', label: 'Tabs…', disabled: Boolean(reason), title: reason || `Rename, reorder or remove the tabs of ${host.name}`, onClick: () => setDialog('tabs') }] : []),
   ]
   const orphans = host.loaded && store.loaded ? orphanTabs(store.pages, host.id, tabs, host.name) : []
+  // A page has room for a number of tabs: more lost tabs than that are put back after others are removed.
+  const room = Math.max(0, maxPageTabs - tabs.length), back = orphans.slice(0, room)
   const restore = () => {
     setRestoring(true); setRestoreError('')
-    void host.saveTabs((base) => restoreTabs(base, orphans, host.name), `Pages & menu: put the tabs ${orphans.map((tab) => tab.name).join(', ')} back on ${host.name}`)
+    void host.saveTabs((base) => restoreTabs(base, back, host.name), `Pages & menu: put the tabs ${back.map((tab) => tab.name).join(', ')} back on ${host.name}`)
       .then((saved) => recordJob(`pages:${host.id}`, `Put tabs back · ${host.name}`, { text: `${outcomeText(saved)} ${host.where}` }), (failure: unknown) => setRestoreError(message(failure)))
       .finally(() => setRestoring(false))
   }
   const notice = orphans.length ? <Notice tone="warning" className="pgb-tabs-dropped">{orphans.length === 1 ? 'The tab' : 'The tabs'} {orphans.map((tab) => `“${tab.name}”`).join(', ')} {orphans.length === 1 ? 'is' : 'are'} no longer on {host.name}: an older version of the app saved the page without its list of tabs. {orphans.length === 1 ? 'Its page is' : 'Their pages are'} kept in Git.{' '}
-    {reason ? <WriteBlocked reason={reason} /> : <button type="button" className="ghost" disabled={restoring} onClick={restore}>{restoring ? 'Saving to Git…' : 'Put the tabs back'}</button>}
+    {!reason && room > 0 && room < orphans.length && <>Only {room} fit{room === 1 ? 's' : ''}: a page has at most {maxPageTabs} tabs of its own. </>}
+    {reason || !room ? <WriteBlocked reason={reason || full} /> : <button type="button" className="ghost" disabled={restoring} onClick={restore}>{restoring ? 'Saving to Git…' : 'Put the tabs back'}</button>}
     {restoreError && <> {restoreError}</>}</Notice> : null
   const shown = tabs.some((tab) => tab.id === chosen) ? chosen : mainKey
   const wrap = (main: ReactNode) => tabs.length ? <SectionTabs page="pages:page-tabs" remember={false} label={`Tabs of ${host.name}`} chosen={shown} onChoose={choose}

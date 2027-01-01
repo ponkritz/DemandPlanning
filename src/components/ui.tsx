@@ -1,9 +1,11 @@
+import { returnFocus } from '../returnFocus'
 import { useContext, useEffect, useId, useRef, useState, type CSSProperties, type RefObject, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { PublishButtonContext, PublishNoticeContext } from '../usePublishButton'
 import type { PageFilter } from '../publishReport'
 import { useTableDefaults } from './tableDesign'
 import { confirmParagraphs, watchConfirm, type PendingConfirm } from '../confirm'
+import { VisualSlotContext } from '../visualSlot'
 import { deltaText, deltaTone, type MetricDelta } from '../metricDelta'
 export { deltaText, deltaTone, type MetricDelta }
 
@@ -48,7 +50,7 @@ export function Page({ children, className = '', intro, bar, actions, embedded =
   const ownActions = !embedded && publish ? <>{publish}{actions}</> : actions
   const toolbar = (intro || bar || ownActions) && <div className={`page-toolbar${bar ? ' page-toolbar-bar' : ''}`}>{intro ? <p className="muted">{intro}</p> : !bar && <span />}{bar && <div className="page-bar">{bar}</div>}{ownActions && <div className="button-row page-actions">{ownActions}</div>}</div>
   const inner = <PublishButtonContext.Provider value={null}><PublishNoticeContext.Provider value={null}>{children}</PublishNoticeContext.Provider></PublishButtonContext.Provider>
-  if (embedded) return <div className={`embedded-page ${className}`}>{toolbar}{inner}</div>
+  if (embedded) return <div className={`embedded-page ${className}`} data-publish-filters={publishFilters ? JSON.stringify(publishFilters) : undefined}>{toolbar}{inner}</div>
   return <section ref={root} className={`content ${className}`} data-publish-filters={publishFilters ? JSON.stringify(publishFilters) : undefined}>
     {toolbar}
     {publishNotice}
@@ -91,10 +93,13 @@ export function Info({ children, label = 'Info', iconOnly = false }: { children:
 // titleHidden (CHT-26, a chart's Chart heading element off): the title is read by screen readers but not shown.
 // setting (SET-46): the item ⚙ "Change <setting>" of a panel whose content depends on a shared setting — right after the
 // title (UI-STANDARDS §6), never in `action`.
-export function Panel({ children, className = '', eyebrow, title, detail, info, action, titleHidden = false, style, setting }: { children: ReactNode; className?: string; eyebrow?: string; title?: string; detail?: ReactNode; info?: ReactNode; action?: ReactNode; titleHidden?: boolean; style?: CSSProperties; setting?: ReactNode }) {
+export function Panel({ children, className = '', eyebrow, title: ownTitle, detail, info, action: ownAction, titleHidden = false, style, setting }: { children: ReactNode; className?: string; eyebrow?: string; title?: string; detail?: ReactNode; info?: ReactNode; action?: ReactNode; titleHidden?: boolean; style?: CSSProperties; setting?: ReactNode }) {
+  // CAP-127: a visual of Team Capacity gives its first panel the Tool Owner's title and the ⋯ menu.
+  const slot = useContext(VisualSlotContext)
+  const title = slot?.title ?? ownTitle, action = slot?.menu ? <span className="visual-actions">{ownAction}{slot.menu}</span> : ownAction
   return <article className={`panel ${className}`} style={style}>
     {(title || action || info) && <div className="panel-heading"><div>{eyebrow && <p className="eyebrow">{eyebrow}</p>}{title ? <h2>{titleHidden ? <span className="chart-title-hidden">{title}</span> : title}{setting}{info && <> <Info>{info}</Info></>}</h2> : info && <Info>{info}</Info>}{detail && <p className="muted">{detail}</p>}</div>{action}</div>}
-    {children}
+    {slot ? <VisualSlotContext.Provider value={null}>{children}</VisualSlotContext.Provider> : children}
   </article>
 }
 
@@ -106,7 +111,7 @@ export function TablePanel({ children, className = '', eyebrow, title, detail, i
   </Panel>
 }
 
-// PUB-07: people — the tiles are per-person figures from this many distinct people (Team Capacity, Team overview).
+// PUB-07: people — the tiles are per-person figures from this many distinct people (Team Capacity).
 // UI-55: tiles per row (Auto: the count rule of UI-STANDARDS §9) and the room inside a tile come from Design defaults.
 export function Metrics({ children, compact = true, people }: { children: ReactNode; compact?: boolean; people?: number }) {
   const { kpiPerRow, kpiSize } = useTableDefaults()
@@ -145,10 +150,10 @@ export interface MetricPart { label: string; value: string; note?: string; band?
 // — one line for a toolbar or a table of row buttons; nothing when reason is empty.
 // A file chosen from this computer (Upload template…, Replace template…): a real button — reachable and used with the
 // keyboard — that opens the browser’s file picker of a hidden file input (KB-220: a label around
-// a hidden input could not be reached with Tab). inputLabel names the input for assistive technology and tests.
-export function FileButton({ label, accept, onFile, inputLabel, disabled = false, title, className = 'ghost' }: { label: string; accept: string; onFile: (file: File | undefined) => void; inputLabel?: string; disabled?: boolean; title?: string; className?: string }) {
+// a hidden input could not be reached with Tab). name is the button's own name when label is only a symbol; inputLabel names the input for assistive technology and tests.
+export function FileButton({ label, accept, onFile, inputLabel, disabled = false, title, name, className = 'ghost' }: { label: string; accept: string; name?: string; onFile: (file: File | undefined) => void; inputLabel?: string; disabled?: boolean; title?: string; className?: string }) {
   const input = useRef<HTMLInputElement>(null)
-  return <><button type="button" className={className} disabled={disabled} title={title} onClick={() => input.current?.click()}>{label}</button><input ref={input} type="file" hidden tabIndex={-1} aria-label={inputLabel ?? label} accept={accept} disabled={disabled} onChange={(event) => { onFile(event.target.files?.[0]); event.target.value = '' }} /></>
+  return <><button type="button" className={className} disabled={disabled} title={title} aria-label={name} onClick={() => input.current?.click()}>{label}</button><input ref={input} type="file" hidden tabIndex={-1} aria-label={inputLabel ?? label} accept={accept} disabled={disabled} onChange={(event) => { onFile(event.target.files?.[0]); event.target.value = '' }} /></>
 }
 
 // A segmented control of two to four exclusive options (UI-STANDARDS §7): a radio group with one Tab stop (the chosen
@@ -283,10 +288,7 @@ export function Modal({ title, eyebrow, onClose, children, wide = false, full = 
     return () => {
       document.removeEventListener('keydown', key)
       openDialogs.splice(openDialogs.indexOf(me), 1)
-      const lost = !document.activeElement || document.activeElement === document.body || box?.contains(document.activeElement) || !document.activeElement.isConnected
-      const usable = (element: HTMLElement | null | undefined): element is HTMLElement => Boolean(element?.isConnected && !(element as HTMLButtonElement).disabled && element !== document.body)
-      const target = [opener, restore.current?.()].find(usable)
-      if (lost && target) target.focus()
+      returnFocus(box, [restore.current?.(), opener])
     }
   }, [])
   // The question is outside the backdrop, so a click in it never reaches the backdrop's own handler.
@@ -313,7 +315,7 @@ export function ConfirmHost() {
   if (!question) return null
   return <Modal key={question.id} eyebrow={question.eyebrow} title={question.title} guard={false} onClose={() => question.answer(false)}>
     <div className="confirm-body">{confirmParagraphs(question.body).map((text, index) => <p key={index}>{text.split('\n').map((line, at) => <span key={at}>{at > 0 && <br />}{line}</span>)}</p>)}</div>
-    <div className="modal-actions"><button type="button" className="ghost" onClick={() => question.answer(false)}>Cancel</button><button ref={action} type="button" className={question.danger ? 'danger-button' : 'primary'} onClick={() => question.answer(true)}>{question.action}</button></div>
+    <div className="modal-actions"><button type="button" className="ghost" onClick={() => question.answer(false)}>Cancel</button>{question.other && <button type="button" className="danger-button" onClick={() => question.answer('other')}>{question.other}</button>}<button ref={action} type="button" className={question.danger ? 'danger-button' : 'primary'} onClick={() => question.answer(true)}>{question.action}</button></div>
   </Modal>
 }
 // OND-27: a drawer — one record beside the page it belongs to, sliding in from the right (about 520 px; the full width
@@ -355,8 +357,7 @@ export function Drawer({ title, eyebrow, onClose, children, footer, headerAction
     return () => {
       document.removeEventListener('keydown', key)
       openDialogs.splice(openDialogs.indexOf(me), 1)
-      const back = restore.current?.() ?? opener
-      if (back?.isConnected && (!document.activeElement || document.activeElement === document.body || box?.contains(document.activeElement) || !document.activeElement.isConnected)) back.focus()
+      returnFocus(box, [restore.current?.(), opener])
     }
   }, [])
   return <>{createPortal(<div className="drawer-backdrop" role="presentation" onMouseDown={() => close.current()}>
@@ -371,7 +372,7 @@ export function Drawer({ title, eyebrow, onClose, children, footer, headerAction
   </div>, document.body)}{unsaved.asking && <DiscardQuestion eyebrow={eyebrow ?? 'UNSAVED CHANGES'} title={title} onKeep={unsaved.keep} onDiscard={unsaved.discard} />}</>
 }
 // The saved values of a setting, shown on the page while its editor is a pop-up.
-// A row may carry its own action (SET-47: the Edit… of one shared setting), shown under its value.
+// UI-90: a list, one line per setting. A row may carry its own action (SET-47: the Edit… of one shared setting), at its right end.
 export function SettingsSummary({ rows }: { rows: ([string, ReactNode] | [string, ReactNode, ReactNode])[] }) {
-  return <dl className="settings-summary">{rows.map(([term, value, action]) => <div key={term}><dt>{term}</dt><dd>{action ? <><span>{value || '—'}</span>{action}</> : value || '—'}</dd></div>)}</dl>
+  return <dl className="settings-summary">{rows.map(([term, value, action]) => <div key={term}><dt>{term}</dt><dd><span className="summary-value">{value || '—'}</span>{action}</dd></div>)}</dl>
 }

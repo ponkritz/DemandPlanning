@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { checkTemplate, fillTemplate, fitScale } from '../src/pptxTemplate.ts'
-import { unzip, zip } from '../src/xlsx.ts'
+import { unzip, zip, zipBytes } from '../src/xlsx.ts'
 import { buildMonthlyPack, defaultPackSetup, emptyNotes, packFill, parsePackSetup, serializePackSetup } from '../src/monthlyPack.ts'
 
 // A synthetic template shaped like the team's (labels, boxes and positions; no company content): the real template is
@@ -36,7 +36,7 @@ function template() {
     .map((title, index) => shape(501035 + (index % 2) * 4070022, 767877 + Math.floor(index / 2) * 2044584, 3908620, 1883987, [para(run(title, ' sz="1000" b="1"')), para('<a:endParaRPr lang="en-US" sz="600"/>', bullet)])))
   return zip([
     ['[Content_Types].xml', packTypes],
-    ['ppt/presentation.xml', '<p:presentation xmlns:r="r"><p:sldIdLst><p:sldId id="256" r:id="rId2"/><p:sldId id="257" r:id="rId3"/></p:sldIdLst></p:presentation>'],
+    ['ppt/presentation.xml', '<p:presentation xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst><p:sldId id="256" r:id="rId2"/><p:sldId id="257" r:id="rId3"/></p:sldIdLst></p:presentation>'],
     ['ppt/_rels/presentation.xml.rels', '<Relationships><Relationship Id="rId2" Type="slide" Target="slides/slide1.xml"/><Relationship Id="rId3" Type="slide" Target="slides/slide2.xml"/></Relationships>'],
     ['ppt/slides/slide1.xml', pulse], ['ppt/slides/slide2.xml', grid],
     ['ppt/media/logo.png', 'not really a png'],
@@ -67,6 +67,22 @@ test('Monthly pack in the team template: page 1 the Performance Pulse, page 2 th
   assert.match(pulse, /<a:normAutofit/, 'shrink on overflow is set on the filled boxes')
   assert.equal(decode('ppt/media/logo.png'), 'not really a png', 'every other part of the template is kept as it is')
   assert.match(decode('docProps/core.xml'), /<dc:creator><\/dc:creator><cp:lastModifiedBy><\/cp:lastModifiedBy><dcterms:modified>2026-11-02T10:00:00Z/, 'the file properties name nobody')
+})
+
+test('PCK-08: pictures and objects linked from outside the file are removed from the pack and named at upload; hyperlinks stay (TC-PCK-06)', async () => {
+  const files = await unzip(template()), encoder = new TextEncoder(), decoder = new TextDecoder(), office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+  files.set('ppt/slides/slide1.xml', encoder.encode(decoder.decode(files.get('ppt/slides/slide1.xml')).replace('</p:spTree>', '<p:pic><p:nvPicPr><p:cNvPr id="90" name="Linked"/></p:nvPicPr><p:blipFill><a:blip r:link="rId9"/></p:blipFill></p:pic></p:spTree>')))
+  files.set('ppt/slides/_rels/slide1.xml.rels', encoder.encode(`<Relationships><Relationship Id="rId9" Type="${office}/image" Target="https://pictures.example.invalid/logo.png" TargetMode="External"/><Relationship Id="rId8" Type="${office}/hyperlink" Target="https://www.example.invalid/" TargetMode="External"/></Relationships>`))
+  files.set('ppt/slideMasters/_rels/slideMaster1.xml.rels', encoder.encode(`<Relationships><Relationship Id='rId7' Type='${office}/oleObject' Target='file:///share/linked.xlsx' TargetMode='External'/></Relationships>`))
+  const linked = zipBytes([...files])
+  const { problems, warnings } = await checkTemplate(linked)
+  assert.deepEqual(problems, [])
+  assert.match(warnings.find((entry) => /outside the file/.test(entry)), /1 linked picture, 1 linked object \(slide 1, slide master\)/)
+  const out = await unzip((await fillTemplate(linked, fill)).bytes)
+  const all = [...out.values()].map((data) => decoder.decode(data)).join('\n')
+  assert.doesNotMatch(all, /pictures\.example\.invalid|linked\.xlsx|name="Linked"/)
+  assert.match(all, /www\.example\.invalid/)
+  assert.ok(!(await checkTemplate(template())).warnings.some((entry) => /outside the file/.test(entry)), 'a template without such links: no warning')
 })
 
 test('template checks and shrink to fit: not a .pptx, a template without the slides, and the scale for long text (TC-PCK-06)', async () => {

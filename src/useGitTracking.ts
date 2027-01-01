@@ -28,6 +28,15 @@ export function useGitTracking(config: GitConfig | null) {
   const scopeKey = config ? `${config.owner}/${config.repo}@${config.branch}` : ''
   const otherWindows = useRef<Record<string, (string | null)[]>>({})
   const channel = useRef<BroadcastChannel | null>(null)
+  // Another repository or branch: nothing known of the one before counts for it.
+  const knownScope = useRef(scopeKey)
+  useEffect(() => {
+    if (knownScope.current === scopeKey) return
+    knownScope.current = scopeKey
+    watch.current = { ...emptyWatch(), busy: watch.current.busy }
+    seenText.current = {}; otherWindows.current = {}; streamsShaRef.current = null
+    setRemote({}); setStreamsSha(null)
+  }, [scopeKey])
   useEffect(() => {
     if (!scopeKey || typeof BroadcastChannel === 'undefined') return
     const opened = new BroadcastChannel('demand-planning-git-saves-v1')

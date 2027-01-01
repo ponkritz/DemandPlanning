@@ -31,3 +31,7 @@ export function applyUpdate(current: AppState, mutator: (draft: AppState) => App
   for (const key of Object.keys(outer)) if (Object.getOwnPropertyDescriptor(next, key)?.get) own(next, key, current[key as Large])
   return next
 }
+
+// CON-265: the parts Save to Git writes (planningData in gitStorage.ts); true when a change altered one of them.
+const planningKeys = ['baselineRules', 'releaseScopes', 'resourceProfiles', 'capacitySettings', 'setupLinks', 'tableDefaults', 'releaseSourceSettings'] as const satisfies readonly (keyof AppState)[]
+export const changesPlanning = (before: AppState, after: AppState) => planningKeys.some((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))

@@ -1,19 +1,20 @@
 import type { AzureWorkItem } from './domain'
 import { utcMonthLabel, utcToday } from './businessTime.ts'
-import { featureDoD, fillTitle, missingValues, reviewStoryTitle, titleValues, fieldPlaceholders, type TitleField } from './featureSetup.ts'
+import { fillTitle, missingValues, reviewStoryTitle, titleValues, fieldPlaceholders, type TitleField } from './featureSetup.ts'
 import { isTimeWritingStory, planMonthStory, timeWritingMonth } from './azureInsights.ts'
-import { actualsLockedMessage, commentText, editLocks, editProblem, editableText, isAdhocTask, monthHoursLock, withAdhocTag, type EditLockRules, type WorkItemEdit } from './workItemEdit.ts'
+import { actualsLockedMessage, commentText, editLocks, editProblem, editableText, isAdhocTask, monthHoursLock, splitDoD, withAdhocTag, type EditLockRules, type WorkItemEdit } from './workItemEdit.ts'
 import { appLockRules } from './planningLock.ts'
 export type { EditLockRules } from './workItemEdit.ts'
 
 export * from './azureClient.ts'
 export * from './azureRead.ts'
-import { conflictMessage, featureFieldsProblem, isAssignee, requestAzure, storyFieldsProblem, validHours, type AzureConfig, type AzureRequest, type AzureTransport, type FeatureInput, type StoryFields } from './azureClient.ts'
+import { isFinishedState } from './workStates.ts'
+import { collectionUrl, conflictMessage, featureFieldsProblem, isAssignee, readAllUpdates, requestAzure, staleMessage, storyFieldsProblem, validHours, type AzureConfig, type AzureRequest, type AzureTransport, type FeatureInput, type StoryFields } from './azureClient.ts'
 import { todaysIterationPairs, writableSprint, betweenSuffix, identityName, literal, mapAzureWorkItem, mergeAzureWorkItems, readAzureIterations, type AzureIteration, type RawItem } from './azureRead.ts'
+import { isGoneState, isOpenState } from './workStates.ts'
 import { dayText } from './dpMilestoneSprints.ts'
 // The Feature DoD (Definition of Done) is mandatory. It opens the Feature's Description as "Feature DoD: …", where
 // Backlog Health looks for it; these are the defaults per release classification.
-export { featureDoD }
 // BKL-51: the field is labelled "Acceptance Criteria (Feature DoD)"; the Description keeps "Feature DoD: …" (read back by
 // splitDoD, hasFeatureDoD and Backlog Health), so Features written before and after the rename read the same.
 export const missingDoDMessage = 'Enter the Acceptance Criteria (Feature DoD): a Feature is not created without it.'
@@ -26,7 +27,8 @@ export function withFeatureDoD(dod: string, description = '', releaseClassificat
   const classification = releaseClassification === undefined ? '' : `Release Classification : ${releaseClassification.trim()}`.trimEnd()
   return [`Feature DoD: ${value}`, classification, ...lines.map((line) => line.trim()), description.trim()].filter(Boolean).join('\n\n')
 }
-const hasFeatureDoD = (description: string) => /\bDoD\b\s*:?\s*[^\s:]/i.test(description.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' '))
+// The same rule as the form that reads it back (splitDoD): the first paragraph is “Feature DoD: …” with a text.
+const hasFeatureDoD = (description: string) => Boolean(splitDoD(editableText(description)).dod)
 
 export async function createAzureFeature(config: AzureConfig, pat: string, feature: FeatureInput, transport: AzureTransport = requestAzure): Promise<AzureWorkItem> {
   if (!pat.trim()) throw new Error('Enter a Work Items (Read & Write) PAT.')
@@ -40,6 +42,7 @@ export async function createAzureFeature(config: AzureConfig, pat: string, featu
   const parentResponse = await transport({ ...config, pat, operation: 'items', ids: [feature.parentId] }) as { value: RawItem[] }
   const parent = parentResponse.value?.find((item) => item.id === feature.parentId)
   if (!parent || parent.fields['System.WorkItemType'] !== 'Epic') throw new Error('The selected parent is not an accessible Epic. Refresh and select an Epic.')
+  if (isGoneState(String(parent.fields['System.State'] ?? ''))) throw new Error(`Epic #${feature.parentId} is ${String(parent.fields['System.State'])}. Nothing was created under it.`)
   const parentProject = parent.fields['System.TeamProject']
   if (typeof parentProject === 'string' && parentProject.toLowerCase() !== config.project.toLowerCase()) throw new Error('The parent Epic belongs to a different project.')
   const areaPath = feature.areaPath?.trim() || parent.fields['System.AreaPath']
@@ -76,11 +79,30 @@ export async function createAzureFeature(config: AzureConfig, pat: string, featu
 
 const hasAdhocTag = (tags: string) => tags.split(';').some((tag) => tag.trim().toLowerCase() === 'ad-hoc')
 
+// What the person saw when they chose the change (the item on the page). A write reads the item again first and is
+// refused when what it changes is no longer as seen: someone else's newer change is never overwritten.
+export type SeenHours = Pick<AzureWorkItem, 'originalEstimate' | 'completedWork'>
+export type SeenItem = Pick<AzureWorkItem, 'state' | 'iterationPath' | 'parentId'>
+const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+// '' when the change may be written: hours that differ from those seen (and from the new value) are someone else's.
+export function hoursChangedSince(seen: SeenHours, now: SeenHours, change: { plan?: number; actual?: number }) {
+  const moved = (before: number | undefined, current: number | undefined, wanted: number | undefined) => wanted != null && current !== wanted && (before ?? 0) !== (current ?? 0)
+  return [moved(seen.originalEstimate, now.originalEstimate, change.plan) ? `${now.originalEstimate ?? 0} h Original Estimate` : '', moved(seen.completedWork, now.completedWork, change.actual) ? `${now.completedWork ?? 0} h Completed Work` : ''].filter(Boolean).join(', ')
+}
+// A State change needs the State seen. A move needs the item where it was seen: same iteration, same parent, still open.
+export function itemChangedSince(seen: SeenItem, now: SeenItem, change: { state?: string; iterationPath?: string }) {
+  if (change.state && !sameText(seen.state, now.state)) return now.state
+  if (!change.iterationPath) return ''
+  if (isOpenState(seen.state) && !isOpenState(now.state)) return now.state
+  if (!sameText(seen.iterationPath, now.iterationPath)) return `in ${now.iterationPath}`
+  return seen.parentId !== now.parentId ? now.parentId == null ? 'without a parent' : `under #${now.parentId}` : ''
+}
+
 /** Updates only the two Azure scheduling fields on a selected-month Task. */
 // MON-25 (Changed 12 Dec 2026): the month locks are checked here, on the Task as it is now, by the Edit form's check
 // (monthHoursLock) with the app's lock settings at the moment of the write — every caller (Time Writing, Close, the
 // Task creation paths) is refused alike; rules other than the app's only in tests.
-export async function updateAzureTimeWritingEffort(config: AzureConfig, pat: string, workItemId: number, planHours: number | undefined, actualHours: number | undefined, markAdhoc = false, transport: AzureTransport = requestAzure, rules: EditLockRules = appLockRules): Promise<AzureWorkItem> {
+export async function updateAzureTimeWritingEffort(config: AzureConfig, pat: string, workItemId: number, planHours: number | undefined, actualHours: number | undefined, markAdhoc = false, transport: AzureTransport = requestAzure, rules: EditLockRules = appLockRules, seen?: SeenHours): Promise<AzureWorkItem> {
   if (!pat.trim()) throw new Error('Select a PAT profile with Work Items (Read & Write) before saving Plan or Actual.')
   if (!Number.isSafeInteger(workItemId) || workItemId < 1 || (planHours == null && actualHours == null) || (planHours != null && !validHours(planHours)) || (actualHours != null && !validHours(actualHours))) throw new Error('Original Estimate and Completed Work must be numbers from 0 to 1,000,000 hours.')
   const source = await transport({ ...config, pat, operation: 'items', ids: [workItemId] }) as { value?: RawItem[] }
@@ -88,10 +110,15 @@ export async function updateAzureTimeWritingEffort(config: AzureConfig, pat: str
   // Only a Task whose title starts or ends with a month and year (any delimiter, any parent story name) can be edited here.
   if (!raw || raw.fields['System.WorkItemType'] !== 'Task' || !timeWritingMonth(String(raw.fields['System.Title'] ?? ''))) throw new Error('Only a month-named Time Writing Task can be updated from Monthly effort.')
   const existingTags = typeof raw.fields['System.Tags'] === 'string' ? raw.fields['System.Tags'] : ''
-  const lock = monthHoursLock(mapAzureWorkItem(raw, config), timeWritingMonth(String(raw.fields['System.Title'] ?? ''))!, { originalEstimate: planHours, completedWork: actualHours }, rules)
+  const held = mapAzureWorkItem(raw, config)
+  // ACT-18: a closed (or removed) month Task is read-only, whichever page writes.
+  if (!isOpenState(held.state)) throw new Error(`#${workItemId} is ${held.state}: its hours are read-only. Nothing was saved.`)
+  const newer = seen ? hoursChangedSince(seen, held, { plan: planHours, actual: actualHours }) : ''
+  if (newer) throw new Error(staleMessage(workItemId, newer))
+  const lock = monthHoursLock(held, timeWritingMonth(String(raw.fields['System.Title'] ?? ''))!, { originalEstimate: planHours, completedWork: actualHours }, rules)
   if (lock.problem) throw new Error(lock.problem)
   const tags = lock.tags ?? (markAdhoc && !isAdhocTask(existingTags) ? withAdhocTag(existingTags) : undefined)
-  const response = await transport({ ...config, pat, operation: 'update-time-writing-effort', workItemId, planHours, actualHours, tags }) as RawItem
+  const response = await transport({ ...config, pat, operation: 'update-time-writing-effort', workItemId, rev: raw.rev, planHours, actualHours, tags }) as RawItem
   if (response.id !== workItemId) throw new Error('Azure DevOps returned an unexpected work item after saving effort.')
   const updated = mapAzureWorkItem(response, config)
   if ((planHours != null && updated.originalEstimate !== planHours) || (actualHours != null && updated.completedWork !== actualHours) || (tags && !updated.tags.split(';').some(tag => tag.trim().toLowerCase() === 'ad-hoc'))) throw new Error('Azure DevOps did not confirm the saved fields. Refresh before retrying.')
@@ -284,11 +311,11 @@ export async function sprintRecheck(config: AzureConfig, pat: string, sprintPath
   const { ok, now } = writableSprint(await readAzureIterations(config, pat, transport), sprintPath, undefined, date)
   return ok ? '' : `Nothing was written: ${sprintPath} is no longer today’s or a future Sprint (${now ? `the Sprint now in use is ${now.pi.name} › ${now.sprint.name}${betweenSuffix(now)}` : 'no Sprint is in use now'}). Open it again and review it.`
 }
-// A Sprint found is kept for 10 minutes per connection and day (a month Task per month reads the iterations once), the
+// A Sprint found is kept for 10 minutes per server, project, team and day (a month Task per month reads the iterations once), the
 // last ended Sprint with its note (NAV-59); the project root is not kept.
 const placeCache = new WeakMap<AzureTransport, Map<string, TimeWritingPlace & { at: number }>>()
 export async function timeWritingPlace(config: AzureConfig, pat: string, transport: AzureTransport = requestAzure, date = new Date()): Promise<TimeWritingPlace> {
-  const key = `${config.organization}/${config.project}/${utcToday(date)}`.toLowerCase()
+  const key = `${collectionUrl(config)}/${config.project}/${config.team ?? ''}/${utcToday(date)}`.toLowerCase()
   const cached = placeCache.get(transport)?.get(key)
   if (cached && Date.now() - cached.at < 10 * 60_000) return { path: cached.path, ...(cached.note ? { note: cached.note } : {}) }
   try {
@@ -319,7 +346,7 @@ export type MonthTaskResult = { status: 'exists' | 'created'; task: AzureWorkIte
 export async function ensureMonthTask(config: AzureConfig, pat: string, featureId: number, assignee: string, monthLabel = utcMonthLabel(), transport: AzureTransport = requestAzure, adhoc = false, defaultHours?: number, rules: EditLockRules = appLockRules, completedWork?: number): Promise<MonthTaskResult> {
   if (!pat.trim()) throw new Error('Enter a Work Items (Read & Write) PAT.')
   const email = assignee.trim().toLowerCase()
-  if (!isAssignee(email)) throw new Error('Choose who the month Task is assigned to (an email), or set your Azure DevOps email (Feature creator email on the Time Writing connection).')
+  if (!isAssignee(email)) throw new Error('Choose who the month Task is assigned to (an email), or set your work email in My settings.')
   const source = await transport({ ...config, pat, operation: 'items', ids: [featureId] }) as { value?: RawItem[] }
   const raw = source.value?.find((item) => item.id === featureId)
   if (!raw || raw.fields['System.WorkItemType'] !== 'Feature') throw new Error(`#${featureId} is not an accessible Feature.`)
@@ -342,7 +369,7 @@ export async function ensureMonthTask(config: AzureConfig, pat: string, featureI
     // no Assigned To is given the person. Another person's story is never reassigned (ATM-23).
     if (!story.assignedToEmail) { story = await assignStory(config, pat, story.id, email, transport); storyAssigned = true }
   } else { story = await createChildItem(config, pat, feature, 'User Story', storyTitle, place.path, email, transport); storyCreated = true }
-  const task = await newMonthTask(config, pat, story, taskTitle, place.path, email, transport, adhoc || planLockedFor(monthLabel, rules), { originalEstimate: defaultHours, completedWork }, monthLabel, rules)
+  const task = await withStory(storyCreated || storyAssigned ? story : undefined, () => newMonthTask(config, pat, story, taskTitle, place.path, email, transport, adhoc || planLockedFor(monthLabel, rules), { originalEstimate: defaultHours, completedWork }, monthLabel, rules))
   return { status: 'created', task, story, storyCreated, storyAssigned, ...(place.note ? { iterationNote: place.note } : {}) }
 }
 
@@ -432,10 +459,10 @@ export function timeWritingTitlesSuspect(featureTitle: string, stories: TitleSto
   })
 }
 
-// The Feature's earlier titles, read from its Azure DevOps updates (one read: the first 200 updates).
+// The Feature's earlier titles, read from its Azure DevOps updates (200 a page).
 export async function readFormerTitles(config: AzureConfig, pat: string, featureId: number, current: string, transport: AzureTransport = requestAzure) {
-  const page = await transport({ ...config, pat, operation: 'updates', workItemId: featureId }) as { value?: { fields?: Record<string, { oldValue?: unknown; newValue?: unknown }> }[] }
-  return formerTitlesFromUpdates(Array.isArray(page?.value) ? page.value : [], current)
+  const updates = await readAllUpdates<{ fields?: Record<string, { oldValue?: unknown; newValue?: unknown }> }>((skip) => transport({ ...config, pat, operation: 'updates', workItemId: featureId, ...(skip ? { skip } : {}) }))
+  return formerTitlesFromUpdates(updates ?? [], current)
 }
 
 // BKL-36: checks a Feature's Time Writing stories and month Tasks against its title now (re-read from Azure DevOps) and
@@ -467,16 +494,22 @@ export async function renameAtCurrentRevision(config: AzureConfig, pat: string, 
 }
 
 // A change by the app itself (not a person's edit form), at the work item's current revision.
-async function editAtCurrentRevision(config: AzureConfig, pat: string, workItemId: number, change: WorkItemEdit, transport: AzureTransport) {
+async function editAtCurrentRevision(config: AzureConfig, pat: string, workItemId: number, change: WorkItemEdit, transport: AzureTransport, refuse?: (item: RawItem) => string) {
   const read = await transport({ ...config, pat, operation: 'items', ids: [workItemId] }) as { value?: RawItem[] }
-  const rev = read.value?.find((item) => item.id === workItemId)?.rev
-  if (typeof rev !== 'number') throw new Error(`#${workItemId} could not be read to update it.`)
+  const raw = read.value?.find((item) => item.id === workItemId), rev = raw?.rev
+  if (!raw || typeof rev !== 'number') throw new Error(`#${workItemId} could not be read to update it.`)
+  const problem = refuse?.(raw)
+  if (problem) throw new Error(problem)
   return editWorkItem(config, pat, workItemId, rev, change, { planningLocked: () => false, actualsLocked: () => false }, transport)
 }
 
-// Assigned To of an unassigned Time Writing story, at its current revision (a change in between is refused).
+// Assigned To of an unassigned Time Writing story, at its current revision (a change in between is refused). KB-408: the
+// new read must still show nobody, else someone claimed the story since the page read it; theirs is never taken.
 function assignStory(config: AzureConfig, pat: string, storyId: number, email: string, transport: AzureTransport) {
-  return editAtCurrentRevision(config, pat, storyId, { assignedTo: email }, transport)
+  return editAtCurrentRevision(config, pat, storyId, { assignedTo: email }, transport, (raw) => {
+    const now = mapAzureWorkItem(raw, config)
+    return now.assignedToEmail && now.assignedToEmail !== email ? `#${storyId} was assigned to ${now.assignedTo || 'someone else'} meanwhile; not changed. Refresh and try again.` : ''
+  })
 }
 
 // BKL-32: the month Tasks of a new Feature after its first month, one per month up to the Target date, each by the one
@@ -567,7 +600,7 @@ export async function ensureAbsenceStoryMonthTask(config: AzureConfig, pat: stri
   if (refused) throw new Error(refused)
   const place = await timeWritingPlace(config, pat, transport)
   const story = await createChildItem(config, pat, feature, 'User Story', storyTitle.trim(), place.path, email, transport)
-  const task = await newMonthTask(config, pat, story, `${monthLabel} | ${storyTitle.trim()}`, place.path, email, transport, adhoc || planLockedFor(monthLabel, rules), hours, monthLabel, rules)
+  const task = await withStory(story, () => newMonthTask(config, pat, story, `${monthLabel} | ${storyTitle.trim()}`, place.path, email, transport, adhoc || planLockedFor(monthLabel, rules), hours, monthLabel, rules))
   return { status: 'created', task, story, storyCreated: true, ...(place.note ? { iterationNote: place.note } : {}) }
 }
 
@@ -593,6 +626,15 @@ async function newMonthTask(config: AzureConfig, pat: string, story: AzureWorkIt
   catch (failure) { throw new HierarchyCreationError(failure instanceof Error ? failure.message : 'The hours could not be saved.', [task]) }
 }
 
+// BKL-28: a story made just before its month Task failed is named by the error too, so no page loses it.
+async function withStory(story: AzureWorkItem | undefined, make: () => Promise<AzureWorkItem>) {
+  try { return await make() }
+  catch (failure) {
+    if (!story) throw failure
+    throw new HierarchyCreationError(failure instanceof Error ? failure.message : 'The month Task could not be added.', [story, ...(failure instanceof HierarchyCreationError ? failure.createdItems : [])])
+  }
+}
+
 // hours (MON-26, Tasks only): Original Estimate and Completed Work written in the create request and verified on the read-back.
 async function createChildItem(config: AzureConfig, pat: string, parent: AzureWorkItem, type: 'User Story' | 'Task', title: string, iterationPath: string, assignedTo: string, transport: AzureTransport, adhoc = false, hours: { originalEstimate?: number; completedWork?: number } = {}) {
   if (!isAssignee(assignedTo)) throw new Error(`Choose who the ${type} is assigned to (an email). Nothing was created.`)
@@ -606,7 +648,7 @@ async function createChildItem(config: AzureConfig, pat: string, parent: AzureWo
   const raw = read.value?.find((item) => item.id === response.id)
   if (!raw) throw new Error(`${type} #${response.id} was created but could not be read back.`)
   const item = mapAzureWorkItem(raw, config)
-  if (item.parentId !== parent.id || item.workItemType !== type || item.title.trim() !== title || (task && adhoc && !hasAdhocTag(item.tags)) || (task && hours.originalEstimate != null && item.originalEstimate !== hours.originalEstimate) || (task && hours.completedWork != null && item.completedWork !== hours.completedWork)) throw new Error(`${type} #${response.id} was created but does not match what was requested (title, parent, ad-hoc tag or hours). Check it in Azure DevOps before retrying.`)
+  if (item.parentId !== parent.id || item.workItemType !== type || item.title.trim() !== title || item.areaPath !== parent.areaPath || (iterationPath && item.iterationPath !== iterationPath) || (task && adhoc && !hasAdhocTag(item.tags)) || (task && hours.originalEstimate != null && item.originalEstimate !== hours.originalEstimate) || (task && hours.completedWork != null && item.completedWork !== hours.completedWork)) throw new Error(`${type} #${response.id} was created but does not match what was requested (title, parent, ad-hoc tag or hours). Check it in Azure DevOps before retrying.`)
   return item
 }
 
@@ -656,11 +698,13 @@ export async function completeFeatureFromSetup(config: AzureConfig, pat: string,
     // BKL-28: the Time Writing story and the month Task by the one rule of every page; only the setup's default hours.
     const month = await ensureMonthTask(config, pat, feature.id, owner, monthLabel, transport, adhoc, setup.task.originalEstimate)
     items.push(month.story)
-    const task = month.task
+    // The month Task found without any hours (its default could not be written when it was made) gets the default now.
+    const { originalEstimate } = setup.task, bare = month.status === 'exists' && month.task.originalEstimate == null && month.task.completedWork == null
+    const task = bare && originalEstimate != null && !adhoc && !planLockedFor(monthLabel, appLockRules) && !isFinishedState(month.task.state) ? await updateAzureTimeWritingEffort(config, pat, month.task.id, originalEstimate, undefined, false, transport) : month.task
     items.push(task)
     return { feature, items, ...(month.iterationNote ? { iterationNote: month.iterationNote } : {}) }
   } catch (failure) {
-    throw new HierarchyCreationError(failure instanceof Error ? failure.message : 'Unable to complete the Feature children.', items)
+    throw new HierarchyCreationError(failure instanceof Error ? failure.message : 'Unable to complete the Feature children.', failure instanceof HierarchyCreationError ? mergeAzureWorkItems(items, failure.createdItems) : items)
   }
 }
 
@@ -750,15 +794,22 @@ export async function readAzureWorkItems(config: AzureConfig, pat: string, ids: 
   return items
 }
 
-// Changes a work item's state and/or iteration path, then reads it back and checks the change landed.
-export async function updateAzureWorkItem(config: AzureConfig, pat: string, workItemId: number, update: { state?: string; iterationPath?: string }, transport: AzureTransport = requestAzure): Promise<AzureWorkItem> {
+// Changes a work item's state and/or iteration path, then reads it back and checks the change landed. The item is read
+// first: the write carries that revision, and is refused when the item is no longer as seen (itemChangedSince). An item
+// someone already set to the State wanted is returned as it is: nothing to write.
+export async function updateAzureWorkItem(config: AzureConfig, pat: string, workItemId: number, update: { state?: string; iterationPath?: string }, transport: AzureTransport = requestAzure, seen?: SeenItem): Promise<AzureWorkItem> {
   if (!pat.trim()) throw new Error('Enter a Work Items (Read & Write) PAT.')
   if (!Number.isSafeInteger(workItemId) || workItemId < 1) throw new Error('Invalid work item.')
   const state = update.state?.trim(), iterationPath = update.iterationPath?.trim()
   if (!state && !iterationPath) throw new Error('Nothing to change.')
   if (state != null && (state.length > 64 || !/^[\p{L}\p{N} _-]+$/u.test(state))) throw new Error('Invalid state.')
   if (iterationPath != null && (iterationPath.length > 4096 || /\p{Cc}/u.test(iterationPath))) throw new Error('Invalid iteration path.')
-  await transport({ ...config, pat, operation: 'update-work-item', workItemId, ...(state ? { state } : {}), ...(iterationPath ? { iterationPath } : {}) })
+  const before = (await transport({ ...config, pat, operation: 'items', ids: [workItemId] }) as { value?: RawItem[] }).value?.find((item) => item.id === workItemId)
+  if (!before) throw new Error(`#${workItemId} could not be read. Nothing was changed.`)
+  const now = mapAzureWorkItem(before, config), changed = seen ? itemChangedSince(seen, now, { state, iterationPath }) : ''
+  if (changed && state && !iterationPath && sameText(now.state, state)) return now
+  if (changed) throw new Error(staleMessage(workItemId, changed))
+  await transport({ ...config, pat, operation: 'update-work-item', workItemId, rev: before.rev, ...(state ? { state } : {}), ...(iterationPath ? { iterationPath } : {}) })
   const read = await transport({ ...config, pat, operation: 'items', ids: [workItemId] }) as { value?: RawItem[] }
   const raw = read.value?.find((item) => item.id === workItemId)
   if (!raw) throw new Error(`#${workItemId} was updated but could not be read back. Check it in Azure DevOps.`)
@@ -820,16 +871,21 @@ export async function readWorkItemForEdit(config: AzureConfig, pat: string, work
   const text = (name: string) => typeof raw.fields[name] === 'string' ? raw.fields[name] as string : ''
   const number = (name: string) => typeof raw.fields[name] === 'number' ? raw.fields[name] as number : undefined
   return { item: mapAzureWorkItem(raw, config), rev: raw.rev!, description: editableText(text('System.Description')), acceptanceCriteria: editableText(text('Microsoft.VSTS.Common.AcceptanceCriteria')),
-    priority: number('Microsoft.VSTS.Common.Priority'), risk: text('Microsoft.VSTS.Common.Risk'), valueArea: text('Microsoft.VSTS.Common.ValueArea') }
+    priority: number('Microsoft.VSTS.Common.Priority'), risk: text('Microsoft.VSTS.Common.Risk'), valueArea: text('Microsoft.VSTS.Common.ValueArea'),
+    // The Description has formatting (bold, lists, links) that saving it as text removes.
+    formatted: /<(?!\/?(?:div|p|br|span)\b)[a-z]/i.test(text('System.Description')) }
 }
 // PIR-34: authorEmail — the author's unique name when it is an email (to match the viewer for Edit review…); date is the
 // comment's createdDate (an edit in Azure DevOps keeps it), edited — the comment was changed after it was written;
 // updated (PIR-38) — its modifiedDate when it was edited.
 export interface WorkItemComment { id: number; text: string; author: string; date: string; authorEmail?: string; edited?: boolean; updated?: string }
 // PIR-38: the date a review shows — when it was last updated (its
-// modifiedDate after an edit, Edit review… or a bulk replace), else when it was written. Which review counts for a PI
-// still goes by the date it was written.
+// modifiedDate after an edit, Edit review… or a bulk replace), else when it was written. The same date decides which
+// review is the latest (newestShown, PIR-07).
 export const shownDateOf = (comment: Pick<WorkItemComment, 'date' | 'updated'>) => comment.updated || comment.date
+// PIR-07: the one order of the reviews — the newest shown date first (an edited review by its edit), then the higher ID.
+const shownTime = (comment: Pick<WorkItemComment, 'date' | 'updated'>) => { const value = Date.parse(shownDateOf(comment)); return Number.isFinite(value) ? value : -Infinity }
+export const newestShown = <T extends Pick<WorkItemComment, 'id' | 'date' | 'updated'>>(comments: readonly T[]): T[] => [...comments].sort((a, b) => { const x = shownTime(a), y = shownTime(b); return x === y ? b.id - a.id : y > x ? 1 : -1 })
 const emailOf = (value: unknown) => { const name = value && typeof value === 'object' && 'uniqueName' in value ? String((value as { uniqueName: unknown }).uniqueName ?? '').trim().toLowerCase() : ''; return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(name) ? name : '' }
 // BKL-20, PIR-05: the whole Discussion, newest first, as plain text (commentText): every page, following the
 // continuationToken Azure DevOps returns (DSK-11), up to `limit` comments (1,000); deleted comments are left out.
@@ -838,12 +894,12 @@ export const maxDiscussionComments = 1000
 type RawComment = { id?: unknown; text?: unknown; createdBy?: unknown; createdDate?: unknown; modifiedDate?: unknown; isDeleted?: unknown }
 export async function readDiscussion(config: AzureConfig, pat: string, workItemId: number, transport: AzureTransport = requestAzure, limit = maxDiscussionComments): Promise<{ comments: WorkItemComment[]; capped: boolean }> {
   const comments: WorkItemComment[] = [], seen = new Set<string>()
-  let token = '', read = 0
+  let token = '', read = 0, cut = false
   for (;;) {
     const page = await transport({ ...config, pat, operation: 'comments', workItemId, ...(token ? { continuationToken: token } : {}) }) as { comments?: RawComment[]; continuationToken?: unknown }
     if (!Array.isArray(page.comments)) throw new Error('Azure DevOps did not return the Discussion.')
     for (const comment of page.comments) {
-      if (read >= limit) break
+      if (read >= limit) { cut = true; break }
       read += 1
       if (comment.isDeleted === true || typeof comment.id !== 'number') continue
       const date = typeof comment.createdDate === 'string' ? comment.createdDate : '', authorEmail = emailOf(comment.createdBy)
@@ -852,7 +908,7 @@ export async function readDiscussion(config: AzureConfig, pat: string, workItemI
     }
     const next = typeof page.continuationToken === 'string' ? page.continuationToken : ''
     // A token seen before would read the same pages again: stop there.
-    if (!next || seen.has(next) || !page.comments.length) return { comments: newestFirst(comments), capped: false }
+    if (!next || seen.has(next) || !page.comments.length) return { comments: newestFirst(comments), capped: cut }
     if (read >= limit) return { comments: newestFirst(comments), capped: true }
     seen.add(next); token = next
   }

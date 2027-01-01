@@ -28,6 +28,9 @@ export interface StreamEditor { why: string; entries: CustomStreamEntry[]; add: 
 // server, project and query, shared like every stream connection); copySource returns what was done.
 export interface DuplicateHooks { epicsOf: (stream: StreamDef) => number[]; sourceText: (stream: StreamDef, name: string) => string; copySource: (stream: StreamDef, name: string) => Promise<string> }
 
+// SMP-08: what a change of the streams means while the synthetic sample is loaded.
+const sampleOnly = 'kept in the synthetic sample only, until you leave it: nothing is saved to Git.'
+
 export function useStreamEditor({ git, canManageStreams, isSample, taken = [], items = [], hooks }: { git?: GitStorage; canManageStreams: boolean; isSample: boolean; taken?: TakenName[]; items?: AzureWorkItem[]; hooks?: DuplicateHooks }): StreamEditor {
   const store = useCustomStreamsStore()
   const readOnly = useContext(ReadOnlyContext)
@@ -41,10 +44,13 @@ export function useStreamEditor({ git, canManageStreams, isSample, taken = [], i
   // Fail closed (CON-101, CON-102): the reason the viewer cannot add, change or remove a stream, '' when they can.
   const why = !canManageStreams ? writeBlockedReason(readOnly, ['streams.manage'], 'in the shared stream mapping')
     : !store ? 'Adding streams is not available here.'
+      : store.sample ? ''
       : isSample ? 'Synthetic sample data is loaded: added streams are not saved to Git.'
         : !git?.connected ? 'Connect Git storage (My settings → Connections): added streams are kept in the shared setup in Git.'
           : git.readOnly ? 'Your Git token is read-only: added streams are saved to the shared setup in Git.'
             : !store.loaded ? (store.error ? `${customStreamsFile} could not be read: ${store.error}` : `Reading ${customStreamsFile} from Git…`) : ''
+  // A save refused because the file changed in Git: read it again here; what was typed stays.
+  const reloadError = /Reload it/.test(error) && store ? <> <button type="button" className="text-button" disabled={busy} onClick={() => { setBusy(true); void store.reload().then(() => setError('')).finally(() => setBusy(false)) }}>↻ Reload added streams</button></> : null
   const open = (entry?: CustomStreamEntry) => { setError(''); setEditing(entry ? { name: entry.name, draft: draftOf(entry) } : { draft: blank }) }
   const option = editing ? ruleOptions.find((rule) => rule.key === editing.draft.rule) : undefined
   const setDraft = (patch: Partial<Draft>) => setEditing((current) => current ? { ...current, draft: { ...current.draft, ...patch } } : current)
@@ -66,7 +72,7 @@ export function useStreamEditor({ git, canManageStreams, isSample, taken = [], i
     setBusy(true); setError('')
     try {
       await store.save(next, message)
-      recordJob('custom-streams', message, { text: `${message} — saved to ${customStreamsFile} in Git; everyone gets it at their next start.${editing.name ? '' : ` Map a ${chosen?.source === 'windchill' ? 'Windchill export' : 'connection'} named “${entry.name}” to fill its Release page.`}` })
+      recordJob('custom-streams', message, { text: `${message} — ${store.sample ? sampleOnly : `saved to ${customStreamsFile} in Git; everyone gets it at their next start.`}${editing.name ? '' : ` Map a ${chosen?.source === 'windchill' ? 'Windchill export' : 'connection'} named “${entry.name}” to fill its Release page.`}` })
       setEditing(null)
     } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) }
     finally { setBusy(false) }
@@ -96,7 +102,7 @@ export function useStreamEditor({ git, canManageStreams, isSample, taken = [], i
     setDuplicating(null)
     try {
       const copied = hooks ? await hooks.copySource(stream, entry.name) : ''
-      recordJob('custom-streams', message, { text: `${message} — saved to ${customStreamsFile} in Git. ${copied} Both streams read the same data until you change the sources of “${entry.name}”.` })
+      recordJob('custom-streams', message, { text: `${message} — ${store.sample ? sampleOnly : `saved to ${customStreamsFile} in Git.`} ${copied} Both streams read the same data until you change the sources of “${entry.name}”.` })
     } catch (failure) {
       recordJob('custom-streams', message, { failed: true, text: `${message} — the stream is saved to ${customStreamsFile} in Git, but its source was not copied: ${failure instanceof Error ? failure.message : String(failure)} Use Add query on its row.` })
     } finally { setBusy(false) }
@@ -109,7 +115,7 @@ export function useStreamEditor({ git, canManageStreams, isSample, taken = [], i
     {store?.error && <Notice tone="warning">{customStreamsFile} could not be read from Git: {store.error} The added streams last read here are used.</Notice>}
     {(store?.refused.length ?? 0) > 0 && <Notice tone="warning">Not used — {customStreamsFile} in Git: {store!.refused.map((entry) => `${entry.name}: ${entry.reason}`).join(' · ')}</Notice>}
     {/* STR-13: an added stream saved under what is now the shown name of a built-in stream keeps working; two streams then read alike. */}
-    {entries.filter((entry) => shownNameOwner(entry.name)).map((entry) => <Notice key={entry.name} tone="warning">The added stream “{entry.name}” has the name the built-in stream {shownNameOwner(entry.name)} is now shown under ({streamLabel(shownNameOwner(entry.name)!)}). Both keep working; rename the added stream (Edit) so the two can be told apart — its connection and data stay with it.</Notice>)}
+    {entries.filter((entry) => shownNameOwner(entry.name)).map((entry) => <Notice key={entry.name} tone="warning">“{entry.name}” has the same name as the built-in stream {shownNameOwner(entry.name)} ({streamLabel(shownNameOwner(entry.name)!)}). Both work. Rename the added stream (Edit) to tell them apart; its data stays.</Notice>)}
   </>
 
   const dialogs = <>
@@ -134,8 +140,8 @@ export function useStreamEditor({ git, canManageStreams, isSample, taken = [], i
           {option?.epics && <label>Other Epic IDs<input aria-label="Other Epic IDs" value={editing.draft.otherEpics} onChange={(event) => setDraft({ otherEpics: event.target.value })} placeholder="e.g. 12345, 67890" /></label>}
           <label>Earlier names<input aria-label="Earlier names" value={editing.draft.aliases} onChange={(event) => setDraft({ aliases: event.target.value })} placeholder="e.g. Labelling, LBL" /></label>
         </details>
-        {error && <Notice tone="error">{error}</Notice>}
-        <div className="modal-actions"><button type="button" className="ghost" disabled={busy} onClick={() => setEditing(null)}>Cancel</button><button className="primary" disabled={busy || Boolean(why)}>{busy ? 'Saving to Git…' : editing.name ? 'Save to Git' : 'Add stream'}</button></div>
+        {error && <Notice tone="error">{error}{reloadError}</Notice>}
+        <div className="modal-actions"><button type="button" className="ghost" disabled={busy} onClick={() => setEditing(null)}>Cancel</button><button className="primary" disabled={busy || Boolean(why)}>{busy ? 'Saving to Git…' : editing.name ? store?.sample ? 'Save' : 'Save to Git' : 'Add stream'}</button></div>
       </form>
     </Modal>}
     {duplicating && <Modal title={`Duplicate stream ${labelOf(duplicating.stream)}`} eyebrow="SETTINGS · STREAMS" onClose={() => { if (!busy) setDuplicating(null) }}>
@@ -148,11 +154,11 @@ export function useStreamEditor({ git, canManageStreams, isSample, taken = [], i
           {copyOption?.source === 'azure' && <li>Feature matching: {copyRule?.fuzzy ? 'Fuzzy (percentage)' : 'Exact'}.</li>}
           <li>Epics to match Features in: {copyRule?.epics?.length ? copyRule.epics.map((id) => `#${id}`).join(', ') : 'Whole board'}.</li>
           <li>Source: {hooks?.sourceText(duplicating.stream, duplicating.name.trim() || '…') ?? '—'}</li>
-          <li>Its Release page under Release Details (for a copy of Digital Platform with its milestone columns and the Formula columns of its tables) and its line in Pulse Check, as every stream. It is offered in the Monthly pack and PI Review Meeting setup: tick it there to count it.</li>
+          <li>Its Release page and its line in Pulse Check. Tick it in the Monthly pack and PI Review Meeting setup to count it there.</li>
         </ul>
-        <p className="muted">Not copied: the earlier names (they stay with {labelOf(duplicating.stream)}), further sources, and the columns each person chose to show (kept in their browser). From now on the two streams are set up apart: a change to the copy never changes {labelOf(duplicating.stream)}.</p>
+        <p className="muted">Not copied: earlier names, further sources and personal column choices. The two streams are independent from now on.</p>
         <Notice tone="warning">Both streams read the same data, so Pulse Check, the Monthly pack and the PI deck count these releases twice until you change the new stream's sources.</Notice>
-        {error && <Notice tone="error">{error}</Notice>}
+        {error && <Notice tone="error">{error}{reloadError}</Notice>}
         <div className="modal-actions"><button type="button" className="ghost" disabled={busy} onClick={() => setDuplicating(null)}>Cancel</button><button className="primary" disabled={busy || Boolean(why)}>{busy ? 'Saving to Git…' : 'Duplicate stream'}</button></div>
       </form>
     </Modal>}
@@ -160,7 +166,7 @@ export function useStreamEditor({ git, canManageStreams, isSample, taken = [], i
       <form onSubmit={(event) => { event.preventDefault(); void remove() }}>
         <p>Remove the stream <strong>{removing.name}</strong> for everyone? Its Release page leaves Release Details and its line leaves Pulse Check, the Dashboard and the Monthly pack setup.</p>
         <p>Its {ruleOptions.find((rule) => rule.key === removing.rule)?.source === 'windchill' ? 'Windchill export' : 'connection'} and the data fetched for it are <strong>kept</strong> (listed under Other views); adding the stream again with the same name brings its page back. {customStreamsFile} keeps its history in Git.</p>
-        {error && <Notice tone="error">{error}</Notice>}
+        {error && <Notice tone="error">{error}{reloadError}</Notice>}
         <div className="modal-actions"><button type="button" className="ghost" disabled={busy} onClick={() => setRemoving(null)}>Cancel</button><button className="danger-button" disabled={busy || Boolean(why)}>{busy ? 'Removing…' : `Remove stream ${removing.name}`}</button></div>
       </form>
     </Modal>}

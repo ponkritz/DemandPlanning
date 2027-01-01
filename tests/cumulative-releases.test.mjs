@@ -15,7 +15,7 @@ const state = {
     source('dp', [dp(1, 'DoseNav', '2.1', '2026-03-10'), dp(2, 'DoseNav', '2.2', '2026-07-02'), dp(3, 'Vista', '1.0', '2026-07-20')]),
     source('tv', [doc(4, 'DHP\\Tool Validations\\Minitab', 'Minitab Validation Report', '2026-02-05T10:00:00Z'), doc(5, 'DHP\\Tool Validations\\Polarion', 'Polarion Validation Report', '2026-05-06T10:00:00Z'), doc(6, 'DHP\\Tool Validations\\Minitab', 'Minitab Validation Plan', '2026-02-07T10:00:00Z')]),
   ],
-  // QV-58: CP without data, two Completed releases entered for April.
+  // QV-58: CP without data; the counts typed in before are not used.
   releaseSourceSettings: { countOverrides: { CP: { '2026-04': { completed: 2 } } } },
 }
 const profiles = [{ id: 'dp', reason: 'DP', role: 'reference' }, { id: 'tv', reason: 'Tool Validations', role: 'reference' }, { id: 'ped', reason: 'Releases (Pedestal)', role: 'release-source' }]
@@ -50,7 +50,7 @@ test('QV-111: each month counts as its Month tab; December’s running total per
   const by = (name) => year.streams.find((line) => line.name === name)
   assert.deepEqual(by('DP').cumulative, [0, 0, 1, 1, 1, 1, 3, 3, 3, 3, 3, 3], 'DP: Completed Releases by DDT month, a running total')
   assert.deepEqual(by('Tool Validations').monthly, [0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], 'Tool Validations: one per tool in the month (QV-64)')
-  assert.deepEqual(by('CP').monthly.slice(3, 4), [2], 'CP: the counts an Admin entered (QV-58)')
+  assert.deepEqual(by('CP').monthly.slice(3, 4), [0], 'CP: no data, so no count (QV-58)')
   assert.deepEqual(by('S&S IT').monthly.slice(8, 10), [1, 2], 'S&S IT: the releases dated in each month')
   assert.deepEqual(year.streams.map((line) => line.name).slice(0, 5), ['DP', 'CP', 'IOCC', 'Content', 'Tool Validations'], 'the default order')
   // All streams: each month's sum and its running total.
@@ -58,7 +58,7 @@ test('QV-111: each month counts as its Month tab; December’s running total per
   assert.equal(year.total.cumulative[11], [...sums.values()].reduce((sum, value) => sum + value, 0))
 })
 
-test('QV-111: the Year row counts each release once — the same for DP and Tool Validations; S&S IT’s release in two months and entered counts only in the cumulative counts (TC-QV-101)', () => {
+test('QV-111: the Year row counts each release once — the same for DP and Tool Validations; S&S IT’s release in two months only in the cumulative counts (TC-QV-101)', () => {
   const year = cumulativeYear(months, months.map((month) => completedOf(state, profiles, windchill, month)), '2027-01-10')
   const rows = periodComparison(periodStreams(months.map((month) => defaultStreamReleases(state, profiles, month)), months.map((month) => windchillLinesOf(windchill, month))), [])
   const row = (name) => rows.find((entry) => entry.name === name)?.releases ?? 0
@@ -66,7 +66,7 @@ test('QV-111: the Year row counts each release once — the same for DP and Tool
   assert.equal(december('DP'), row('DP'))
   assert.equal(december('Tool Validations'), row('Tool Validations'))
   assert.deepEqual([december('S&S IT'), row('S&S IT')], [3, 2], 'Remote Diagnostics 1.6 counts in September and October here, once in the Year row')
-  assert.deepEqual([december('CP'), row('CP')], [2, 0], 'entered counts are in the Month tabs, not in the Year row')
+  assert.deepEqual([december('CP'), row('CP')], [0, 0], 'no data, no count')
 })
 
 test('QV-111: the lines stop at the current month; a stream not counted has no line and stays out of the sums (TC-QV-101)', () => {
@@ -77,7 +77,7 @@ test('QV-111: the lines stop at the current month; a stream not counted has no l
   assert.ok(year.streams.every((line) => line.cumulative[11] === null && line.monthly[11] === null && line.cumulative[10] !== null))
   assert.equal(year.streams.some((line) => line.name === 'S&S IT'), false)
   assert.deepEqual(year.excluded, ['S&S IT'], 'named in the streams’ spelling for ⓘ')
-  assert.equal(year.total.cumulative[10], 3 + 2 + 2, 'DP 3, Tool Validations 2, CP 2 — S&S IT left out')
+  assert.equal(year.total.cumulative[10], 3 + 2, 'DP 3, Tool Validations 2 — S&S IT left out')
   // A year before the current one has all twelve months; one after it none.
   assert.equal(cumulativeYear(yearMonthsOf(2025), [], '2026-11-24').elapsed, 12)
   assert.equal(cumulativeYear(yearMonthsOf(2027), [], '2026-11-24').total.cumulative.every((value) => value === null), true)

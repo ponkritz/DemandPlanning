@@ -92,8 +92,8 @@ const cells = async (row, ...labels) => { const heads = (await row.page().locato
 const tipOf = async (scope, name) => { const page = scope.page ? scope.page() : scope; await scope.getByRole('button', { name, exact: true }).first().focus(); const tip = page.getByRole('tooltip'); await tip.waitFor(); const shown = await text(tip); await page.keyboard.press('Escape'); await tip.waitFor({ state: 'detached' }); return shown }
 const tile = (page, label) => page.locator('.release-counts article').filter({ has: page.locator('span', { hasText: new RegExp(`^${label}$`) }) }).locator('strong')
 
-// TVL-33: Add query on a Tool Validations row asks the category — Tool List or Validation Documents — pre-selected by
-// the connection's name or columns; `category` (when given) is checked as pre-selected and confirmed.
+// TVL-33: Add query on a Tool Validations row asks the category — Tool List or Validation Documents — and hints at one by
+// the connection's name or columns; `category` is chosen.
 async function addQuery(page, rowName, query, category) {
   const mapping = page.locator('.connection-panel', { hasText: 'STEP 2' })
   await mapping.locator(`tbody tr.stream-source[data-source="${rowName}"]`).getByRole('button', { name: 'Add query' }).click()
@@ -101,7 +101,7 @@ async function addQuery(page, rowName, query, category) {
   await form.locator('label', { hasText: /^Server/ }).locator('select').selectOption('https://dev.azure.com/example')
   await form.locator('label', { hasText: /^Project/ }).locator('input').fill('DHP')
   await form.locator('label.query-field textarea').fill(query)
-  if (category) assert.equal(await form.getByRole('radio', { name: category }).isChecked(), true, `${category} pre-selected`)
+  if (category || rowName === 'Tool Validations') await form.getByRole('radio', { name: category ?? 'Tool List' }).check()
   const name = await form.getByLabel('Name', { exact: true }).inputValue()
   await form.getByRole('button', { name: 'Save and refresh data' }).click()
   await form.waitFor({ state: 'detached' })
@@ -133,7 +133,7 @@ test('TC-TVL-18: the Tool Owner sets up the Tools and the Signed documents queri
   // TVL-20: Changed Date (last updated date) by default, with the note that it moves on any edit.
   const field = panel.getByLabel('Completion date field')
   assert.equal(await field.inputValue(), 'System.ChangedDate')
-  assert.match(await text(panel), /Changed Date is the last update of the tool’s work item: it moves on any edit/)
+  assert.match(await text(panel), /Changed Date moves on any edit/)
   assert.deepEqual(await field.locator('option').allInnerTexts(), ['Changed Date (last updated date) — default', 'Validation Completed (Custom.ValidationCompleted)'])
   const mappingRows = page.locator('.connection-panel', { hasText: 'STEP 2' })
   await shot(page, 'stream-mapping-two-queries', mappingRows)
@@ -141,7 +141,7 @@ test('TC-TVL-18: the Tool Owner sets up the Tools and the Signed documents queri
 
   // TVL-21, TVL-22, TVL-35: October 2026 on the Tool Validations page — Completed by Changed Date: Minitab and JMP;
   // Supported: Minitab (a QA signature in October; JMP's October signature is its author's).
-  await page.locator('header.topbar input[type=month]').fill('2026-10')
+  await page.getByLabel('Month', { exact: true }).fill('2026-10')
   await releaseDetails(page).locator('button:not(.nav-missing)', { hasText: 'Tool Validations' }).click()
   await page.locator('.page-loading').waitFor({ state: 'detached' })
   const tabs = page.getByRole('tablist', { name: 'Result' })
@@ -201,7 +201,7 @@ test('TC-TVL-18: the Tool Owner sets up the Tools and the Signed documents queri
   await page.locator('.sidebar nav').waitFor()
   await releaseDetails(page).locator('button:not(.nav-missing)', { hasText: 'Tool Validations' }).click()
   await page.locator('.page-loading').waitFor({ state: 'detached' })
-  await page.locator('header.topbar input[type=month]').fill('2026-10')
+  await page.getByLabel('Month', { exact: true }).fill('2026-10')
   await tabs.getByRole('tab', { name: 'Validation Documents [TFS]' }).click()
   await docRow(603).getByText('Old Analyzer 1.0').waitFor()
   // Still named after the reload: kept with the saved fetch, or read again if the fetch at start replaced the
@@ -211,7 +211,7 @@ test('TC-TVL-18: the Tool Owner sets up the Tools and the Signed documents queri
   // TVL-20: the Tool Owner picks Validation Completed as the completion date: Completed is LabVIEW only.
   await navigate(page, /Streams$/)
   await panelTitled(page, 'Tool Validations queries').getByLabel('Completion date field').selectOption('Custom.ValidationCompleted')
-  await panelTitled(page, 'Tool Validations queries').getByText(/Changed Date is the last update/).waitFor({ state: 'detached' })
+  await panelTitled(page, 'Tool Validations queries').getByText(/Changed Date moves on any edit/).waitFor({ state: 'detached' })
   // Saved in the shared settings, with the planning data in the data repository, for everyone (Save on the bar).
   await page.locator('.connection-panel', { hasText: 'STEP 2' }).locator('.git-bar-dirty').getByRole('button', { name: /^Save to/ }).click()
   const saved = await until(() => { const data = gh.read('setup/release-sources.json'); return data && JSON.parse(data).releaseSourceSettings?.toolValidations?.completionField ? JSON.parse(data) : null }, 'the completion field saved to the data repository')
@@ -393,13 +393,13 @@ test('TC-TVL-30: Stream mapping Add query asks the category — Tool List or Val
   const form = page.getByRole('dialog', { name: 'New connection' })
   const category = form.locator('fieldset', { has: page.locator('legend', { hasText: /^Category$/ }) })
   await category.waitFor()
-  assert.deepEqual([await category.getByRole('radio', { name: 'Tool List' }).isChecked(), await category.getByRole('radio', { name: 'Validation Documents' }).isChecked()], [true, false])
-  assert.match(await text(category), /Pre-selected as the Tool List/)
-  // A name with "docs": the pre-selection follows the automatic identification until the person picks.
+  assert.deepEqual([await category.getByRole('radio', { name: 'Tool List' }).isChecked(), await category.getByRole('radio', { name: 'Validation Documents' }).isChecked()], [false, false], 'nothing is chosen for the person')
+  assert.match(await text(category), /Its name and columns suggest the Tool List/)
+  // A name with "docs": the hint follows the automatic identification until the person picks.
   await form.getByLabel('Name', { exact: true }).fill('Tool Validations Signed docs')
   await form.getByLabel(/^View name/).fill('Tool Validations Signed docs')
-  await category.getByText(/Pre-selected by its name/).waitFor()
-  assert.equal(await category.getByRole('radio', { name: 'Validation Documents' }).isChecked(), true)
+  await category.getByText(/Its name .* suggests Validation Documents/).waitFor()
+  assert.equal(await category.getByRole('radio', { name: 'Validation Documents' }).isChecked(), false)
   await category.getByRole('radio', { name: 'Tool List' }).check()
   await category.getByText('Chosen by you.').waitFor()
   await form.locator('label', { hasText: /^Server/ }).locator('select').selectOption('https://dev.azure.com/example')
@@ -419,7 +419,7 @@ test('TC-TVL-30: Stream mapping Add query asks the category — Tool List or Val
   // Add query on the Validation Documents row: Validation Documents pre-selected by its name; Tool List not offered (held).
   await rowNamed('Tool Validations · Validation Documents').getByRole('button', { name: 'Add query' }).click()
   await category.waitFor()
-  assert.equal(await category.getByRole('radio', { name: 'Validation Documents' }).isChecked(), true)
+  await category.getByRole('radio', { name: 'Validation Documents' }).check()
   assert.equal(await category.getByRole('radio', { name: 'Tool List' }).isDisabled(), true)
   assert.match(await text(category), /Tool Validations already has a Tool List query \(“Tool Validations Signed docs”\)/)
   await form.locator('label', { hasText: /^Server/ }).locator('select').selectOption('https://dev.azure.com/example')

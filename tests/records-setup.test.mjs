@@ -41,7 +41,7 @@ test('REC-04, REC-05: the three menu areas and the three manage actions are perm
     for (const key of recordKeys) assert.ok(policy.roles[role].areas.includes(key), `${role} sees ${key}`)
     for (const key of manageKeys) assert.equal(policy.roles[role].actions.includes(key), ['Tool Owner', 'Admin', 'Product Owner'].includes(role), `${role} · ${key}`)
   }
-  assert.match(serializeAccess(policy), /"permissions": 17/)
+  assert.match(serializeAccess(policy), /"permissions": 21/)
   assert.deepEqual(parseAccess(serializeAccess(policy)), policy, 'a file of this version is read as written')
 })
 
@@ -78,7 +78,7 @@ test('REC-04, REC-05: an access.json older than permissions 14 — View for ever
   assert.ok(rightsFor(readDenied, 'pm@example.com').areas.has('risks'), 'the People Manager allows it')
   // Saved again: permissions 14, taken as written — Manage removed from the Product Owner stays removed.
   const again = parseAccess(JSON.stringify(olderFile(policy)))
-  assert.match(serializeAccess(again), /"permissions": 17/)
+  assert.match(serializeAccess(again), /"permissions": 21/)
   setCell(again.roles['Product Owner'], 'risks.manage', 'unset')
   assert.ok(!parseAccess(serializeAccess(again)).roles['Product Owner'].actions.includes('risks.manage'))
   // From 14 on, conduct gives no right on the entries.
@@ -193,7 +193,7 @@ test('REC-08: two setup saves meanwhile are merged per kind — the later save w
   const both = serializeRecordsSetup(withKindSetup(parseRecordsSetup(base), 'risks', { on: true, fields: { description: 'required', features: 'optional' } }, 'Tom Owner', at(3)))
   assert.equal(setupOf(parseRecordsSetup(mergeRecordsSetupText(base, mine, both, true))).risks.on, false, 'mine is later')
   assert.equal(setupOf(parseRecordsSetup(mergeRecordsSetupText(base, mine, both, false))).risks.fields.description, 'required', 'theirs is later')
-  assert.equal(mergeRecordsSetupText(base, mine, 'not json', true), mine, 'an unusable file is replaced by this save, never merged into')
+  assert.throws(() => mergeRecordsSetupText(base, mine, 'not json', true), /cannot be read by this version of the app, so it was not written over/, 'GIT-70: an unusable file is never written over')
 })
 
 test('REC-06: while Risks are off the monthly question is not asked; the PI Review Meeting keeps its Risks slide; a hidden field is not a column of the slide (TC-REC-03)', () => {
@@ -221,7 +221,7 @@ test('REC-01, REC-06, REC-08, REC-09: the three pages after People, shown only w
   const { pages } = await import('../src/pages/registry.ts')
   const insights = pages.filter((page) => page.group === 'Data Insights').map((page) => page.id)
   // PIR-261: the preview PI Review Testing is retired: the three pages follow PI Review again.
-  assert.deepEqual(insights.slice(insights.indexOf('pireview'), insights.indexOf('pireview') + 5), ['pireview', 'people', 'risks', 'improvements', 'initiatives'])
+  assert.deepEqual(insights.slice(insights.indexOf('pireview'), insights.indexOf('pireview') + 6), ['pireview', 'health', 'people', 'risks', 'improvements', 'initiatives'])
   assert.deepEqual(pages.filter((page) => recordKeys.includes(page.id)).map((page) => page.label), ['Risks', 'Improvements', 'AI Initiatives'])
   const app = appShellSource()
   assert.match(app, /const RecordsPage = lazy\(\(\) => import\('\.\/pages\/RecordsPage'\)/, 'NFR-08: loaded on demand')
@@ -245,7 +245,7 @@ test('RIN-01: each kind has its own Insights right (permissions 17) — the star
   // An older file (permissions 16): the Team Member holds improvements.manage there, the Product Owner lost risks.manage.
   const old = defaultPolicy(); old.roles['Team Member'].actions.push('improvements.manage'); old.roles['Product Owner'].actions = old.roles['Product Owner'].actions.filter((key) => key !== 'risks.manage' && !key.endsWith('.insights'))
   for (const rights of Object.values(old.roles)) rights.actions = rights.actions.filter((key) => !key.endsWith('.insights'))
-  const text = serializeAccess(old).replace('"permissions": 17', '"permissions": 16')
+  const text = serializeAccess(old).replace('"permissions": 21', '"permissions": 16')
   const read = parseAccess(text)
   assert.ok(read.roles['Team Member'].actions.includes('improvements.insights') && !read.roles['Team Member'].actions.includes('risks.insights'), 'by the manage right it held')
   assert.ok(!read.roles['Product Owner'].actions.includes('risks.insights') && read.roles['Product Owner'].actions.includes('improvements.insights'), 'not from the starting matrix')

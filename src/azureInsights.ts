@@ -1,5 +1,5 @@
 import { isFinishedState } from './workStates.ts'
-import { utcMonthKey } from './businessTime.ts'
+import { closedMonthOf } from './closedOn.ts'
 import type { AzureWorkItem } from './domain'
 import { defaultCapacitySettings, sharedTimeOf, type CapacitySettings } from './capacity.ts'
 import { isTrainingWorkBy, rulesOf } from './bucketRules.ts'
@@ -32,8 +32,6 @@ export function timeWritingMonth(title: string): string | undefined {
 // and tags are not read.
 export const trainingTag = /^(trainings?|npra)\b/i
 export const hasTrainingTag = (item: { tags?: string }) => (item.tags ?? '').split(';').some((tag) => trainingTag.test(tag.trim()))
-type TrainingEntry = { title: string; workItemType: string; tags?: string }
-export const isTrainingWork = (item: TrainingEntry, chain: TrainingEntry[] = []) => [item, ...chain].some((entry) => entry.workItemType !== 'Epic' && entry.workItemType !== 'Feature' && (/\btrainings?\b/i.test(entry.title) || hasTrainingTag(entry)))
 export const isTimeWritingStory = (item: { workItemType: string; title: string }) => item.workItemType === 'User Story' && /\btime[\s_-]*writ(?:ing|ting)\b/i.test(item.title)
 // Time Writing is recognised from the Task, not from its story: a Task whose title starts or ends with a month and year counts
 // for that month wherever it sits, and its Feature and Epic come from the parent chain. Story titles are free text.
@@ -93,8 +91,6 @@ export function planMonthStory<T extends Pick<AzureWorkItem, 'id' | 'workItemTyp
   if (open.length === 1) return { status: 'use', story: open[0].story }
   return open.length ? mineOrNew() : { status: 'create' }
 }
-// The month (YYYY-MM) a Feature closed in: its Closed Date's UTC month (NAV-51).
-export function closedMonth(date?: string) { return date ? utcMonthKey(date) : undefined }
 export function workingDays(month: string) {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('Choose a valid month.')
   const [year, index] = month.split('-').map(Number), last = new Date(Date.UTC(year, index, 0)).getUTCDate()
@@ -129,8 +125,8 @@ export function azureInsights(source: AzureWorkItem[], month: string, today: str
   const closed = (item: AzureWorkItem) => isFinishedState(item.state) // owner decision 10: Resolved counts too
   const overdue = items.filter(item => !closed(item) && item.targetDate && item.targetDate.slice(0, 10) < today)
   const flags = paired.filter(item => item.originalEstimate! > 0 && item.completedWork! > item.originalEstimate! * 1.25)
-  const closures = features.filter(item => closed(item) && closedMonth(item.closedDate) === month)
-  const priorClosures = features.filter(item => closed(item) && closedMonth(item.closedDate) === `${Number(month.slice(0,4)) - 1}${month.slice(4)}`).length
+  const closures = features.filter(item => closed(item) && closedMonthOf(item) === month)
+  const priorClosures = features.filter(item => closed(item) && closedMonthOf(item) === `${Number(month.slice(0,4)) - 1}${month.slice(4)}`).length
   const byId = new Map(items.map(item => [item.id, item]))
   const epicOf = (item: AzureWorkItem) => {
     const seen = new Set<number>(); let current: AzureWorkItem | undefined = item
@@ -165,7 +161,7 @@ export function azureInsights(source: AzureWorkItem[], month: string, today: str
   const trend = Array.from({ length: 6 }, (_, index) => {
     const date = new Date(`${month}-01T00:00:00Z`); date.setUTCMonth(date.getUTCMonth() - 5 + index)
     const key = date.toISOString().slice(0, 7), rows = timeWritingTasks.filter(item => timeWritingMonth(item.title) === key)
-    return { month: key, plan: total(rows, 'originalEstimate'), actual: total(rows, 'completedWork'), closures: features.filter(item => closed(item) && closedMonth(item.closedDate) === key).length }
+    return { month: key, plan: total(rows, 'originalEstimate'), actual: total(rows, 'completedWork'), closures: features.filter(item => closed(item) && closedMonthOf(item) === key).length }
   })
   const epicGroups = new Map<string, { epic?: AzureWorkItem; stories: AzureWorkItem[] }>()
   for (const story of storiesForMonth) { const epic = epicOf(story); const key = epic?.key ?? 'unmapped'; const group = epicGroups.get(key) ?? { epic, stories: [] }; group.stories.push(story); epicGroups.set(key, group) }

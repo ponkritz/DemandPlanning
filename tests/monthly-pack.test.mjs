@@ -61,7 +61,7 @@ test('the pack: releases per line, supported counts, YoY from last year, capacit
   assert.deepEqual([line('iocc').ytd, line('iocc').lastYtd, line('iocc').change], [1, 2, -50])
   assert.deepEqual(pack.overall, { supported: 6, ytd: 8, lastYtd: 5, change: 60 })
   assert.equal(capacityLine(pack), 'Capacity: 107.5% utilization (Oct) – QE – 111.9% (Oct)')
-  assert.equal(yoyLine(pack), 'YoY support change of +60% overall – with +150% in Digital Platform, -50% in Interoperability, 0% in PPU (Oct YTD vs. last year)')
+  assert.equal(yoyLine(pack), 'YoY support change of +60% overall – with +150% in Digital Platform, -50% in Interoperability, 0% in PPU (Oct YTD vs. last year; last year has figures for 3 of 10 months)')
   assert.equal(supportedLine(pack), 'Serviceability = 1; Digital Platform = 3; Interoperability = 1; PPU = 1')
   assert.deepEqual(pack.kpis.map((row) => [row.label, row.value, row.manual]).slice(0, 2), [['Utilization (YTD)', '104.1%', false], ['TEDs Compliance', '99%', true]])
   const [first, second] = packSlides(pack)

@@ -4,7 +4,8 @@
 // can be saved as the default for everyone (personal-views-defaults.json). Read from Git like any other input: only
 // known shapes are kept.
 export interface SectionLayout { order: string[]; hidden: string[] }
-export interface MenuLayout { pinned: string[]; hidden: string[] }
+// own: the person changed their menu, also when nothing is pinned or hidden any more (NAV-110: the role's pins stay away).
+export interface MenuLayout { pinned: string[]; hidden: string[]; own?: true }
 export interface PersonalViews { schema: 1; kind: 'personal-views'; sections: Record<string, SectionLayout>; menu: MenuLayout; filters: Record<string, unknown> }
 const kind = 'personal-views'
 export const viewsDefaultsPath = 'personal-views-defaults.json'
@@ -16,7 +17,7 @@ export function personalViewsPath(email: string) {
 }
 
 const ids = (value: unknown, max = 200) => Array.isArray(value) ? [...new Set(value.filter((entry): entry is string => typeof entry === 'string' && /^[\w:.-]{1,80}$/.test(entry)))].slice(0, max) : []
-const keyOk = (key: string) => /^[\w:.-]{1,80}$/.test(key)
+const keyOk = (key: string) => /^[\w:.-]{1,80}$/.test(key) && !['__proto__', 'constructor', 'prototype'].includes(key)
 // A filter is kept as plain JSON of limited size; each page checks its own shape when it reads it.
 const plain = (value: unknown) => { try { const text = JSON.stringify(value); return text != null && text.length <= 20000 ? JSON.parse(text) as unknown : undefined } catch { return undefined } }
 
@@ -28,10 +29,10 @@ export function parseViews(text: string | null | undefined): PersonalViews {
   if (!input || typeof input !== 'object' || input.schema !== 1 || input.kind !== kind) return emptyViews()
   const sections: Record<string, SectionLayout> = {}
   if (input.sections && typeof input.sections === 'object') for (const [page, layout] of Object.entries(input.sections as Record<string, { order?: unknown; hidden?: unknown }>)) if (keyOk(page) && layout && typeof layout === 'object') sections[page] = { order: ids(layout.order), hidden: ids(layout.hidden) }
-  const menu = input.menu && typeof input.menu === 'object' ? input.menu as { pinned?: unknown; hidden?: unknown } : {}
+  const menu = input.menu && typeof input.menu === 'object' ? input.menu as { pinned?: unknown; hidden?: unknown; own?: unknown } : {}
   const filters: Record<string, unknown> = {}
   if (input.filters && typeof input.filters === 'object') for (const [page, value] of Object.entries(input.filters as Record<string, unknown>)) { const kept = keyOk(page) ? plain(value) : undefined; if (kept !== undefined) filters[page] = kept }
-  return { schema: 1, kind, sections, menu: { pinned: ids(menu.pinned), hidden: ids(menu.hidden) }, filters }
+  return { schema: 1, kind, sections, menu: { pinned: ids(menu.pinned), hidden: ids(menu.hidden), ...(menu.own === true ? { own: true as const } : {}) }, filters }
 }
 // BKL-47: the defaults file with one page's entry set (as everyone's default), every other default kept.
 export const withDefaultEntry = (current: PersonalViews, page: string, value: unknown): PersonalViews => withDefaultEntries(current, { [page]: value })
@@ -62,9 +63,10 @@ export const serializeViews = (views: PersonalViews) => `${JSON.stringify({ sche
 
 // My views over the defaults: a page I changed keeps my layout, any other page uses the default one; the same for
 // the menu (when I set nothing) and each page's filters.
-export function withDefaults(mine: PersonalViews, defaults: PersonalViews): PersonalViews {
-  const menuSet = mine.menu.pinned.length || mine.menu.hidden.length
-  return { schema: 1, kind, sections: { ...defaults.sections, ...mine.sections }, menu: menuSet ? mine.menu : defaults.menu, filters: { ...defaults.filters, ...mine.filters } }
+// NAV-110: rolePins — the pins an Admin set for the person's roles, before the default for everyone.
+export const menuIsOwn = (menu: MenuLayout) => Boolean(menu.own || menu.pinned.length || menu.hidden.length)
+export function withDefaults(mine: PersonalViews, defaults: PersonalViews, rolePins: string[] = []): PersonalViews {
+  return { schema: 1, kind, sections: { ...defaults.sections, ...mine.sections }, menu: menuIsOwn(mine.menu) ? mine.menu : rolePins.length ? { pinned: rolePins, hidden: defaults.menu.hidden.filter((id) => !rolePins.includes(id)) } : defaults.menu, filters: { ...defaults.filters, ...mine.filters } }
 }
 
 // The sections of a page in the person's order: their saved order first (sections that no longer exist dropped), new

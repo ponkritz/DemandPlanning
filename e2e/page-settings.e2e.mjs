@@ -49,15 +49,15 @@ test('TC-SET-38: a Tool Owner opens ⚙ Settings for Time Writing, changes a Mon
   const dialog = page.getByRole('dialog', { name: 'Settings for Time Writing' })
   await dialog.waitFor()
   assert.deepEqual(await listOf(dialog), ['Standard deductions', 'Funded hours per day', 'Team Holidays and Training Epic', 'Calculation profiles', 'Hour classification', 'Holidays and common activities', 'Month locks', 'Setup per Epic', 'User Story templates'], 'the settings of Time Writing, in order')
-  // One click: the Month locks panel of Admin, with its Git bar and Reason for change.
+  // One click: the Month locks panel of Admin, with its Git bar and default days.
   await choose(dialog, 'Month locks')
-  const planDay = dialog.getByLabel('Last day to update the plan')
-  await planDay.waitFor()
+  await dialog.getByRole('button', { name: 'Edit default days…' }).waitFor()
   assert.equal(await dialog.getByText('Open in Admin →').count(), 1, 'the setting links to its Admin section')
-  await planDay.fill('9')
-  await dialog.getByText('of the month (every month without its own date)').waitFor()
-  await planDay.blur()
-  assert.equal(await planDay.inputValue(), '9')
+  await dialog.getByRole('button', { name: 'Edit default days…' }).click()
+  const days = page.getByRole('dialog', { name: 'Edit default days' })
+  await days.getByLabel('Last day to update the plan').fill('9')
+  await days.getByRole('button', { name: 'Save', exact: true }).click()
+  await dialog.getByText('Day 9 of the month (every month without its own date)').waitFor()
   await shot(page, 'page-settings-time-writing')
   // ← All settings for Time Writing: back to the list, in the same pop-up.
   await back(dialog)
@@ -67,7 +67,8 @@ test('TC-SET-38: a Tool Owner opens ⚙ Settings for Time Writing, changes a Mon
   // Admin → Capacity & time → Month locks: the same change (one store, saved the same way).
   await navigate(page, 'Capacity & time')
   await page.getByRole('tablist', { name: 'Sections' }).getByRole('tab', { name: 'Month locks' }).click()
-  assert.equal(await page.getByLabel('Last day to update the plan').inputValue(), '9', 'Admin shows the change made in the pop-up')
+  // Admin shows the change made in the pop-up.
+  await page.getByText('Day 9 of the month (every month without its own date)').waitFor()
   // Open in Admin → from the pop-up opens that section.
   await navigate(page, 'My Tasks [Board]')
   await gear(page, 'My Tasks [Board]').click()
@@ -85,11 +86,11 @@ test('TC-SET-38: a Tool Owner opens ⚙ Settings for Time Writing, changes a Mon
   await tasks.waitFor({ state: 'detached' })
   await page.locator('header.topbar h1', { hasText: 'Capacity & time' }).waitFor()
   await page.getByRole('tab', { name: 'Capacity', exact: true, selected: true }).waitFor()
-  // Team overview and Pulse Check have theirs.
-  await navigate(page, 'Team overview')
-  await gear(page, 'Team overview').click()
-  const overview = page.getByRole('dialog', { name: 'Settings for Team overview' })
-  assert.deepEqual(await listOf(overview), ['Utilization bands', 'Standard deductions', 'Funded hours per day', 'Calculation profiles', 'Capacity roles', 'Hour classification', 'Holidays and common activities', ...insights])
+  // Team Capacity and Pulse Check have theirs.
+  await navigate(page, 'Team Capacity')
+  await gear(page, 'Team Capacity').click()
+  const overview = page.getByRole('dialog', { name: 'Settings for Team Capacity' })
+  assert.deepEqual(await listOf(overview), ['Standard deductions', 'Funded hours per day', 'Holidays and common activities', 'Hour classification', 'Capacity roles', 'Team Holidays and Training Epic', 'Utilization bands', 'Calculation profiles', ...insights])
   await overview.getByRole('button', { name: 'Close', exact: true }).last().click()
   await overview.waitFor({ state: 'detached' })
   await navigate(page, 'Pulse Check')

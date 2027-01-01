@@ -33,17 +33,17 @@ test('UI-82: the shared delta format — sign, difference with its unit, percent
   assert.match(ui, /<strong className=\{tone \?\? ''\}>\{own \? value : <DeltaValue delta=\{delta\} \/>\}<\/strong>\{delta && \(own \? <DeltaLine delta=\{delta\} \/> : <small className="metric-delta-line">against \{delta\.against\}<\/small>\)\}/)
 })
 
-test('UI-82: the tiles that compare use the delta prop — Pulse Check\'s Change, Team overview\'s tiles and cards (TC-UI-66)', () => {
+test('UI-82: the tiles that compare use the delta prop — Pulse Check\'s Change, Team Capacity\'s tiles and cards (TC-UI-66)', () => {
   const pulse = read('src/pages/PulseCheckPage.tsx'), dashboard = read('src/pages/DashboardPage.tsx')
   assert.match(pulse, /<Metric label="Change" value=\{previousWhy \? <span className="muted">—<\/span> : undefined\} delta=\{previousWhy \? undefined : \{ value: total - totalBefore, against: previous, good: 'up' \}\} hint=\{previousWhy\} \/>/, 'Pulse Check: the same difference, more releases good')
   assert.match(dashboard, /<Metric label="Elapsed months: recorded vs planned" [^\n]*delta=\{elapsed\.plan \? hoursDelta\(Math\.round\(\(elapsed\.actual - elapsed\.plan\) \* 100\) \/ 100, 'planned'\) : undefined\}/)
-  assert.match(dashboard, /delta=\{forecast && forecast\.people\.length \? hoursDelta\(forecast\.vsPlan, 'plan'\) : undefined\}/)
+  assert.match(dashboard, /delta=\{forecast && forecast\.people\.length && forecast\.share > 0 \? hoursDelta\(forecast\.vsPlan, 'plan'\) : undefined\}/)
   assert.match(dashboard, /<Metric label="Unplanned capacity" setting=\{gear\('unplannedCapacity'\)\} delta=\{hoursDelta\(all\.gap, 'plan'\)\}/)
   assert.match(dashboard, /<Card label="Change" delta=\{\{ \.\.\.hoursDelta\(Math\.round\(\(now\.actual - before\.actual\) \* 100\) \/ 100, short\(previous\)\), percent: /)
-  assert.match(dashboard, /<Card label="Projected hours" value=\{`\$\{formatHours\(forecast\.projected\)\}h`\} delta=\{hoursDelta\(forecast\.vsPlan, `\$\{formatHours\(forecast\.plan\)\}h planned`\)\} \/>/)
+  assert.match(dashboard, /<Card label="Projected hours" value=\{`\$\{formatHours\(forecast\.projected\)\}h`\} delta=\{forecast\.share > 0 \? hoursDelta\(forecast\.vsPlan, `\$\{formatHours\(forecast\.plan\)\}h planned`\) : undefined\}/)
 })
 
-// A tile is a Metric, a Team overview Card or headline tile. On its line no hand-built delta: no ▲ / ▼, no signed(…),
+// A tile is a Metric, a Team Capacity Card or headline tile. On its line no hand-built delta: no ▲ / ▼, no signed(…),
 // change(…) or compare(…) helper, no "+" by hand for a positive number, no "against" written in the tile.
 const tileStart = /<Metric\b|<Card\b|\btile\('/g
 const handBuilt = [[/[▲▼]/, '▲ / ▼'], [/\bsigned\(/, 'signed(…)'], [/\b(change|compare)\(/, 'change(…) or compare(…)'], [/> 0 \? '\+'/, "'+' by hand"], [/[`'">}]\s*against\b/, '"against" by hand']]

@@ -11,7 +11,7 @@ export function CapacityRolesPanel({ settings, canEdit, blocked = '', onSave }: 
   const [busy, setBusy] = useState(false)
   const save = (next: CapacityRoles) => { setBusy(true); void Promise.resolve(onSave(next, `Counted for capacity: team roles ${resourceRoles.filter((role) => !next.excludedResourceRoles.includes(role)).join(', ') || 'none'}`)).finally(() => setBusy(false)) }
   const toggle = <T extends string>(list: T[], value: T, on: boolean) => on ? list.filter((entry) => entry !== value) : [...list, value]
-  return <Panel eyebrow="PEOPLE" title="Capacity roles" info="Ticked team roles count for capacity. A person whose team Role (People & access) is unticked here is not counted: no capacity and none of their hours in any utilization figure; Pulse Check and People & access list them apart. App access roles (Admin, People Manager, …) and the People manager tick never decide capacity. Everyone else who is employed in the month (Time tracking started / Left on) and not removed counts. Locked months keep their figures.">
+  return <Panel eyebrow="PEOPLE" title="Capacity roles" info="People in unticked roles do not count: no capacity and no hours in utilization.">
     <div className="capacity-roles">
       <fieldset disabled={!canEdit || Boolean(blocked) || busy}><legend>Team role (People & access)</legend>
         {resourceRoles.map((role) => <label key={role} className="inline-check"><input type="checkbox" checked={!current.excludedResourceRoles.includes(role)} onChange={(event) => save({ ...current, excludedResourceRoles: toggle(current.excludedResourceRoles, role, event.target.checked) })} /> {role}</label>)}

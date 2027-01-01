@@ -395,6 +395,7 @@ test('TC-PIR-248: the Scrum Master’s refused templates, Remove template with i
   assert.equal(template.puts, 2)
   state.newer = true
   await upload('other-template.pptx', Buffer.from(syntheticDeckTemplate({ look: true, unknown: false })))
+  await page.getByRole('dialog', { name: 'Replace the meeting template?' }).getByRole('button', { name: 'Replace template', exact: true }).click()
   await job('Not replaced: a newer template saved by someone else is in Storage and is kept.')
   assert.equal(template.puts, 2, 'the newer template is not replaced')
   assert.deepEqual(errors, [])

@@ -3,7 +3,7 @@ import { assertNotViewingAs } from './viewAs.ts'
 import { askConfirm } from './confirm.ts'
 import type { AppState } from './domain'
 import { normalizeRules, normalizeScopes, type BaselineRule, type ReleaseScope } from './baseline.ts'
-import { normalizeCapacitySettings, normalizeProfiles, type CapacitySettings, type ResourceProfile } from './capacity.ts'
+import { normalizeCapacitySettings, normalizeProfiles, realProfiles, replacedCapacityValues, type CapacitySettings, type ReplacedValue, type ResourceProfile } from './capacity.ts'
 import { normalizeTableDefaults, type TableDefaults } from './tableDefaults.ts'
 import { normalizeReleaseSourceSettings, type ReleaseSourceSettings } from './releaseSettings.ts'
 
@@ -64,13 +64,14 @@ export function loadGitConfig(storage: Pick<Storage, 'getItem'> = localStorage):
 export function saveGitConfig(config: GitConfig, storage: Pick<Storage, 'setItem'> = localStorage) { storage.setItem(configKey, JSON.stringify(config)) }
 export function loadGitToken(storage: Pick<Storage, 'getItem'> = localStorage) { try { return storage.getItem(tokenKey) ?? '' } catch { return '' } }
 export function saveGitToken(token: string, storage: Pick<Storage, 'setItem'> = localStorage) { storage.setItem(tokenKey, token) }
+export function removeGitToken(storage: Pick<Storage, 'removeItem'> = localStorage) { storage.removeItem(tokenKey) }
 export function forgetGitStorage(storage: Pick<Storage, 'removeItem'> = localStorage) { storage.removeItem(tokenKey); storage.removeItem(configKey) }
 
 // Capacity settings are written once they exist (an older file without them loads and keeps this browser's).
 // GIT-14: Table defaults (UI-12) and the release-source settings (fuzzy match threshold, approval date field) are shared
 // in the same file, each written once set (an older file without them leaves this browser's alone).
 export function planningData(state: Pick<AppState, 'baselineRules' | 'releaseScopes' | 'resourceProfiles' | 'capacitySettings'> & { setupLinks?: unknown; tableDefaults?: unknown; releaseSourceSettings?: unknown }): PlanningData {
-  const profiles = normalizeProfiles(state.resourceProfiles)
+  const profiles = realProfiles(normalizeProfiles(state.resourceProfiles))
   const capacity = state.capacitySettings == null ? undefined : normalizeCapacitySettings(state.capacitySettings)
   if (capacity?.sharedTime) capacity.sharedTime = [...capacity.sharedTime].sort((a, b) => a.id - b.id)
   return { schema: 1, baselineRules: normalizeRules(state.baselineRules), releaseScopes: normalizeScopes(state.releaseScopes), resourceProfiles: Object.fromEntries(Object.keys(profiles).sort().map((key) => [key, profiles[key]])), ...(capacity ? { capacitySettings: capacity } : {}), ...(normalizeSetupLinks(state.setupLinks) ? { setupLinks: normalizeSetupLinks(state.setupLinks) } : {}), ...(state.tableDefaults != null ? { tableDefaults: normalizeTableDefaults(state.tableDefaults) } : {}), ...(releaseSettingsOf(state.releaseSourceSettings) ? { releaseSourceSettings: releaseSettingsOf(state.releaseSourceSettings) } : {}) }
@@ -118,7 +119,7 @@ export const serverErrorStatuses = [500, 502, 503, 504]
 // GIT-27: no answer at all — the browser's own network error ("Failed to fetch" in Chrome and Edge, "NetworkError when
 // attempting to fetch resource." in Firefox, "Load failed" in Safari): offline, DNS, a VPN or proxy, a firewall, or an
 // answer the browser had to drop (a gateway error without the CORS headers).
-export const isNetworkFailure = (error: unknown) => error instanceof TypeError || isGitTimeout(error) || /failed to fetch|networkerror|load failed|network ?error|network request failed/i.test(error instanceof Error ? error.message : String(error ?? ''))
+export const isNetworkFailure = (error: unknown) => isGitTimeout(error) || /failed to fetch|fetch failed|networkerror|load failed|network ?error|network request failed|network connection|internet connection|error loading|^terminated$/i.test(error instanceof Error ? error.message : String(error ?? ''))
 // GIT-46: a GitHub request that has not answered within gitRequestMs is given up (the browser's AbortSignal.timeout), so
 // no Save to Git or read waits for ever on a connection that hangs (a VPN or proxy that drops the answer): the failure is
 // a network failure of GIT-27 — tried once more, then said in plain words with the change kept and Retry.
@@ -135,6 +136,12 @@ export const gitFetch: Fetch = (input, init) => { gitRequests += 1; return withT
 export async function failure(response: Response, config: GitConfig, action: string): Promise<Error> {
   if (response.status === 401) return new Error('GitHub rejected the token. Create a fine-grained token with Contents: Read and write on this repository.')
   if (response.status === 403) return new Error(`GitHub refused to ${action}: the token needs Contents: Read and write on ${config.owner}/${config.repo}, or the rate limit was reached.`)
+  // 422 is also GitHub's answer to a request it cannot take (malformed, too large): only one about the version is a conflict.
+  if (response.status === 422) {
+    let said = ''
+    try { said = String(((await response.json()) as { message?: unknown }).message ?? '') } catch { /* no JSON body */ }
+    if (said && !/\bsha\b|fast.?forward|reference|does not match|no longer/i.test(said)) return new Error(`GitHub could not ${action} (HTTP 422): ${said}.`)
+  }
   if (response.status === 409 || response.status === 422) return new GitConflictError('The data file changed in Git since it was loaded here. Load the latest version, then make your change again.')
   if (response.status === 404) return new Error(`Repository ${config.owner}/${config.repo} or branch ${config.branch} was not found, or the token cannot access it.`)
   let detail = ''
@@ -207,7 +214,7 @@ async function contentText(body: ContentsBody, config: GitConfig, token: string,
 }
 
 // Reads the data file. A missing file (with an accessible repository) returns data null so it can be created.
-export async function readPlanningFile(config: GitConfig, token: string, fetchImpl: Fetch = gitFetch): Promise<{ data: PlanningData | null; sha: string | null }> {
+export async function readPlanningFile(config: GitConfig, token: string, fetchImpl: Fetch = gitFetch): Promise<{ data: PlanningData | null; sha: string | null; replaced?: ReplacedValue[] }> {
   const response = await fetchImpl(`${fileUrl(config)}?ref=${encodeURIComponent(config.branch)}`, { headers: headers(token), cache: 'no-store' })
   if (response.status === 404) { await assertReadable(config, token, fetchImpl); return { data: null, sha: null } }
   if (!response.ok) throw await failure(response, config, 'read the data file')
@@ -215,7 +222,7 @@ export async function readPlanningFile(config: GitConfig, token: string, fetchIm
   const body = (await response.json()) as ContentsBody
   const text = typeof body.sha === 'string' ? await contentText(body, config, token, fetchImpl) : null
   if (text == null || typeof body.sha !== 'string') throw new Error(`${config.path} is not a readable file in ${config.owner}/${config.repo}.`)
-  return { data: parsePlanning(text), sha: body.sha }
+  return { data: parsePlanning(text), sha: body.sha, replaced: replacedCapacityValues((JSON.parse(text) as { capacitySettings?: unknown }).capacitySettings) }
 }
 
 // Another JSON file in the same repository and folder as the planning data (e.g. the Azure DevOps views).
@@ -259,10 +266,14 @@ export function saverTag(saver: Saver): string {
   if (name && email && name.toLowerCase() !== email) return `[by ${name} <${email}>]`
   return email || name ? `[by ${email || name}]` : ''
 }
-const saverPattern = /\[by ([^\]<>]*?)\s*(?:<([^<>\]\s]+)>)?\]/
+const saverTags = /\[by ([^\]<>]*?)\s*(?:<([^<>\]\s]+)>)?\]/g
+// The save time and saver tags the app adds, taken out of a text a person typed (GIT-74).
+export const withoutTags = (text: string) => text.replace(/\s*\[(?:saved|by) [^\]]*\]/g, '').trim()
+const withoutSaver = (message: string) => message.replace(/ ?\[by [^\]\n]*\]/g, '')
 // The app user named in a commit message, or null for a commit made outside the app.
 export function saverOf(message: string): Saver | null {
-  const found = saverPattern.exec(message)
+  // GIT-22 (M02-019): the last tag is the app's own; one typed into the description never counts.
+  const found = [...message.matchAll(saverTags)].at(-1)
   if (!found) return null
   const first = cleanName(found[1]), email = cleanEmail(found[2]) || cleanEmail(first)
   const name = cleanEmail(first) ? '' : first
@@ -273,7 +284,7 @@ let currentSaver = ''
 let currentSaverInfo: Saver = {}
 export function setCommitSaver(saver: Saver) { currentSaver = saverTag(saver); currentSaverInfo = { ...(cleanName(saver.name) ? { name: cleanName(saver.name) } : {}), ...(cleanEmail(saver.email) ? { email: cleanEmail(saver.email) } : {}) } }
 export const commitSaver = (): Saver => ({ ...currentSaverInfo })
-export const signMessage = (message: string, tag = currentSaver) => !tag || saverPattern.test(message) ? message : `${message.trim()} ${tag}`
+export const signMessage = (message: string, tag = currentSaver) => tag ? `${withoutSaver(message).trim()} ${tag}` : withoutSaver(message)
 
 export async function readTextAt(config: GitConfig, token: string, ref: string, fetchImpl: Fetch = gitFetch): Promise<string | null> {
   if (!/^[0-9a-f]{40}$/.test(ref)) throw new Error('Unknown version.')

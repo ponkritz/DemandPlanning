@@ -99,10 +99,10 @@ export function ConnectionSpeedPanel({ profiles, thresholds, viewingAs = false, 
   return <>
     <TablePanel className="connection-speed" title="Connection speed" detail="Measured on this computer and its network. The same connection can be Heavy here and Normal on another computer."
       info={<ul>
-        <li>Every fetch of a saved connection that ends without an error is measured, and every load of its copy from Git: its duration until the result is saved, the items it returned, the requests it sent and the longest time the page stopped responding. Source says which of the two was measured last; the numbers and the class are those of that source.</li>
-        <li>Heavy: the median duration of the last 3 fetches, the items or the longest freeze of the latest fetch is over its threshold (Admin → Capacity &amp; time → Thresholds). It is Normal again after 3 fetches in a row under every threshold.</li>
+        <li>Each successful fetch and each load from Git is measured: time, items, requests and the longest freeze.</li>
+        <li>Heavy: the last fetches are over a threshold (Admin → Capacity &amp; time → Thresholds). Normal again after 3 fetches under it.</li>
         <li>A fetch that fails is not measured; only its time is kept, until the next fetch that succeeds.</li>
-        <li>The last 5 measurements of each source, the class and the override are kept in this browser or desktop app only: numbers, never in Git or a backup.</li>
+        <li>The last 5 measurements stay on this computer only.</li>
       </ul>}
       count={rows.length ? `${rows.length} of ${profiles.length} connections` : undefined}>
       <Notice tone="info">{speedInformationOnly}</Notice>
@@ -112,16 +112,16 @@ export function ConnectionSpeedPanel({ profiles, thresholds, viewingAs = false, 
     </TablePanel>
     <TablePanel className="git-storage-speed" title="Git storage"
       info={<ul>
-        <li>The read of the shared files at every start with Git storage connected: from the start of loading the planning data until the connection setup, the on-prem view data (web app) and the Windchill exports have been read.</li>
-        <li>Requests are those sent to Git in that time; the number of bytes is not recorded. A read made later (a page&apos;s own file, a check for newer files) is not part of it.</li>
+        <li>The time to read the shared files from Git at each start.</li>
+        <li>Requests are those sent to Git in that time.</li>
         <li>The last 5 reads are kept in this browser or desktop app only. No class and no override.</li>
       </ul>}>
       <DataTable id="git-storage-speed" columns={gitColumns} rows={gitRows} rowKey={(row) => row.at} exportName="Git storage speed"
         empty={<EmptyState title="Not read on this computer yet." />} />
     </TablePanel>
-    <TablePanel className="page-speed" title="Pages" detail="How long each page takes to draw on this computer, from opening it until it is on screen. Data a page reads after that is not included."
+    <TablePanel className="page-speed" title="Pages" detail="The time until a page is on screen."
       info={<ul>
-        <li>Measured every time a page is opened; not while the guided tour runs, when the page is left before it is on screen, or while the window is hidden.</li>
+        <li>Measured each time a page opens.</li>
         <li>Longest freeze: the longest time the page stopped responding in any of the kept measurements.</li>
         <li>The last 5 measurements of each page are kept in this browser or desktop app only: times and numbers. No class and no override.</li>
       </ul>}

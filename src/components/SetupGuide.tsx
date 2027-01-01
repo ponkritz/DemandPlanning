@@ -10,7 +10,7 @@ import type { SettingsTab } from '../settingsTabs'
 // NAV-38: a token is entered right here and saved as its Settings page saves it (in this browser only, never in Git).
 // CON-259: the work email is never typed: saving the Time Writing token reads and saves it in the same step.
 export interface SaveNote { tone: 'ok' | 'warning' | 'error'; text: string }
-export interface SetupInputs { connectGit: (token: string) => Promise<void>; saveToken: (key: string, token: string) => Promise<SaveNote>; detectEmail: () => Promise<SaveNote>; gitMessage?: string }
+export interface SetupInputs { connectGit: (token: string) => Promise<boolean>; saveToken: (key: string, token: string) => Promise<SaveNote>; detectEmail: () => Promise<SaveNote>; gitMessage?: string }
 const noteClass = { ok: 'muted', warning: 'warning-text', error: 'negative' } as const
 function StepInput({ step, disabled, inputs }: { step: SetupStep; disabled: boolean; inputs: SetupInputs }) {
   const [value, setValue] = useState('')
@@ -28,15 +28,16 @@ function StepInput({ step, disabled, inputs }: { step: SetupStep; disabled: bool
     event.preventDefault()
     const clean = value.trim()
     if (!clean) return
-    if (await run(async () => { if (step.askOrganization) { const key = cloudKey(organization); if (!key) throw new Error('Enter the organization: the name after dev.azure.com/.'); return inputs.saveToken(key, clean) } if (!git) return inputs.saveToken(step.connection!.key, clean); await inputs.connectGit(clean); return { tone: 'ok', text: 'Connecting… the step turns Done when the shared setup is loaded.' } })) setValue('')
+    if (await run(async () => { if (step.askOrganization) { const key = cloudKey(organization); if (!key) throw new Error('Enter the organization: the name after dev.azure.com/.'); return inputs.saveToken(key, clean) } if (!git) return inputs.saveToken(step.connection!.key, clean); if (!(await inputs.connectGit(clean))) return { tone: 'error', text: 'Not connected. The token is still in the field.' }; return { tone: 'ok', text: 'Connecting… the step turns Done when the shared setup is loaded.' } })) setValue('')
   }
   return <form className="setup-input" onSubmit={(event) => void submit(event)}>
     {step.askOrganization && <label className="setup-organization"><span className="sr-only">Organization</span><input type="text" autoComplete="off" value={organization} placeholder="Organization: the name after dev.azure.com/" disabled={disabled || busy} onChange={(event) => setOrganization(event.target.value)} /></label>}
     <label><span className="sr-only">{git ? 'GitHub token' : `PAT for ${step.title}`}</span><input type="password" autoComplete="off" value={value} placeholder={git ? `github_pat_… for ${step.connection!.where}` : 'Paste your token'} disabled={disabled || busy} onChange={(event) => setValue(event.target.value)} /></label>
     <button type="submit" className="primary" disabled={disabled || busy || !value.trim() || Boolean(step.askOrganization && !organization.trim())}>{busy ? 'Saving…' : git ? 'Connect' : 'Save PAT'}</button>
     {step.askOrganization && step.askOrganization.saved.length > 0 && note?.tone !== 'error' && <small className="muted" role="status">Token saved for {step.askOrganization.saved.join(', ')}. Connect Git storage to finish this step.</small>}
+    {step.awaitsGit && note?.tone !== 'error' && <small className="muted" role="status">Token saved. Connect Git storage to finish this step.</small>}
     {step.needsEmail && !note && <small className="warning-text">Token saved, but your email is not known yet.</small>}
-    {note && !(step.askOrganization && note.tone === 'ok') && <small className={noteClass[note.tone]} role={note.tone === 'error' ? 'alert' : 'status'}>{note.text}</small>}
+    {note && !((step.askOrganization || step.awaitsGit) && note.tone === 'ok') && <small className={noteClass[note.tone]} role={note.tone === 'error' ? 'alert' : 'status'}>{note.text}</small>}
     {step.needsEmail && <button type="button" className="ghost setup-detect" disabled={busy} onClick={() => void run(inputs.detectEmail)}>{busy ? 'Reading…' : 'Try again'}</button>}
     {git && inputs.gitMessage && <small className="muted">{inputs.gitMessage}</small>}
   </form>

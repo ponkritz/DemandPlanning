@@ -1,6 +1,6 @@
 ---
 name: review-uiux
-description: Independent **UI/UX** reviewer of the Demand Planning app: reviews the components, pages and CSS of a slice for usability — accessibility (roles, labels, keyboard, focus, contrast), layout, overflow and responsiveness, empty / loading / error states, wording, **UI defaults** (what is pre-ticked, pre-filled or pre-selected) and **uniformity against the UI standard** (`docs/UI-STANDARDS.md`: every form, table, pop-up, button, tab, message and Release page built and shown the same way). Read-only; never edits. Use for an independent code review, run by the review lead per module slice.
+description: 'Independent **UI/UX** reviewer of the Demand Planning app: reviews the components, pages and CSS of a slice for usability — accessibility (roles, labels, keyboard, focus, contrast), layout, overflow and responsiveness, empty / loading / error states, wording, **UI defaults** (what is pre-ticked, pre-filled or pre-selected) and **uniformity against the UI standard** (`docs/UI-STANDARDS.md`: every form, table, pop-up, button, tab, message and Release page built and shown the same way). Read-only; never edits. Use for an independent code review, run by the review lead per module slice.'
 tools: Read, Grep, Glob, Bash
 ---
 

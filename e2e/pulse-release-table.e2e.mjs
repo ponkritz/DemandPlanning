@@ -7,10 +7,10 @@ import { seedState } from '../src/seed.ts'
 // Pulse Check's Counted releases table (QV-75, QV-76; TC-QV-57 UAT): one table of the releases behind the page's
 // Completed and Supported counts. For every stream the number of its Completed rows and of its Supported rows is read
 // from the table and compared with the numbers the page itself shows — the quadrants and the Supported summary on the
-// Month tabs (Releases, Current month releases), the period table in the Quarter view; an entered count is that many
-// rows "(entered by an Admin)"; a stream left out by Streams not counted stays, greyed, and leaves the panel's count;
+// Month tabs (Releases, Current month releases), the period table in the Quarter view; a stream without data has no
+// rows; a stream left out by Streams not counted stays, greyed, and leaves the panel's count;
 // Export downloads one file with every row. Synthetic data only (DP, IOCC and Tool Validations views as fetched, a CP
-// count entered by an Admin, the S&S IT Windchill export from e2e/fixtures); nothing leaves the machine. Every step
+// count typed in before, the S&S IT Windchill export from e2e/fixtures); nothing leaves the machine. Every step
 // waits for what it needs, never for a time.
 let app
 before(async () => { app = await startApp() })
@@ -22,7 +22,7 @@ const shot = async (locator, name) => { if (!shots) return; mkdirSync(shots, { r
 
 const base = { state: 'Approved', assignedTo: '', iterationPath: 'DHP', tags: '', organization: 'o', project: 'p', syncedAt: '' }
 const item = (id, workItemType, title, extra = {}) => ({ ...base, key: `o/p/${id}`, id, workItemType, title, areaPath: 'DHP', url: `https://tfs.example.invalid/DHP/_workitems/edit/${id}`, ...extra })
-const source = (connectionId, items) => ({ connectionId, name: connectionId, role: 'reference', organization: 'o', project: 'p', query: 'q', fetchedAt: '2026-11-20T08:00:00Z', items })
+const source = (connectionId, items) => ({ connectionId, name: connectionId, role: 'reference', organization: '', project: '', query: '', fetchedAt: '2026-11-20T08:00:00Z', items })
 const dp = (id, name, release, fields, state = 'Active') => item(id, 'Release', `${name} ${release}`, { state, areaPath: `DHP\\${name}`, fields: { PsName: name, Release: release, ...fields } })
 const done = (milestone, date) => ({ [`Custom.${milestone}Date`]: `${date}T00:00:00Z`, [`Custom.${milestone}Status`]: 'Done' })
 const iocc = (id, title, approvalDate) => item(id, 'Document', title, { areaPath: 'DHP\\IOCC\\Core', approvalDate })
@@ -37,7 +37,7 @@ const state = {
     // Tool Validations from one query: its tools count as Completed and are listed as Supported (QV-34).
     source('tv', [tool(60, 'Minitab', 'Minitab Validation Report', '2026-10-05T10:00:00Z'), tool(61, 'Polarion', 'Polarion Validation Plan', '2026-10-06T10:00:00Z'), tool(62, 'Minitab', 'Minitab Validation Summary', '2026-11-06T10:00:00Z')]),
   ],
-  // QV-58: CP has no connection; an Admin entered its counts for October.
+  // QV-58: CP has no connection; the counts an Admin typed in before are not used.
   releaseSourceSettings: { countOverrides: { CP: { '2026-10': { completed: 3, supported: 2 } } } },
 }
 const connection = (id, reason) => ({ id, url: `https://tfs.example.invalid/tfs/DHP/Project/_queries/query/${id}`, reason, token: 'x'.repeat(52), role: 'reference', baseUrl: 'https://tfs.example.invalid/tfs/DHP' })
@@ -56,7 +56,7 @@ async function open() {
   await page.locator('input[type=file]').first().setInputFiles(fixture('windchill-export.csv'))
   await page.locator('.panel').filter({ has: page.locator('h2, h3', { hasText: /^Releases/ }) }).first().waitFor()
   await navigate(page, 'Pulse Check')
-  await page.locator('header.topbar input[type=month]').fill('2026-11')
+  await page.getByLabel('Month', { exact: true }).fill('2026-11')
   return opened
 }
 
@@ -75,10 +75,10 @@ const perStream = (rows) => { const counts = {}; for (const row of rows) { count
 // "supported") and the Supported summary's lines "Stream [n]".
 async function monthCounts(page) {
   const quadrants = await page.locator('.release-quadrant:not(.release-quadrant-total)').evaluateAll((panels) => panels.map((panel) => {
-    const counts = [...panel.querySelectorAll('.quadrant-counts > div')].map((entry) => ({ value: Number(entry.querySelector('strong').textContent), label: entry.querySelector('span').textContent.trim() }))
+    const counts = [...panel.querySelectorAll('.quadrant-counts > div')].map((entry) => ({ value: Number(entry.querySelector('strong').textContent.replace('—', '0')), label: entry.querySelector('span').textContent.trim() }))
     return { name: panel.querySelector('h2').textContent.trim(), completed: counts[0].value, supported: counts[1].label === 'supported' ? counts[1].value : undefined }
   }))
-  const lines = await page.locator('.supported-summary li').evaluateAll((items) => items.map((entry) => { const found = /^(.*) \[(\d+)\]$/.exec(entry.querySelector('strong').textContent.trim()); return { name: found[1], count: Number(found[2]) } }))
+  const lines = await page.locator('.supported-summary li').evaluateAll((items) => items.map((entry) => { const found = /^(.*) \[(\d+|—)\]$/.exec(entry.querySelector('strong').textContent.trim()); return { name: found[1], count: Number(found[2]) || 0 } }))
   const expected = {}
   for (const quadrant of quadrants) expected[quadrant.name] = { Completed: quadrant.completed, Supported: quadrant.supported ?? lines.find((line) => line.name === quadrant.name)?.count ?? 0 }
   // The Windchill exports have no quadrant: their Supported summary line is their count.
@@ -100,22 +100,19 @@ async function monthEquals(page, label) {
   return { panel, rows, expected }
 }
 
-test('TC-QV-57: Pulse Check — the Counted releases table’s rows per stream and kind equal the counts of the Releases tab and of the Current month releases tab; an entered count is listed as marked rows; a stream not counted stays, greyed; Export is offered and downloads one file', async () => {
+test('TC-QV-57: Pulse Check — the Counted releases table’s rows per stream and kind equal the counts of the Releases tab and of the Current month releases tab; a stream without data has no rows; a stream not counted stays, greyed; Export is offered and downloads one file', async () => {
   const { page, context, errors } = await open()
   await page.getByRole('tab', { name: /^Releases ·/ }).click()
   const october = await monthEquals(page, 'October 2026')
   // The data set really counts something for every kind of stream (so the comparison is not 0 = 0).
-  assert.deepEqual(['Digital Platform', 'Clinical Platform', 'Interoperability', 'Tool Validations', 'Service Platform'].map((name) => [name, october.expected[name].Completed, october.expected[name].Supported]), [['Digital Platform', 2, 2], ['Clinical Platform', 3, 2], ['Interoperability', 1, 1], ['Tool Validations', 2, 2], ['Service Platform', 0, 4]])
-  // QV-58: CP's counts were entered by an Admin — that many rows, marked.
-  const entered = october.rows.filter((row) => row.stream === 'Clinical Platform')
-  assert.equal(entered.length, 5)
-  assert.ok(entered.every((row) => row.release === '(entered by an Admin)'))
-  assert.match(await text(october.panel.locator('tbody tr', { hasText: '(entered by an Admin)' }).first()), /Entered by an Admin \(no release rows\)/)
+  assert.deepEqual(['Digital Platform', 'Clinical Platform', 'Interoperability', 'Tool Validations', 'Service Platform'].map((name) => [name, october.expected[name].Completed, october.expected[name].Supported]), [['Digital Platform', 2, 2], ['Clinical Platform', 0, 0], ['Interoperability', 1, 1], ['Tool Validations', 2, 2], ['Service Platform', 0, 4]])
+  // QV-58: CP has no data, so no rows, also with the counts typed in before.
+  assert.deepEqual(october.rows.filter((row) => row.stream === 'Clinical Platform'), [])
   // DP's release links to its work item; ⓘ says what a row is.
   const link = october.panel.locator('tbody tr', { hasText: 'DoseNav 2.1' }).first().getByRole('link', { name: 'DoseNav 2.1' })
   assert.equal(await link.getAttribute('href'), 'https://tfs.example.invalid/DHP/_workitems/edit/1')
   assert.equal(await link.getAttribute('rel'), 'noreferrer')
-  assert.match(await infoText(page, october.panel), /One row per release and kind behind the counts of this view/)
+  assert.match(await infoText(page, october.panel), /One row per release and kind\. The rows “Completed” and “Supported” add up to the numbers above/)
   await shot(october.panel, 'pulse-counted-releases-month')
 
   // Streams not counted: S&S IT's rows stay, greyed, with Counted = Not counted; the panel's count leaves them out.
@@ -141,7 +138,6 @@ test('TC-QV-57: Pulse Check — the Counted releases table’s rows per stream a
   assert.match(csv[0], /Stream.*Counted as.*Release.*Date.*Month.*Source.*Data from.*Documents.*Details.*Counted/)
   assert.equal(csv.length - 1, october.rows.length, 'every row of the table')
   assert.equal(csv.filter((line) => /Service Platform/.test(line) && /Not counted/.test(line)).length, 4)
-  assert.equal(csv.filter((line) => line.includes('(entered by an Admin)')).length, 5)
   await page.getByRole('button', { name: 'Reset filters' }).click()
   await october.panel.locator('tbody tr.not-counted').first().waitFor({ state: 'detached' })
 
@@ -158,9 +154,9 @@ test('TC-QV-57: Pulse Check — the Counted releases table’s rows per stream a
   await context.close()
 })
 
-test('TC-QV-57: Pulse Check — in the Quarter view the Counted releases table’s rows per stream and kind equal the period table’s Releases and supported numbers; each release once with its months; no entered rows; Export is offered', async () => {
+test('TC-QV-57: Pulse Check — in the Quarter view the Counted releases table’s rows per stream and kind equal the period table’s Releases and supported numbers; each release once with its months; Export is offered', async () => {
   const { page, context, errors } = await open()
-  await page.locator('.pulse-period select').first().selectOption('quarter')
+  await page.getByLabel('Period', { exact: true }).selectOption('quarter')
   const releases = panelOf(page, /^Releases · Q4 2026 vs Q3 2026/)
   await releases.waitFor()
   const panel = countedPanel(page, 'Q4 2026')
@@ -172,10 +168,9 @@ test('TC-QV-57: Pulse Check — in the Quarter view the Counted releases table�
   })))
   const rows = await tableRows(panel)
   assert.deepEqual(perStream(rows), withRows(expected), 'Q4 2026: the table’s rows per stream and kind are the period table’s numbers')
-  // The Windchill export's releases are among the Completed here; CP's entered count is not part of the period table.
+  // The Windchill export's releases are among the Completed here.
   assert.deepEqual([expected['Digital Platform'], expected['Clinical Platform'], expected['Service Platform'].Supported], [{ Completed: 3, Supported: 3 }, { Completed: 0, Supported: 0 }, 0])
   assert.ok(expected['Service Platform'].Completed > 0)
-  assert.equal(rows.some((row) => row.release === '(entered by an Admin)'), false)
   const total = totalOf(expected)
   assert.match(await text(panel.locator('.record-count')), new RegExp(`^${total.completed} completed · ${total.supported} supported$`))
   // Each release once, with every month of the quarter it was counted in (IOCC's Patient Monitor 1.4: Supported in
@@ -183,13 +178,13 @@ test('TC-QV-57: Pulse Check — in the Quarter view the Counted releases table�
   const monitor = panel.locator('tbody tr', { hasText: 'Patient Monitor 1.4' }).filter({ hasText: 'Supported' })
   assert.equal(await monitor.count(), 1)
   assert.match(await text(monitor), /October 2026, November 2026/)
-  assert.match(await infoText(page, panel), /each release once, with every month of the period it was counted in/)
+  assert.match(await infoText(page, panel), /each release once, with every month it was counted in/)
   await shot(panel, 'pulse-counted-releases-quarter')
   await panel.getByRole('button', { name: /^Export/ }).first().waitFor()
   // The Year view keeps the table before its cumulative chart.
-  await page.locator('.pulse-period select').first().selectOption('year')
+  await page.getByLabel('Period', { exact: true }).selectOption('year')
   await countedPanel(page, '2026').waitFor()
-  await page.locator('.pulse-period select').first().selectOption('month')
+  await page.getByLabel('Period', { exact: true }).selectOption('month')
   await page.getByRole('tab', { name: /^Releases ·/ }).waitFor()
   assert.deepEqual(errors, [])
   await context.close()

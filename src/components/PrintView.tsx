@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { recordJob, runInBackground } from '../backgroundJobs'
 import type { ChartSize } from '../chartSize'
 import { defaultPdfOptions, desktopPdfRequest, exportStamp, footerText, pageRule, paperSizes, pdfFileName, printableWidth, supportsPageNumbers, type PdfOptions } from '../printExport'
+import { PrintAllContext } from '../printAll'
 import { Modal, Notice } from './ui'
 
 // OND-68…OND-73 Export PDF… of the Insights tab or an On-Demand Dashboard (UI-STANDARDS §4: a pop-up, then the result
@@ -25,19 +26,22 @@ export function PdfExport({ eyebrow, pageName, items, filtersLine, sample, onClo
   const stamp = exportStamp(at, { date: options.footerDate, time: options.footerTime })
   const footer = footerText({ pageName, stamp, sample })
   const chosen = items.filter((item) => options.charts.includes(item.id))
-  const ready = () => {
+  const ready = (undrawn: number) => {
+    const late = undrawn ? ` ${undrawn} chart${undrawn === 1 ? '' : 's'} had not drawn in time and can be empty: close this, wait until the page shows them and export again.` : ''
     const bridge = window.desktopFiles
     if (bridge?.savePdf) {
-      runInBackground(`pdf:${pageName}`, `Export PDF · ${pageName}`, async (progress) => {
+      const started = runInBackground(`pdf:${pageName}`, `Export PDF · ${pageName}`, async (progress) => {
         progress('Making the PDF…')
         try {
           const result = await bridge.savePdf(desktopPdfRequest(options, pdfFileName(pageName, sample, at), footer))
-          return { text: result.saved ? `Saved ${chosen.length} chart${chosen.length === 1 ? '' : 's'} of ${pageName} as ${result.path}.` : 'Not saved: the save dialog was cancelled.' }
+          return { failed: result.saved && undrawn > 0, text: result.saved ? `Saved ${chosen.length} chart${chosen.length === 1 ? '' : 's'} of ${pageName} as ${result.path}.${late}` : 'Not saved: the save dialog was cancelled.' }
         } finally { onClose() }
       })
+      // A PDF of this page is being made already: this one is not started.
+      if (!started) onClose()
       return
     }
-    recordJob(`pdf:${pageName}`, `Export PDF · ${pageName}`, { text: `Print view of ${chosen.length} chart${chosen.length === 1 ? '' : 's'} opened with the print dialog: choose “Save as PDF” as the printer.${pageNumbers ? '' : ' This browser cannot number the pages; the footer shows the page name and the date.'}` })
+    recordJob(`pdf:${pageName}`, `Export PDF · ${pageName}`, { text: `Print view of ${chosen.length} chart${chosen.length === 1 ? '' : 's'} opened with the print dialog: choose “Save as PDF” as the printer.${pageNumbers ? '' : ' This browser cannot number the pages; the footer shows the page name and the date.'}${late}`, failed: undrawn > 0 })
     window.print()
   }
   return <PrintView pageName={pageName} eyebrow={eyebrow} stamp={stamp} footer={footer} filtersLine={options.filters ? filtersLine(true) : filtersLine(false)} sample={sample} items={chosen} options={options} desktop={desktop} pageNumbers={pageNumbers} onReady={ready} onClose={onClose} />
@@ -59,7 +63,7 @@ function PdfDialog({ eyebrow, pageName, items, desktop, pageNumbers, sample, onC
         {!all && <div className="pdf-charts">{items.map((item) => <label key={item.id} className="check"><input type="checkbox" checked={options.charts.includes(item.id)} onChange={(event) => tick(item.id, event.target.checked)} />{item.title || 'Untitled'}{item.card ? ' (KPI card)' : ''}{item.group ? ` · ${item.group}` : ''}</label>)}</div>}
       </fieldset>
       <label className="check"><input type="checkbox" checked={options.filters} onChange={(event) => set({ filters: event.target.checked })} />Include the active filters</label>
-      <small>On: the charts as narrowed by your filter row, which is stated under the title. Off: every row of the page. Each chart’s own filters always apply.</small>
+      <small>On: with your filters. Off: every row. Each chart’s own filters always apply.</small>
       <div className="form-row">
         <label>Page size<select aria-label="Page size" value={options.paper} onChange={(event) => set({ paper: event.target.value === 'Letter' ? 'Letter' : 'A4' })}>{paperSizes.map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
         <fieldset className="pdf-orientation"><legend>Orientation</legend>
@@ -80,7 +84,7 @@ function PdfDialog({ eyebrow, pageName, items, desktop, pageNumbers, sample, onC
 
 // The print view: on screen a preview over the app (with Print… and Close), in print only the sheet. While it is open the
 // app is drawn in the light theme, so the PDF is on white paper whatever theme the person uses.
-function PrintView({ pageName, eyebrow, stamp, footer, filtersLine, sample, items, options, desktop, pageNumbers, onReady, onClose }: { pageName: string; eyebrow: string; stamp: string; footer: string; filtersLine: string; sample: boolean; items: PrintItem[]; options: PdfOptions; desktop: boolean; pageNumbers: boolean; onReady: () => void; onClose: () => void }) {
+function PrintView({ pageName, eyebrow, stamp, footer, filtersLine, sample, items, options, desktop, pageNumbers, onReady, onClose }: { pageName: string; eyebrow: string; stamp: string; footer: string; filtersLine: string; sample: boolean; items: PrintItem[]; options: PdfOptions; desktop: boolean; pageNumbers: boolean; onReady: (undrawn: number) => void; onClose: () => void }) {
   const sheet = useRef<HTMLDivElement>(null)
   const done = useRef(false)
   const latest = useRef(onReady)
@@ -91,23 +95,45 @@ function PrintView({ pageName, eyebrow, stamp, footer, filtersLine, sample, item
     document.body.classList.add('printing')
     return () => { document.body.classList.remove('printing'); if (theme == null) root.removeAttribute('data-theme'); else root.setAttribute('data-theme', theme) }
   }, [])
+  // UI-18: the focus is in the print view, the page behind it cannot be reached, Escape closes it.
+  const closing = useRef(onClose)
+  useEffect(() => { closing.current = onClose })
+  useEffect(() => {
+    const before = document.activeElement, view = sheet.current?.closest<HTMLElement>('.print-root')
+    const behind = [...document.body.children].filter((element) => element !== view && !element.hasAttribute('inert'))
+    for (const element of behind) element.setAttribute('inert', '')
+    view?.focus()
+    const key = (event: KeyboardEvent) => { if (event.key === 'Escape') closing.current() }
+    window.addEventListener('keydown', key)
+    return () => { window.removeEventListener('keydown', key); for (const element of behind) element.removeAttribute('inert'); if (before instanceof HTMLElement) before.focus() }
+  }, [])
   // Ready when every chosen chart has drawn (its SVG, table, card or message) and the widths have settled.
   useEffect(() => {
     let tries = 0, stable = 0, last = ''
     const timer = window.setInterval(() => {
       const boxes = [...(sheet.current?.querySelectorAll<HTMLElement>('[data-print-item]') ?? [])]
-      const drawn = boxes.every((box) => box.querySelector('svg, table, .empty-state, .notice, .metric, .od-kpi, .narrative'))
+      const isDrawn = (box: HTMLElement) => Boolean(box.querySelector('svg, table, .empty-state, .notice, .metric, .od-kpi, .narrative'))
+      const drawn = boxes.every(isDrawn)
       const widths = boxes.map((box) => box.querySelector('svg')?.getAttribute('width') ?? '').join(',')
-      stable = drawn && widths === last ? stable + 1 : 0
+      // OND-70: a table wider than its place gets the full width of the sheet, then is made smaller until every column fits.
+      for (const table of sheet.current?.querySelectorAll<HTMLElement>('.print-chart table') ?? []) {
+        const place = table.parentElement?.getBoundingClientRect().width ?? 0, wide = table.getBoundingClientRect().width
+        const chart = table.closest<HTMLElement>('.print-chart')
+        if (!chart || !place || wide <= place + 1) continue
+        stable = -1
+        if (!chart.classList.contains('print-w-full')) chart.classList.add('print-w-full')
+        else table.style.zoom = String(Math.max(0.3, Number(table.style.zoom || 1) * place / wide * 0.98))
+      }
+      stable = drawn && stable >= 0 && widths === last ? stable + 1 : 0
       last = widths
       tries += 1
-      if ((stable >= 2 || tries > 100) && !done.current) { done.current = true; window.clearInterval(timer); latest.current() }
+      if ((stable >= 2 || tries > 200) && !done.current) { done.current = true; window.clearInterval(timer); latest.current(boxes.length - boxes.filter(isDrawn).length) }
     }, 50)
     return () => window.clearInterval(timer)
   }, [])
   const cards = items.filter((item) => item.card), charts = items.filter((item) => !item.card)
   const width = printableWidth(options.paper, options.orientation)
-  return createPortal(<div className={`print-root${pageNumbers || desktop ? ' print-numbered' : ''}`} role="dialog" aria-modal="true" aria-label={`Print view of ${pageName}`}>
+  return createPortal(<PrintAllContext.Provider value><div className={`print-root${pageNumbers || desktop ? ' print-numbered' : ''}`} role="dialog" aria-modal="true" tabIndex={-1} aria-label={`Print view of ${pageName}`}>
     <style>{pageRule(options, footer, { pageNumbers, desktop })}</style>
     <div className="print-toolbar">
       <span><strong>Print view</strong> · {pageName} · {options.paper} {options.orientation} · {items.length} chart{items.length === 1 ? '' : 's'}</span>
@@ -125,5 +151,5 @@ function PrintView({ pageName, eyebrow, stamp, footer, filtersLine, sample, item
       <div className="print-grid">{charts.map((item) => <div key={item.id} className={`print-chart print-w-${nearestWidth(item.size.w)}`} data-print-item={item.id}>{item.render(options.filters)}</div>)}</div>
       <footer className="print-footer"><span>{footer}</span>{(pageNumbers || desktop) && <span className="print-footer-pages">Page n of m</span>}</footer>
     </div>
-  </div>, document.body)
+  </div></PrintAllContext.Provider>, document.body)
 }

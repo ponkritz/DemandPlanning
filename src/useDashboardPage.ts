@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { dashboardPath, emptyDashboard, parseDashboard, serializeDashboard, type Dashboard } from './dashboardPages'
 import type { GitStorage } from './useGitStorage'
 
@@ -18,14 +18,18 @@ export function useDashboardPage(git: GitStorage, pageId: string, pattern?: RegE
   const key = `${git.accessScope}|${pageId}`
   const { readDashboard } = git
   const [state, setState] = useState<State>(() => ({ key: '', dashboard: cached(pageId, pattern) ?? emptyDashboard(pageId), inGit: false, error: '', dropped: [], loaded: false }))
+  // Only the newest answer counts: a slow read never replaces what was saved (or read) after it started.
+  const turn = useRef(0)
   const load = useCallback(async () => {
     if (!git.accessScope) return
+    const own = ++turn.current
     try {
       const read = await readDashboard(pageId)
+      if (own !== turn.current) return
       const parsed = read.text == null ? { dashboard: emptyDashboard(pageId), dropped: [] } : parseDashboard(read.text, pageId, pattern)
       remember(parsed.dashboard)
       setState({ key, dashboard: parsed.dashboard, inGit: read.text != null, error: '', dropped: parsed.dropped, loaded: true })
-    } catch (failure) { setState((current) => ({ ...current, key, loaded: true, error: failure instanceof Error ? failure.message : String(failure) })) }
+    } catch (failure) { if (own === turn.current) setState((current) => ({ ...current, key, loaded: true, error: failure instanceof Error ? failure.message : String(failure) })) }
   }, [git.accessScope, readDashboard, pageId, key, pattern])
   const gitLoading = git.status === 'loading'
   useEffect(() => { if (git.accessScope && !gitLoading) void Promise.resolve().then(load) }, [git.accessScope, gitLoading, load])
@@ -35,9 +39,13 @@ export function useDashboardPage(git: GitStorage, pageId: string, pattern?: RegE
   // Saves the dashboard (queued, merged); the merged dashboard replaces the one here.
   async function save(next: Dashboard, message: string) {
     const result = await git.writeDashboard(pageId, serializeDashboard(next), message)
-    const merged = parseDashboard(result.text, pageId, pattern)
+    turn.current++
+    let merged: ReturnType<typeof parseDashboard>
+    // The save is done; a merged file that cannot be read is said on the page, not reported as a failed save.
+    try { merged = parseDashboard(result.text, pageId, pattern) }
+    catch (failure) { setState((current) => ({ ...current, key, loaded: true, dashboard: next, inGit: true, error: `Saved, but the file in Git could not be read: ${failure instanceof Error ? failure.message : String(failure)}` })); return { ...result, dashboard: next } }
     remember(merged.dashboard)
-    setState((current) => ({ ...current, key, dashboard: merged.dashboard, inGit: true, error: '', dropped: merged.dropped }))
+    setState((current) => ({ ...current, key, loaded: true, dashboard: merged.dashboard, inGit: true, error: '', dropped: merged.dropped }))
     return { ...result, dashboard: merged.dashboard }
   }
   return {

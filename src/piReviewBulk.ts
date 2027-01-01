@@ -27,7 +27,8 @@ export function nextPiFor(reviewed: string, items: AzureWorkItem[], setup: PiFor
 
 // PIR-36: a ticked Feature and what the post does to it — replace: my own review comment of the chosen PI (useOwnReview,
 // PIR-34) fixed when the pop-up opened; without it a new comment is posted.
-export type BulkTarget = { item: AzureWorkItem; replace?: { commentId: number; date: string } }
+// known (PIR-376): a review of mine that is there and stays (a lead showing another person): a newer one stops the post.
+export type BulkTarget = { item: AzureWorkItem; replace?: { commentId: number; date: string; text?: string }; known?: number }
 // PIR-37: how one Feature ended — posted (a new comment), replaced (my review edited) or failed, with the reason; note:
 // the write went through but the Discussion could not be read again.
 // PIR-84: unchanged (the comment equals my review: not written) and blocked (not written, with the reason) too.
@@ -51,7 +52,7 @@ export function bulkBlock(postBlock: string, { discussion, busy = '' }: { discus
 // defaults, Moves to by the same next-PI rule), and — PIR-82…PIR-84 — one row per Feature, started from its own review
 // (rowStartOf, given by the caller) — PIR-130: every field per row, no shared paragraphs. problem: the Features are not
 // in one PI (one comment heading).
-export type BulkWriting = { targets: BulkTarget[]; rows: BulkRow[]; pi: string; initial: ReviewForm; setup: PiFormSetup; next: NextPi; moveNote: string; moveShort: string; moveWarn: boolean; problem: string }
+export type BulkWriting = { targets: BulkTarget[]; rows: BulkRow[]; pi: string; initial: ReviewForm; setup: PiFormSetup; next: NextPi; moveNote: string; moveShort: string; moveWarn: boolean; problem: string; waiting?: string }
 export function startBulkForm(targets: BulkTarget[], pi: string, items: AzureWorkItem[], setup: PiFormSetup = builtInFormSetup(), iterations: PiIterations = { list: null }, today: Date = new Date(), startOf?: (item: AzureWorkItem, movePi: string) => RowStart): BulkWriting {
   const reviewed = targets.map(({ item }) => ({ id: item.id, pi: reviewedPiOf(item, pi) }))
   const shared = reviewed[0]?.pi ?? pi
@@ -59,7 +60,7 @@ export function startBulkForm(targets: BulkTarget[], pi: string, items: AzureWor
   const initial: ReviewForm = { ...reviewFormFrom(undefined, next.pi, setup), reviewedPi: piText(piLabel(shared)) }
   const rows = targets.map((target): BulkRow => {
     const start: RowStart = startOf?.(target.item, next.pi) ?? { from: 'none', form: initial }
-    const row: BulkTarget = start.mine ? { item: target.item, replace: { commentId: start.mine.id, date: start.mine.date } } : startOf ? { item: target.item } : target
+    const row: BulkTarget = start.mine ? { item: target.item, replace: { commentId: start.mine.id, date: start.mine.date, text: start.mine.text } } : startOf ? { item: target.item, ...(start.known ? { known: start.known } : {}) } : target
     return { target: row, start, values: rowValuesOf(start.form, setup) }
   })
   return { targets: rows.map((row) => row.target), rows, pi: shared, initial, setup, next, moveNote: next.note, moveShort: next.short, moveWarn: next.missing, problem: samePiProblem(reviewed) }
@@ -86,20 +87,21 @@ export const rowChoicesOf = (setup: PiFormSetup) => setup.fields.filter((field) 
 // PIR-50, and the old comment stays — bulk does not convert); none: the form setup's defaults. comment: the comment it
 // starts from; mine: my review's ID, date and text (for Unchanged).
 export type RowStartFrom = 'mine' | 'other' | 'old' | 'none'
-export type RowStart = { from: RowStartFrom; form: ReviewForm; comment?: { id: number; author: string; date: string }; mine?: { id: number; date: string; text: string } }
+export type RowStart = { from: RowStartFrom; form: ReviewForm; comment?: { id: number; author: string; date: string }; mine?: { id: number; date: string; text: string }; known?: number }
 export function rowStartOf(discussion: Discussion | undefined, reviewed: string, viewer: { email?: string; name?: string }, setup: PiFormSetup, movePi: string, others = false): RowStart {
   const base: ReviewForm = { ...reviewFormFrom(undefined, movePi, setup), reviewedPi: piText(piLabel(reviewed)) }
   const comments = discussion?.state === 'done' ? discussion.comments : []
   const mine = ownReviewIn(discussion, reviewed, viewer, setup, others)?.comment
+  const known = others ? ownReviewIn(discussion, reviewed, viewer, setup)?.comment.id : undefined, seen = known ? { known } : {}
   const headed = mine ?? latestReviewFor(comments, reviewed)
   if (headed) {
     const comment = { id: headed.id, author: headed.author, date: shownDateOf(headed) }
-    return { from: mine ? 'mine' : 'other', form: { ...reviewFormFrom(reviewSplit(headed.text, setup), movePi, setup), reviewedPi: base.reviewedPi }, comment, ...(mine ? { mine: { id: mine.id, date: comment.date, text: mine.text } } : {}) }
+    return { from: mine ? 'mine' : 'other', form: { ...reviewFormFrom(reviewSplit(headed.text, setup), movePi, setup), reviewedPi: base.reviewedPi }, comment, ...seen, ...(mine ? { mine: { id: mine.id, date: comment.date, text: mine.text } } : {}) }
   }
   const old = others ? undefined : oldFormatComments(comments).find((entry) => isOwnComment(entry, viewer))
   const parsed = old ? oldFormatOf(old.text) : undefined
   if (old && parsed) return { from: 'old', form: oldFormatForm(parsed, base, setup), comment: { id: old.id, author: old.author, date: shownDateOf(old) } }
-  return { from: 'none', form: base }
+  return { from: 'none', form: base, ...seen }
 }
 
 // PIR-82, PIR-130: a row's own answers — Move to next PI, Moves to, Reason, each choice and each paragraph (by field id);
@@ -157,10 +159,14 @@ export const sameReviewText = (html: string, stored: string) => legacyAdvice(tid
 // fix before saving (none for an unchanged or blocked row: it is not written).
 export type RowKind = 'post' | 'replace' | 'unchanged' | 'blocked'
 export type RowResult = { kind: RowKind; form: ReviewForm; text: string; problems: string[]; reason: string }
+// PIR-377: a row that starts from another person's review and is left as it was is not written: posting it would copy
+// their text under my name.
+export const untouchedOther = (row: BulkRow, setup: PiFormSetup, text: string, reviewedPi: string) => row.start.from === 'other'
+  && sameReviewText(text, commentText(buildReviewComment(composeRow({ start: row.start, values: rowValuesOf(row.start.form, setup) }, setup, reviewedPi), setup)))
 export const oldFormatStays = 'New (old-format comment stays — use Convert… to replace it)'
 export function rowResultOf(row: BulkRow, setup: PiFormSetup, block = '', reviewedPi?: string): RowResult {
-  const form = composeRow(row, setup, reviewedPi ?? row.start.form.reviewedPi), text = buildReviewComment(form, setup)
-  const kind: RowKind = block ? 'blocked' : !row.target.replace ? 'post' : row.start.mine && sameReviewText(text, row.start.mine.text) ? 'unchanged' : 'replace'
+  const heading = reviewedPi ?? row.start.form.reviewedPi, form = composeRow(row, setup, heading), text = buildReviewComment(form, setup)
+  const kind: RowKind = block ? 'blocked' : !row.target.replace ? untouchedOther(row, setup, text, heading ?? '') ? 'unchanged' : 'post' : row.start.mine && sameReviewText(text, row.start.mine.text) ? 'unchanged' : 'replace'
   return { kind, form, text, problems: kind === 'post' || kind === 'replace' ? rowProblems(form, setup) : [], reason: block }
 }
 
@@ -183,7 +189,7 @@ export function samePiProblem(reviewed: readonly { id: number; pi: string }[]): 
 // same read again after a write (the table's refresh).
 export interface BulkWrites {
   busy?: (item: AzureWorkItem) => string
-  ownNow: (item: AzureWorkItem) => Promise<{ id: number } | undefined>
+  ownNow: (item: AzureWorkItem) => Promise<{ id: number; text?: string } | undefined>
   post: (item: AzureWorkItem, form: ReviewForm, text: string) => Promise<unknown>
   edit: (item: AzureWorkItem, commentId: number, form: ReviewForm, text: string) => Promise<unknown>
   reread: (item: AzureWorkItem) => Promise<void>
@@ -210,12 +216,15 @@ export async function runBulkReview(jobs: readonly BulkJob[], writes: BulkWrites
     const busy = writes.busy?.(item) ?? ''
     if (busy) { fail(busy); return }
     line(`reading the Discussion of #${id}…`)
-    let now: { id: number } | undefined
+    let now: { id: number; text?: string } | undefined
     try { now = await writes.ownNow(item) } catch (failure) { if (passOn(failure)) throw failure; fail(`Its Discussion could not be read: ${failureText(failure)} Nothing was posted.`); return }
     // KB-155: the pop-up read the Discussions when it opened (PIR-80), so these remain only for a change in Azure DevOps
     // while it was open — each says what to do.
     if (target.replace && now?.id !== target.replace.commentId) { fail(now ? `Your review of this PI was changed in Azure DevOps after the pop-up opened (it is another comment now). Nothing was changed: tick #${id} again and use Update review… to replace it.` : `Your review of this PI was deleted in Azure DevOps after the pop-up opened (it is no longer in its Discussion). Nothing was posted: tick #${id} again and use Update review… to post it as a new comment.`); return }
-    if (!target.replace && now) { fail(`Your review of this PI was posted in Azure DevOps after the pop-up opened (it has your review of this PI now). Nothing was posted: tick #${id} again and use Update review… to replace it.`); return }
+    if (target.replace?.text != null && now?.text != null && now.text !== target.replace.text) { fail(`Your review of this PI was edited in Azure DevOps after the pop-up opened. Nothing was changed: tick #${id} again and use Update review… to replace it.`); return }
+    // The same text is there already: an earlier try was saved after all.
+    if (!target.replace && now && now.id !== target.known && now.text != null && now.text.replace(/\s+/g, ' ').trim() === commentText(text).replace(/\s+/g, ' ').trim()) { outcomes.set(id, { item, result: 'posted' }); return }
+    if (!target.replace && now && now.id !== target.known) { fail(`Your review of this PI was posted in Azure DevOps after the pop-up opened (it has your review of this PI now). Nothing was posted: tick #${id} again and use Update review… to replace it.`); return }
     line(`${target.replace ? 'replacing your review' : 'posting the review'} of #${id}…`)
     try {
       if (target.replace) await writes.edit(item, target.replace.commentId, form, text)
@@ -253,4 +262,5 @@ export const bulkActionsOf = (ticked: number) => ({ rowActions: ticked < 2, upda
 // PIR-37: the Features in a running bulk job (their row actions and tick boxes wait for it).
 const inJob = new Set<string>()
 export const inBulkJob = (key: string) => inJob.has(key)
+export const inBulkJobReason = (item: Pick<AzureWorkItem, 'key' | 'id'>) => inBulkJob(item.key) ? `Feature #${item.id} is in the running “PI review for …” job: wait for it.` : ''
 export const markBulk = (keys: readonly string[], on: boolean) => { for (const key of keys) { if (on) inJob.add(key); else inJob.delete(key) } }

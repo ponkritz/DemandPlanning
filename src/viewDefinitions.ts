@@ -33,13 +33,14 @@ export function parseViews(text: string): AzureConnectionProfileSummary[] {
   return file.views.filter((view): view is AzureConnectionProfileSummary => Boolean(view && typeof view.id === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(view.id) && typeof view.url === 'string' && typeof view.reason === 'string' && view.reason.trim())).map(clean)
 }
 
-export interface RestoreResult { added: string[]; updated: string[]; skipped: string[]; noPat: string[] }
+// done: each connection's outcome by its id (two connections may have the same name).
+export interface RestoreResult { added: string[]; updated: string[]; skipped: string[]; noPat: string[]; done: Record<string, 'added' | 'updated' | 'skipped'> }
 // A PAT typed for a restore, with the one server (serverKey) it was entered for.
 export interface EnteredPat { pat: string; server: string }
 // The servers of the views in a file (for the server a PAT typed for a restore is entered for).
 export const viewServers = (views: AzureConnectionProfileSummary[]) => [...new Set(views.map((view) => serverKey(view).toLowerCase()).filter(Boolean))].sort()
 export function restoreViews(views: AzureConnectionProfileSummary[], entered: EnteredPat | null, storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): RestoreResult {
-  const result: RestoreResult = { added: [], updated: [], skipped: [], noPat: [] }
+  const result: RestoreResult = { added: [], updated: [], skipped: [], noPat: [], done: {} }
   const local = listAzureConnectionProfiles(storage)
   const tokenFor = (view: AzureConnectionProfileSummary) => {
     // The connection's own PAT follows it only while it stays on the same server: a view whose URL was moved to
@@ -63,7 +64,7 @@ export function restoreViews(views: AzureConnectionProfileSummary[], entered: En
     const existed = Boolean(loadAzureConnectionProfile(view.id, storage))
     // The user's own email on this connection is kept; Git never sets one (CON-80).
     const email = loadAzureConnectionProfile(view.id, storage)?.creatorEmail?.trim()
-    try { saveAzureConnectionProfile({ ...view, token, ...(email ? { creatorEmail: email } : {}) }, storage); (existed ? result.updated : result.added).push(name) } catch { result.skipped.push(name) }
+    try { saveAzureConnectionProfile({ ...view, token, ...(email ? { creatorEmail: email } : {}) }, storage); (existed ? result.updated : result.added).push(name); result.done[view.id] = existed ? 'updated' : 'added' } catch { result.skipped.push(name); result.done[view.id] = 'skipped' }
   }
   return result
 }
@@ -175,7 +176,7 @@ export function compareViewsWithGit(views: AzureConnectionProfileSummary[], stor
   const restored = restoreViews(add, null, storage)
   for (const view of add) {
     const name = view.viewName || view.reason
-    if (restored.added.includes(name)) { result.added.push(name); same.push(view) }
+    if (restored.done[view.id] === 'added') { result.added.push(name); same.push(view) }
   }
   result.noPat = restored.noPat
   try { storage.setItem(baselineKey, JSON.stringify(Object.fromEntries(same.map((view) => [view.id, fingerprint(view)])))) } catch { /* compared again next time */ }
@@ -209,9 +210,9 @@ export function syncViewsFromGit(views: AzureConnectionProfileSummary[], storage
   const restored = restoreViews(follow, null, storage)
   for (const view of follow) {
     const name = view.viewName || view.reason
-    if (restored.added.includes(name)) result.added.push(name)
-    else if (restored.updated.includes(name)) result.updated.push(name)
-    if (!restored.skipped.includes(name)) synced.push(view)
+    if (restored.done[view.id] === 'added') result.added.push(name)
+    else if (restored.done[view.id] === 'updated') result.updated.push(name)
+    if (restored.done[view.id] !== 'skipped') synced.push(view)
   }
   result.noPat = restored.noPat
   const gone: string[] = []

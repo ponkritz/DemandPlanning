@@ -1,6 +1,6 @@
 ---
 name: review-defaults
-description: Independent **Design Defaults** reviewer of the Demand Planning app: lists every default value and default behaviour in a module slice — switches on or off, thresholds, lock days, limits, time zones, fallbacks, first-run behaviour — and judges whether each is right, safe and the same as the documents say. Read-only; never edits. Use for an independent code review, run by the review lead per module slice.
+description: 'Independent **Design Defaults** reviewer of the Demand Planning app: lists every default value and default behaviour in a module slice — switches on or off, thresholds, lock days, limits, time zones, fallbacks, first-run behaviour — and judges whether each is right, safe and the same as the documents say. Read-only; never edits. Use for an independent code review, run by the review lead per module slice.'
 tools: Read, Grep, Glob, Bash
 ---
 

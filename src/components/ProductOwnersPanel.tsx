@@ -1,3 +1,4 @@
+import { activeOnly } from '../activePeople'
 import { useContext, useState } from 'react'
 import type { AzureWorkItem } from '../domain'
 import { emptyEpicSetup, withProductOwner, type ProductOwner } from '../epicSetup'
@@ -40,7 +41,7 @@ export function ProductOwnersPanel({ epicSetup, git, items }: { epicSetup: EpicS
 }
 
 function OwnerEditor({ row, blocked, onSave, onClose }: { row: OwnerRow; blocked: string; onSave: (owner: ProductOwner | undefined) => Promise<void>; onClose: () => void }) {
-  const people = useContext(OwnerPeopleContext).filter((person) => person.email)
+  const people = activeOnly(useContext(OwnerPeopleContext), (person) => person.email === row.owner?.email).filter((person) => person.email)
   const [email, setEmail] = useState(row.owner?.email ?? '')
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')

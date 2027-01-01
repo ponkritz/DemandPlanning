@@ -207,5 +207,4 @@ export const cardRows = Array.from({ length: 10 }, (_, index) => index + 3)
 export const builtInCharts = {
   epicMix: 'overview:epic-mix-by-month',
   overrun: 'overview:overrun-hours',
-  adhoc: 'overview:adhoc-hours',
 } as const

@@ -1,4 +1,4 @@
-import { finishedStates } from '../workStates'
+import { isOpenState } from '../workStates'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AzureWorkItem } from '../domain'
 import { syncTitlesAfterSave } from '../monthTaskAction'
@@ -6,7 +6,7 @@ import { addComment, editWorkItem, readAzureIterations, readComments, readWorkIt
 import { editAssignee, editLocks, isAdhocTask, joinDoD, splitDoD, statesFor, type WorkItemEdit } from '../workItemEdit'
 import { actualsLockedNow, planningLockedNow } from '../planningLock'
 import { isTimeWritingStory } from '../azureInsights'
-import { Modal, RequiredLegend, RequiredMark, WriteBlocked } from './ui'
+import { EmptyState, Modal, Notice, RequiredLegend, RequiredMark, WriteBlocked } from './ui'
 import { useWriteBlock } from '../useCan'
 import { PersonPicker } from './PersonPicker'
 import { assignablePeople, hasActiveStory } from '../myWork'
@@ -25,13 +25,13 @@ import type { SaveOutcome } from '../connectionSpeed'
 // reads the item fresh when it opens; Save sends only what changed, refused if the item changed in Azure meanwhile.
 // When a Feature moves to another PI, its open User Stories can be moved to a Sprint of that PI in the same job.
 type Loaded = Awaited<ReturnType<typeof readWorkItemForEdit>>
-const closedStates: string[] = [...finishedStates, 'removed'] // owner decision 10
 export function WorkItemEditor({ item: opened, items, config, savedPat = '', me, canChoose, onSavePat, onUpdated, onDone, onFailed, onClose }: { item: AzureWorkItem; items: AzureWorkItem[]; config: AzureConfig; savedPat?: string; me: string; canChoose: boolean; onSavePat?: (pat: string) => void; onUpdated?: (items: AzureWorkItem[]) => void; onDone?: (text: string, item: AzureWorkItem, outcome: SaveOutcome) => void; onFailed?: (text: string) => void; onClose: () => void }) {
   const people = useMemo(() => assignablePeople(items), [items])
   const [pat, setPat] = useState(savedPat)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [error, setError] = useState('')
   const [choices, setChoices] = useState<AzureIteration[]>([])
+  const [choicesError, setChoicesError] = useState('')
   const [comments, setComments] = useState<WorkItemComment[] | null>(null)
   const [commentsError, setCommentsError] = useState('')
   const [newComment, setNewComment] = useState('')
@@ -76,7 +76,7 @@ export function WorkItemEditor({ item: opened, items, config, savedPat = '', me,
       setOriginalEstimate(item.originalEstimate == null ? '' : String(item.originalEstimate)); setCompletedWork(item.completedWork == null ? '' : String(item.completedWork))
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'Could not read the work item.') }
     finally { setReading(false) }
-    readAzureIterations(config, withToken).then(setChoices).catch(() => setChoices([]))
+    readAzureIterations(config, withToken).then((list) => { setChoices(list); setChoicesError('') }).catch((failure) => { setChoices([]); setChoicesError(failure instanceof Error ? failure.message : 'Unknown reason.') })
     readComments(config, withToken, opened.id).then((list) => { setComments(list); setCommentsError('') }).catch((failure) => setCommentsError(failure instanceof Error ? failure.message : 'Could not read the Discussion.'))
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -99,8 +99,11 @@ export function WorkItemEditor({ item: opened, items, config, savedPat = '', me,
   const currentName = item?.assignedTo || current
   const assignee = editAssignee({ canChoose, chosen: assigneeName ? people.find((person) => person.name === assigneeName)?.email ?? '' : '', assigned: Boolean(currentName), assignToMe, me })
   // Open User Stories under a Feature (not its Time Writing story), offered to follow the Feature to its new PI.
-  const openStories = type === 'Feature' ? items.filter((entry) => entry.parentId === opened.id && entry.workItemType === 'User Story' && !isTimeWritingStory(entry) && !closedStates.includes(entry.state.trim().toLowerCase())) : []
+  const openStories = type === 'Feature' ? items.filter((entry) => entry.parentId === opened.id && entry.workItemType === 'User Story' && !isTimeWritingStory(entry) && isOpenState(entry.state)) : []
   const piChanged = Boolean(item && type === 'Feature' && iterationPath !== item.iterationPath)
+  // The Description of a Feature holds its DoD too: a change of either sends the whole text.
+  const textNow = loaded ? type === 'Feature' ? splitDoD(loaded.description) : { dod: '', rest: loaded.description } : null
+  const textChanged = Boolean(textNow && (dod.trim() !== textNow.dod || description.trim() !== textNow.rest))
   const sprintsOfPi = pairs.filter((pair) => pair.pi.path === iterationPath)
 
   // Only what changed is sent.
@@ -120,6 +123,7 @@ export function WorkItemEditor({ item: opened, items, config, savedPat = '', me,
     if (type === 'Feature' && targetDate !== (item.targetDate?.slice(0, 10) ?? '')) edit.targetDate = targetDate
     if (type === 'User Story') {
       const points = storyPoints.trim() ? Number(storyPoints) : undefined
+      if (points == null && item.storyPoints != null) return 'Story Points cannot be emptied here: enter a number (0 is allowed), or empty the field in Azure DevOps.'
       if (points != null && !validStoryPoints(points)) return 'Story Points must be a number from 0 to 1,000.'
       if (points != null && points !== item.storyPoints) edit.storyPoints = points
       if (priority && Number(priority) !== loaded.priority) edit.priority = Number(priority)
@@ -128,7 +132,7 @@ export function WorkItemEditor({ item: opened, items, config, savedPat = '', me,
     }
     if (type === 'Task') {
       for (const [text, current, field, label] of [[originalEstimate, item.originalEstimate, 'originalEstimate', 'Original Estimate'], [completedWork, item.completedWork, 'completedWork', 'Completed Work']] as const) {
-        if (!text.trim()) continue
+        if (!text.trim()) { if (current != null) return `${label} cannot be emptied here: enter a number (0 is allowed).`; continue }
         const value = Number(text)
         if (!Number.isFinite(value) || value < 0 || value > 1_000_000) return `${label} must be a number from 0 to 1,000,000.`
         if (value !== current) edit[field] = value
@@ -154,7 +158,7 @@ export function WorkItemEditor({ item: opened, items, config, savedPat = '', me,
         const moved: AzureWorkItem[] = [], failed: string[] = []
         for (const [index, story] of move.entries()) {
           progress(`Moving User Story ${index + 1} of ${move.length}…`)
-          try { moved.push(await updateAzureWorkItem(config, token, story.id, { iterationPath: storySprint })) } catch (failure) { failed.push(`#${story.id}: ${failure instanceof Error ? failure.message : 'failed'}`) }
+          try { moved.push(await updateAzureWorkItem(config, token, story.id, { iterationPath: storySprint }, undefined, story)) } catch (failure) { failed.push(`#${story.id}: ${failure instanceof Error ? failure.message : 'failed'}`) }
         }
         // ATM-28: a User Story set to Active makes its New Feature Active.
         let activated: AzureWorkItem | null = null
@@ -196,17 +200,19 @@ export function WorkItemEditor({ item: opened, items, config, savedPat = '', me,
   const write = useWriteBlock()
   return <Modal title={`${type} #${opened.id}`} eyebrow="EDIT · AZURE DEVOPS WRITE" onClose={onClose}><form onSubmit={save} className="nf-form story-form edit-form">
     <RequiredLegend />
-    {!savedPat && !loaded && <label><span className="field-label">PAT — Work Items: Read &amp; Write<RequiredMark /></span><input type="password" required autoComplete="off" value={pat} onChange={(event) => setPat(event.target.value)} /><button type="button" className="text-button" disabled={!pat.trim()} onClick={() => void load(pat)}>Load</button><small>Saved in this browser only.</small></label>}
-    {!loaded && reading && <p className="muted">Reading #{opened.id} from Azure DevOps…</p>}
+    {!loaded && !reading && savedPat && <div className="button-row"><button type="button" className="ghost" onClick={() => void load()}>Read again</button></div>}
+    {!loaded && (!savedPat || Boolean(error)) && <label><span className="field-label">{savedPat ? 'Another PAT' : 'PAT'} — Work Items: Read &amp; Write{!savedPat && <RequiredMark />}</span><input type="password" required={!savedPat} autoComplete="off" value={pat} onChange={(event) => setPat(event.target.value)} /><button type="button" className="text-button" disabled={!pat.trim()} onClick={() => void load(pat)}>Load</button><small>Saved in this browser only.</small></label>}
+    {!loaded && reading && <p className="muted" role="status">Reading #{opened.id} from Azure DevOps…</p>}
     {loaded && <>
-      <input className="nf-title" aria-label={`${type} title`} required maxLength={255} value={title} onChange={(event) => setTitle(event.target.value)} />
+      <label><span className="field-label">Title<RequiredMark /></span><input className="nf-title" aria-label={`${type} title`} required maxLength={255} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
       {month && <p className="muted edit-note">Month Task: the title keeps “{title.split('|')[0].trim() || month}”; it stays at {item?.iterationPath}.</p>}
       <div className="story-row">
-        <label>Assigned to{canChoose ? <PersonPicker label="Assigned to" value={assigneeName} people={people.filter((person) => person.email !== current).map((person) => person.name)} onChange={setAssigneeName} meLabel={currentName ? `${currentName}${current && current === me ? ' (me)' : ''}` : 'Unassigned — choose a person'} />
+        <div className="nf-group" role="group" aria-label="Assigned to"><span>Assigned to</span>{canChoose ? <PersonPicker label="Assigned to" value={assigneeName} people={people.filter((person) => person.email !== current).map((person) => person.name)} onChange={setAssigneeName} meLabel={currentName ? `${currentName}${current && current === me ? ' (me)' : ''}` : 'Unassigned — choose a person'} />
           : currentName ? <span className="nf-value" title={item?.assignedToEmail}>{currentName}</span>
-          : <span className="nf-value">Unassigned{me && <label className="checkbox-label edit-assign-me"><input type="checkbox" checked={assignToMe} onChange={(event) => setAssignToMe(event.target.checked)} />Assign to me</label>}</span>}</label>
+          : <span className="nf-value">Unassigned{me && <label className="checkbox-label edit-assign-me"><input type="checkbox" checked={assignToMe} onChange={(event) => setAssignToMe(event.target.checked)} />Assign to me</label>}</span>}</div>
         <label>State<select value={state} disabled={!write.can('work.state')} title={write.why('work.state') || undefined} onChange={(event) => setState(event.target.value)}>{states.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
         <label>{type === 'Feature' ? 'PI' : 'Sprint'}{locks.iterationLocked ? <span className="nf-value" title={item?.iterationPath}>{item?.iterationPath} (locked)</span> : <select aria-label="Iteration" value={iterationPath} disabled={!write.can('work.move')} title={write.why('work.move') || undefined} onChange={(event) => setIterationPath(event.target.value)}>{withCurrent.map((option) => <option key={option.path} value={option.path}>{option.label}</option>)}</select>}</label>
+        {choicesError && !locks.iterationLocked && <Notice tone="warning">The {type === 'Feature' ? 'PIs' : 'Sprints'} could not be read, so only the one in use is listed: {choicesError}</Notice>}
         <WriteBlocked reason={write.note('work.state', ...(locks.iterationLocked ? [] : ['work.move' as const]))} />
         {type === 'User Story' && <><label>Story Points<input type="number" min="0" max="1000" step="any" value={storyPoints} onChange={(event) => setStoryPoints(event.target.value)} placeholder="—" /></label>
           <label>Priority<select value={priority} onChange={(event) => setPriority(event.target.value)}>{!priority && <option value="">—</option>}{storyPriorities.map((value) => <option key={value} value={value}>{value}</option>)}</select></label></>}
@@ -216,7 +222,7 @@ export function WorkItemEditor({ item: opened, items, config, savedPat = '', me,
           <label>Completed Work (h)<input type="number" min="0" max="1000000" step="0.25" value={completedWork} disabled={actualLocked || !write.can('work.hours')} title={actualLocked ? 'Locked: actuals have locked for the month' : write.why('work.hours') || undefined} onChange={(event) => setCompletedWork(event.target.value)} /></label></>}
       </div>
       {piChanged && openStories.length > 0 && <div className="edit-move">
-        <label className="checkbox-label"><input type="checkbox" checked={moveStories} disabled={!write.can('work.move')} title={write.why('work.move') || undefined} onChange={(event) => { setMoveStories(event.target.checked); if (!storySprint && sprintsOfPi[0]) setStorySprint(sprintsOfPi[0].sprint.path) }} />Also move its {openStories.length} open User Stor{openStories.length === 1 ? 'y' : 'ies'} to</label>
+        <label className="checkbox-label"><input type="checkbox" checked={moveStories} disabled={!write.can('work.move')} title={write.why('work.move') || undefined} onChange={(event) => setMoveStories(event.target.checked)} />Also move its {openStories.length} open User Stor{openStories.length === 1 ? 'y' : 'ies'} to</label>
         <select aria-label="Sprint for the User Stories" value={storySprint} disabled={!moveStories} onChange={(event) => setStorySprint(event.target.value)}><option value="">Select a Sprint</option>{sprintsOfPi.map((pair) => <option key={pair.sprint.path} value={pair.sprint.path}>{pair.sprint.name}</option>)}</select>
         {!write.can('work.move') && <WriteBlocked reason={write.why('work.move')} />}
       </div>}
@@ -229,17 +235,18 @@ export function WorkItemEditor({ item: opened, items, config, savedPat = '', me,
           <label>Value area<select value={valueArea} onChange={(event) => setValueArea(event.target.value)}>{!valueArea && <option value="">(not set)</option>}{storyValueAreas.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
         </div>
       </details>}
-      <p className="muted edit-note">Formatting made in Azure DevOps (bold, lists) is kept unless you change that text. The {kind}’s parent and Area Path are not changed here.</p>
-      <section className="edit-discussion" aria-label="Discussion"><h4>Discussion{comments ? ` (${comments.length})` : ''}</h4>
+      {loaded.formatted && textChanged && <Notice tone="warning">This Description has formatting made in Azure DevOps (bold, lists, links). Saving your change replaces it with plain text.</Notice>}
+      <p className="muted edit-note">Formatting made in Azure DevOps (bold, lists) is kept unless you change that text{type === 'Feature' ? ' (the Feature DoD and the Description are one text)' : ''}. The {kind}’s parent and Area Path are not changed here.</p>
+      <section className="edit-discussion" aria-label="Discussion"><h3>Discussion{comments ? ` (${comments.length})` : ''}</h3>
         <div className="edit-comment-add"><textarea aria-label="Add a comment" rows={2} maxLength={100000} value={newComment} onChange={(event) => setNewComment(event.target.value)} placeholder="Add a comment…" /><button type="button" className="ghost" disabled={posting || !newComment.trim() || Boolean(write.why('work.comment'))} title={write.why('work.comment') || undefined} onClick={() => void post()}>{posting ? 'Adding…' : 'Add comment'}</button></div>
         <WriteBlocked reason={write.why('work.comment')} />
-        {commentsError && <div className="notice error" role="alert">{commentsError}</div>}
-        {comments == null && !commentsError && <p className="muted">Loading the Discussion…</p>}
-        {comments?.length === 0 && <p className="muted">No comments yet.</p>}
+        {commentsError && <Notice tone="error">{commentsError}</Notice>}
+        {comments == null && !commentsError && <p className="muted" role="status">Loading the Discussion…</p>}
+        {comments?.length === 0 && <EmptyState title="No comments yet." />}
         {comments?.map((comment) => <article key={comment.id} className="edit-comment"><header><strong>{comment.author}</strong> <small className="muted">{comment.date ? formatDateTime(comment.date) : ''}</small></header><p>{comment.text}</p></article>)}
       </section>
     </>}
-    {error && <div className="notice error" role="alert">{error}</div>}
+    {error && <Notice tone="error">{error}</Notice>}
     <div className="modal-actions"><button type="button" className="ghost" onClick={onClose}>Cancel</button><button className="primary" disabled={!loaded || !title.trim() || (piChanged && moveStories && !storySprint)}>Save</button></div>
   </form></Modal>
 }

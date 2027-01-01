@@ -13,11 +13,12 @@ export function DeleteWindchillExport({ view, windchill, git, onClose, onDone }:
   const [files, setFiles] = useState<string[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let live = true
     git.windchillExportFiles(view.id).then((found) => { if (live) setFiles(found) }).catch((failure) => { if (live) setError(`Its files in Git could not be listed: ${failure instanceof Error ? failure.message : String(failure)} Nothing was deleted; try again.`) })
     return () => { live = false }
-  }, [git, view.id])
+  }, [git, view.id, attempt])
   const source = windchill.sources.find((entry) => entry.viewId === view.id)
   const repository = git.config ? `${git.config.owner}/${git.config.repo}` : 'the data repository'
 
@@ -43,8 +44,8 @@ export function DeleteWindchillExport({ view, windchill, git, onClose, onDone }:
       {files === null ? (error ? null : <p className="muted" role="status">Looking for its files in Git…</p>)
         : files.length ? <><p>These files are <strong>deleted in Git</strong>:</p><ul className="delete-export-files">{files.map((path) => <li key={path}><code>{path}</code></li>)}</ul></>
         : <p>It has no files in Git, so only this app's copy is deleted.</p>}
-      <p>Other browsers that already have it keep their copy until it is deleted there. Release Details streams, Windchill searches and Azure DevOps are not touched. To get it back, import the export file again.</p>
-      {error && <Notice tone="error">{error}</Notice>}
+      <p>Browsers that already have it keep their copy. To get it back, import the file again.</p>
+      {error && <Notice tone="error">{error}{files === null && <> <button type="button" className="text-button" onClick={() => { setError(''); setAttempt((count) => count + 1) }}>↻ Try again</button></>}</Notice>}
       <div className="modal-actions"><button type="button" className="ghost" disabled={busy} onClick={onClose}>Cancel</button><button className="danger-button" disabled={busy || files === null}>{busy ? 'Deleting…' : 'Delete export'}</button></div>
     </form>
   </Modal>

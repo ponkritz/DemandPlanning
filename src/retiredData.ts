@@ -27,7 +27,3 @@ export function retiredDeleteBlock(state: RetiredDeleteState): string {
   if (!state.downloaded) return 'Download a copy first.'
   return ''
 }
-
-// GIT-28, EPS-09: the bulk Epics whose setup still names only the old QE Mapping columns (no QE page yet), named in the
-// delete pop-up; the delete is not blocked by them.
-export const staleQeLine = (epics: string[]) => epics.length ? `Set the QE page in each bulk Epic's Feature setup first: ${epics.join(', ')} still use${epics.length === 1 ? 's' : ''} the old QE Mapping columns only.` : ''

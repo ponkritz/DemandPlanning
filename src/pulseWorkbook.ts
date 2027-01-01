@@ -4,7 +4,7 @@ import { columnLetter, excelSerial, sheetName, sheetRef, type XlsxCell, type Xls
 import type { DayRange } from './businessTime.ts'
 import type { AzureWorkItem } from './domain'
 import type { ReleaseStream } from './releaseOverview.ts'
-import { closedOn } from './pulseCheck.ts'
+import { closedOn } from './closedOn.ts'
 import { periodComparison, periodStreams, periodWorkFlow } from './pulsePeriods.ts'
 import { periodReleaseRows, type CountedReleaseRow, type SourceProfile, type WindchillData } from './pulseReleaseRows.ts'
 import { windchillLinesOf } from './cumulativeReleases.ts'
