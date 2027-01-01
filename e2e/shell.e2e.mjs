@@ -2141,7 +2141,7 @@ test('TC-ADM-02: Admin → Overview lists what to set up with links (and the bul
   await context.close()
 })
 
-test('TC-NAV-45: My page usage is off by default; turned on, it counts the pages opened in this browser; off deletes the counts', async () => {
+test('TC-NAV-45: My page usage is on by default and counts the pages opened in this browser; off deletes the counts and stays off', async () => {
   const { page, context, errors } = await openPage(app)
   const openUsage = async () => {
     await page.keyboard.press('Control+k')
@@ -2152,8 +2152,8 @@ test('TC-NAV-45: My page usage is off by default; turned on, it counts the pages
   }
   let panel = await openUsage()
   const toggle = panel.getByLabel('Count the pages I open (this browser only)')
-  assert.equal(await toggle.isChecked(), false, 'off by default')
-  await toggle.check()
+  assert.equal(await toggle.isChecked(), true, 'on by default')
+  await panel.getByRole('button', { name: 'Start again from zero' }).click()
   assert.match(await text(panel), /Nothing counted yet/)
   await navigate(page, /Tool Documentation$/)
   await navigate(page, /My dashboard$/)
@@ -2161,9 +2161,11 @@ test('TC-NAV-45: My page usage is off by default; turned on, it counts the pages
   panel = await openUsage()
   assert.match(await text(panel.locator('tbody tr').first()), /^Tool Documentation 2$/i, 'most used first')
   assert.match(await text(panel), /My dashboard 1/i)
+  assert.match(await text(panel), /in the last 45 days/)
   assert.ok(await page.evaluate(() => localStorage.getItem('demand-planning-usage-v1')?.includes('"docs":2')), 'kept in this browser')
   await panel.getByLabel('Count the pages I open (this browser only)').uncheck()
-  assert.equal(await page.evaluate(() => localStorage.getItem('demand-planning-usage-v1')), null, 'turning it off deletes the counts')
+  await navigate(page, /My dashboard$/)
+  assert.equal(await page.evaluate(() => localStorage.getItem('demand-planning-usage-v1')), '{"enabled":false,"days":{},"counts":{}}', 'off: the counts are deleted and nothing is counted')
   assert.deepEqual(errors, [])
   await context.close()
 })

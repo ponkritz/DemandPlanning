@@ -127,7 +127,8 @@ export const withAdhocTag = (tags: string) => [...tags.split(';').map((tag) => t
 // month (or when the Task is tagged ad-hoc), Completed Work once actuals have locked. Any value other than the one
 // held counts as a change — also 0 h from an emptied field (M05-004). Completed Work entered after the planning lock
 // on a Task without an estimate tags it ad-hoc (tags: the new Tags value). rules are asked at the time of the write.
-export interface EditLockRules { planningLocked: (month: string) => boolean; actualsLocked: (month: string) => boolean }
+// leave (CAP-158): only the save of leave days may change the estimate of an ad-hoc Task.
+export interface EditLockRules { leave?: boolean; planningLocked: (month: string) => boolean; actualsLocked: (month: string) => boolean }
 // MON-26: an ad-hoc Task's estimate is set when it is created and never changed after, whatever the period's lock.
 export const planLockedMessage = (adhoc: boolean) => adhoc ? 'Original Estimate of a Task tagged ad-hoc is set when the Task is created and cannot be changed afterwards.' : 'Original Estimate of a month Task is locked (planning has locked for the month). Unlock the period in Settings to change it.'
 export const actualsLockedMessage = 'Completed Work is locked (actuals have locked for the month). Unlock the period in Settings to change it.'
@@ -135,7 +136,7 @@ export function monthHoursLock(task: { originalEstimate?: number; completedWork?
   const planChanged = change.originalEstimate != null && change.originalEstimate !== task.originalEstimate
   const actualChanged = change.completedWork != null && change.completedWork !== task.completedWork
   const adhoc = isAdhocTask(task.tags)
-  if (planChanged && (adhoc || rules.planningLocked(month))) return { problem: planLockedMessage(adhoc) }
+  if (planChanged && (adhoc ? !rules.leave : rules.planningLocked(month))) return { problem: planLockedMessage(adhoc) }
   if (actualChanged && rules.actualsLocked(month)) return { problem: actualsLockedMessage }
   return { problem: '', ...(actualChanged && !adhoc && task.originalEstimate == null && rules.planningLocked(month) ? { tags: withAdhocTag(task.tags) } : {}) }
 }

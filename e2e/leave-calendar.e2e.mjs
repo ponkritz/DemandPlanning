@@ -21,8 +21,8 @@ const worldOf = () => [
   raw(300, 'Feature', 'Lea Lead', absence, 'Active', me), raw(301, 'User Story', 'Lea Lead | PTO | Time Writing', 300, 'Active', me), raw(303, 'Task', 'January 2027 | Lea Lead | PTO | Time Writing', 301, 'Active', me, { ...hours(16), 'System.Description': '<div>Family visit.</div>' }),
   raw(304, 'User Story', 'Lea Lead | Sick Leave | Time Writing', 300, 'Active', me),
 ]
-function fakeAzure() {
-  const world = worldOf(), patches = [], created = []
+function fakeAzure(more = []) {
+  const world = [...worldOf(), ...more], patches = [], created = []
   const route = (route) => {
     const request = route.request(), url = new URL(request.url()), path = decodeURIComponent(url.pathname)
     const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
@@ -37,6 +37,7 @@ function fakeAzure() {
     }
     const update = /\/_apis\/wit\/workitems\/(\d+)$/.exec(path)
     if (update && request.method() === 'PATCH') {
+      if (fake.refuse) return json({ message: 'Refused by the test.' }, 400)
       const item = world.find((entry) => entry.id === Number(update[1])), body = JSON.parse(request.postData() ?? '[]')
       patches.push({ id: item.id, host: url.hostname, body })
       for (const entry of body) if (entry.path?.startsWith('/fields/')) item.fields[entry.path.slice(8)] = entry.value
@@ -55,7 +56,8 @@ function fakeAzure() {
     if (single) return json(world.find((entry) => entry.id === Number(single[1])) ?? {}, world.some((entry) => entry.id === Number(single[1])) ? 200 : 404)
     return json({ value: [] })
   }
-  return { route, patches, created }
+  const fake = { route, patches, created, refuse: false }
+  return fake
 }
 const data = { ...seedState, resourceProfiles: { 'Lea Lead': { listed: true, region: 'India' } }, capacitySettings: { ...defaultCapacitySettings, holidayCalendar: [{ date: '2027-01-15', name: 'Harvest', scope: 'India', type: '' }] } }
 const cloud = { id: 'tw', url: 'https://dev.azure.com/example/Quality/_backlogs/backlog/Team%20A/Epics', token: 'x'.repeat(52), reason: 'Time Writing', role: 'time-tracking', showInMenu: true, creatorEmail: me }
@@ -106,7 +108,9 @@ test('TC-CAP-104: the leave calendar — days picked and saved to the PTO Task a
   assert.equal(azure.patches.length, 0)
   await page.getByRole('button', { name: 'Save leave (2)' }).click()
   await actual.getByRole('button', { name: 'Save planned only' }).click()
-  await page.getByRole('button', { name: 'Save leave', exact: true }).waitFor()
+  // CAP-156: saved, the pop-up closes; opened again, it shows the saved days.
+  await popup.waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: 'Leave Calendar', exact: true }).click(); await grid.waitFor()
   const field = (body, name) => body.find((entry) => entry.path === `/fields/${name}`)?.value
   const pto = azure.patches.filter((entry) => entry.id === 303)
   assert.equal(pto.length, 1, 'hours and days in one write'); assert.equal(pto[0].host, 'dev.azure.com')
@@ -119,12 +123,18 @@ test('TC-CAP-104: the leave calendar — days picked and saved to the PTO Task a
   assert.equal(await totals.getByText('(not saved)').count(), 0)
   // CAP-148: chosen, the hours go to Actual too.
   await page.getByRole('radio', { name: 'PTO' }).click(); await page.getByRole('radio', { name: 'Full day' }).click(); await day(/^January 8, 2027/).click()
+  // CAP-156: a save that fails keeps the pop-up open with the days.
+  azure.refuse = true
+  await page.getByRole('button', { name: 'Save leave (1)' }).click(); await actual.getByRole('button', { name: 'Save planned only' }).click()
+  await page.getByRole('button', { name: 'Save leave (1)' }).waitFor()
+  await page.getByText('⚠ 1 to check').first().waitFor({ state: 'attached' })
+  assert.match(await day(/^January 8, 2027/).innerText(), /PTO/); assert.equal(await popup.count(), 1)
+  azure.refuse = false
   await page.getByRole('button', { name: 'Save leave (1)' }).click()
   await actual.getByRole('button', { name: 'Save and add to Actual' }).click()
-  await page.getByRole('button', { name: 'Save leave', exact: true }).waitFor()
+  await popup.waitFor({ state: 'detached' })
   const last = azure.patches.filter((entry) => entry.id === 303).at(-1)
   assert.deepEqual([field(last.body, 'Microsoft.VSTS.Scheduling.OriginalEstimate'), field(last.body, 'Microsoft.VSTS.Scheduling.CompletedWork')], [28, 28])
-  await page.keyboard.press('Escape'); await popup.waitFor({ state: 'detached' })
   assert.deepEqual(errors, [])
   await context.close()
 
@@ -172,6 +182,66 @@ test('TC-CAP-105: the page Holiday and Leave Calendar is in Admin for a Team Mem
   await page.getByRole('tab', { name: 'Holiday Calendar' }).click()
   await ask.getByRole('button', { name: 'Discard changes' }).click()
   await page.getByRole('button', { name: '＋ Add day…' }).waitFor()
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+test('TC-CAP-106: the calendar buttons stand in the Leave and holidays block; a click on a leave row opens the Leave Calendar, its hours and links do not; it can fill the window', async () => {
+  const azure = fakeAzure(), { page, context, errors } = await open(azure, 'Team Member')
+  const failed = page.getByRole('dialog').filter({ hasText: 'Could not fetch from Azure DevOps' })
+  await page.addLocatorHandler(failed, () => failed.getByRole('button', { name: 'Close', exact: true }).last().click())
+  await navigate(page, 'Time Writing')
+  // CAP-153: both buttons beside the title of the block, once on the page.
+  const head = page.locator('tr.act-absence-head')
+  for (const name of ['Leave Calendar', 'Holiday Calendar']) {
+    await head.getByRole('button', { name, exact: true }).waitFor()
+    assert.equal(await page.getByRole('button', { name, exact: true }).count(), 1)
+  }
+  // CAP-155: the PTO row opens it; its hours field, a work row and a holiday row do not.
+  const row = page.locator('tr.act-opens-leave').first(), popup = page.getByRole('dialog', { name: 'Leave Calendar', exact: true })
+  await row.getByLabel(/^Actual hours for/).click()
+  await page.locator('.act-table tbody tr:not(.act-absence) .act-stream').first().click()
+  assert.equal(await popup.count(), 0)
+  if (process.env.WC_SHOT) { await head.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${process.env.WC_SHOT}/tw-block.png` }) }
+  await row.locator('.act-stream').click()
+  await popup.getByRole('group', { name: 'Leave days of January 2027' }).waitFor()
+  // CAP-157: the whole window and back; the day picked stays.
+  const size = async () => (await popup.boundingBox()).width, small = await size(), window = page.viewportSize().width
+  await popup.getByRole('button', { name: /^January 11, 2027/ }).click()
+  await popup.getByRole('button', { name: 'Full screen' }).click()
+  await popup.getByRole('button', { name: 'Smaller window' }).waitFor()
+  assert.ok(await size() > window - 60, 'the whole window'); await popup.getByRole('button', { name: 'Save leave (1)' }).waitFor()
+  if (process.env.WC_SHOT) await page.screenshot({ path: `${process.env.WC_SHOT}/leave-full.png` })
+  await popup.getByRole('button', { name: 'Smaller window' }).click(); await popup.getByRole('button', { name: 'Full screen' }).waitFor()
+  assert.equal(await size(), small)
+  if (process.env.WC_SHOT) await page.screenshot({ path: `${process.env.WC_SHOT}/leave-small.png` })
+  await popup.getByRole('button', { name: 'Discard changes' }).click()
+  await page.keyboard.press('Escape'); await popup.waitFor({ state: 'detached' })
+  // While leave hours typed here are not saved, neither the button nor the row opens it.
+  await row.getByLabel(/^Actual hours for/).fill('8')
+  await page.getByText('Leave Calendar: Save or discard the leave hours you changed here first.').waitFor()
+  await row.locator('.act-stream').click()
+  assert.equal(await popup.count(), 0)
+  assert.deepEqual(errors, [])
+  await context.close()
+})
+
+test('TC-CAP-107: a leave Task made after the planning lock — its day removed, Original Estimate goes to 0', async () => {
+  const late = raw(310, 'Task', 'December 2026 | Lea Lead | PTO | Time Writing', 301, 'Active', me, { ...hours(8), 'System.Tags': 'ad-hoc', 'System.Description': 'Leave days in December 2026, PTO: 1 day<br>1 December 2026 (Tuesday)' })
+  const azure = fakeAzure([late]), { page, context, errors } = await open(azure, 'Team Member')
+  const failed = page.getByRole('dialog').filter({ hasText: 'Could not fetch from Azure DevOps' })
+  await page.addLocatorHandler(failed, () => failed.getByRole('button', { name: 'Close', exact: true }).last().click())
+  await navigate(page, 'Time Writing')
+  await page.getByRole('button', { name: 'Leave Calendar', exact: true }).click()
+  const popup = page.getByRole('dialog', { name: 'Leave Calendar', exact: true })
+  await popup.getByRole('button', { name: 'Previous month' }).click()
+  await popup.getByRole('button', { name: /^December 1, 2026: PTO/ }).click()
+  await popup.getByRole('button', { name: 'Save leave (1)' }).click()
+  await popup.waitFor({ state: 'detached' })
+  const fields = Object.fromEntries(azure.patches.filter((entry) => entry.id === 310).flatMap((entry) => entry.body).map((entry) => [entry.path, entry.value]))
+  assert.equal(fields['/fields/Microsoft.VSTS.Scheduling.OriginalEstimate'], 0)
+  assert.equal(fields['/fields/System.Description'], '', 'the days are gone too')
+  assert.equal(fields['/fields/Microsoft.VSTS.Scheduling.CompletedWork'], undefined, 'no Actual was there, none is written')
   assert.deepEqual(errors, [])
   await context.close()
 })

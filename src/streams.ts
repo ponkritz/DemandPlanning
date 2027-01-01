@@ -234,7 +234,7 @@ export const sitStream = () => defaultStreams.find((stream) => stream.source ===
 export const isSitExport = (view: SetupView) => !isEcpExport(view) && streamNamedBy([view.name], 'windchill')?.name === sitStream().name
 export const windchillOptionsForView = (view: SetupView): { project?: boolean; projectLevel?: number; excludeModels?: ModelFolderFilter } => isEcpExport(view) ? { project: true, projectLevel: view.projectLevel ?? 2 } : modelFilterSetting && isSitExport(view) ? { excludeModels: modelFilterSetting } : {}
 // The S&S IT export among the Windchill data (the export the S&S IT stream reads, never an ECP one): an imported file
-// (query "file:<name>") first, else one fetched from Windchill; the one named exactly after the stream first.
+// (query "file:<name>") first; the one named exactly after the stream first.
 export function sitExportSource<T extends { viewId: string; name: string; query?: string }>(sources: readonly T[] | undefined): T | undefined {
   const own = (sources ?? []).filter((source) => isSitExport({ name: source.name }))
   const rank = (source: T) => ((source.query ?? '').startsWith('file:') ? 0 : 2) + (namesStream(source.name, sitStream().name) ? 0 : 1)

@@ -566,6 +566,15 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
   const rowMarked = (row: Row) => pendingKeys.has(row.key) || rowSave.marked.has(row.key)
   // CAP-153: the Leave Calendar writes the same leave Tasks, so leave hours typed or ticked here are saved or discarded first.
   const leaveWhy = [...existing.filter(inLeaveBlock), ...leaveRows].some(rowMarked) ? 'Save or discard the leave hours you changed here first.' : ''
+  // CAP-153: the two calendars, each in a pop-up, beside the title of the block Leave and holidays.
+  const calendarButtons = <>
+          <button type="button" className="ghost" disabled={saving || Boolean(leaveWhy)} title={leaveWhy || savingWhy || undefined} onClick={() => setCalendar('leave')}>Leave Calendar</button>
+          <button type="button" className="ghost" onClick={() => setCalendar('holidays')}>Holiday Calendar</button>
+          <WriteBlocked reason={leaveWhy && `Leave Calendar: ${leaveWhy}`} />
+  </>
+  // CAP-155: a click on one's own leave row opens the Leave Calendar; its links, tick box and hours keep their own use.
+  const opensLeave = (row: Row) => self && absenceKeys.has(row.key) && !row.shared && !row.holiday
+  const onTableClick = (event: { target: EventTarget }) => { const at = event.target as Element; if (!saving && !leaveWhy && at.closest('.act-opens-leave') && !at.closest('a,button,input,label')) setCalendar('leave') }
   const rowState = (row: Row) => rowSave.keys.has(row.key) ? <> · <b className="act-row-state">Saving…</b></> : pendingKeys.has(row.key) ? <> · <b className="act-row-state">Unsaved</b></> : null
   const rowClass = (row: Row) => trainingKeys.has(row.key) ? `act-training-row${isTicked(row) ? '' : ' act-off'}` : !absenceKeys.has(row.key) ? '' : `act-absence${leaveKeys.has(row.key) ? ` act-leave-row${isTicked(row) ? '' : ' act-off'}` : ''}`
   const activityColumns: DataColumn<Row>[] = [
@@ -633,26 +642,21 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
         {/* ACT-34: the title and the actions of the list are the page's top row (see bar); the card keeps its heading
             for screen readers, so it is still named and reached as "Your activities for …". */}
         <h3 id="act-copy" className="sr-only">Your activities for {label}</h3>
-        <div className="act-intro"><p className="act-sub">Record your activities for {label}. Add activities, enter hours, save once.</p>
-          {/* CAP-153: the two calendars, each in a pop-up. */}
-          <button type="button" className="ghost" disabled={saving || Boolean(leaveWhy)} title={leaveWhy || savingWhy || undefined} onClick={() => setCalendar('leave')}>Leave Calendar</button>
-          <button type="button" className="ghost" onClick={() => setCalendar('holidays')}>Holiday Calendar</button>
-          <WriteBlocked reason={leaveWhy && `Leave Calendar: ${leaveWhy}`} />
-        </div>
+        <div className="act-intro"><p className="act-sub">Record your activities for {label}. Add activities, enter hours, save once.</p>{!absenceKeys.size && !holidays && calendarButtons}</div>
         {/* ACT-29: the shared table, so the User Story ID and Task ID columns can be hidden with Column options (kept per person) and exported. */}
         {/* ACT-31, ACT-33: work and training rows first (the Training rows to add among them, unticked); then the divider
             "Leave and holidays" and every leave and public holiday row of the month in the same table (so their hours sit
             under Planned (h) and Actual (h)), drawn as one block in its own colour; the Leave rows to add stay folded until
             opened. Sorting orders the rows within each part. */}
-        <DataTable id="time-writing-activities" groupFilter={false} className="act-table" columns={activityColumns} rows={[...activityRows, ...trainingRows, ...leaveRows]} rowKey={(row) => row.key} exportName={`Time Writing ${label}`} exportOrder={(rows) => absenceLast(rows, (row) => absenceKeys.has(row.key))}
-          rowClassName={(row) => [rowClass(row), rowMarked(row) ? 'act-changed' : ''].filter(Boolean).join(' ') || undefined}
+        <div onClick={onTableClick}><DataTable id="time-writing-activities" groupFilter={false} className="act-table" columns={activityColumns} rows={[...activityRows, ...trainingRows, ...leaveRows]} rowKey={(row) => row.key} exportName={`Time Writing ${label}`} exportOrder={(rows) => absenceLast(rows, (row) => absenceKeys.has(row.key))}
+          rowClassName={(row) => [rowClass(row), rowMarked(row) ? 'act-changed' : '', opensLeave(row) ? 'act-opens-leave' : ''].filter(Boolean).join(' ') || undefined}
           group={(drawn, line, span) => [
             ...drawn.filter((row) => !absenceKeys.has(row.key)).flatMap(line),
             ...(absenceKeys.size || holidays ? [<tr key="absence-head" className="act-absence act-absence-head"><td colSpan={span}>
               {/* ACT-38: the holidays are shown once — as rows of this block (ACT-37); the card "Holidays already added for
                   you" is gone, its ⚙ (SET-46), its line and its total are here. */}
-              <strong className="act-absence-title">Leave and holidays</strong>{gear('holidays')}
-              {leaveRows.length > 0 && <> <button type="button" className="text-button act-leave-toggle" aria-expanded={leaveOpen} onClick={() => setLeaveOpen(!leaveOpen)}>{leaveOpen ? '▾' : '▸'} Leave to add ({leaveRows.length})</button> <small>— tick only what you take in {label}</small></>}
+              <div className="act-leave-bar"><strong className="act-absence-title">Leave and holidays</strong>{gear('holidays')}{calendarButtons}</div>
+              {leaveRows.length > 0 && <div className="act-leave-bar"><button type="button" className="text-button act-leave-toggle" aria-expanded={leaveOpen} onClick={() => setLeaveOpen(!leaveOpen)}>{leaveOpen ? '▾' : '▸'} Leave to add ({leaveRows.length})</button> <small>— tick only what you take in {label}</small></div>}
               {holidays && <p className="act-sub act-leave-note">{holidays.holidays.length || holidays.days.length ? <>Public holidays{holidays.region ? ` · ${holidays.region}` : ''}: {formatHours(holidays.hours)} h, added for everyone{holidays.region ? ` in ${holidays.region}` : ''} and already taken off your capacity — <strong>do not add them as leave.</strong></> : `No public holidays ${holidays.region ? `for ${holidays.region} ` : ''}in ${label}.`}</p>}
               {/* CAP-135: the days of the holiday calendar that count for this person, and those that do not. */}
               {holidays && holidays.days.length > 0 && <p className="act-sub">From the holiday calendar: {dayList(holidays.days)}.</p>}
@@ -660,7 +664,7 @@ export function MyActivitiesPage({ azure, store, my, month, scope, assign, featu
             </td></tr>,
             ...drawn.filter((row) => absenceKeys.has(row.key) && !leaveKeys.has(row.key)).flatMap(line),
             ...(leaveOpen ? drawn.filter((row) => leaveKeys.has(row.key)).flatMap(line) : [])] : []),
-          ]} />
+          ]} /></div>
         {!existing.length && !toAdd.some((row) => row.kind === 'work' && isTicked(row)) && <p className="act-sub">No {label} tasks yet. Add one from the suggestions or with Add a new activity.</p>}
         {/* ACT-53: the ad-hoc part of the saved hours (as the Planned / Actual hours cards) and its share, in the ad-hoc colour. */}
         <div className="act-adhoc-footer" role="group" aria-label={`Ad-hoc hours in ${label}`}>

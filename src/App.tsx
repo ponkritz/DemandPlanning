@@ -11,7 +11,6 @@ import { TableDefaultsContext } from './components/tableDesign'
 import { ReleaseSettingsContext } from './useStreamEpics'
 import { normalizeTableDefaults, widthCss, widthSizes, widthVariable } from './tableDefaults'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, Suspense } from 'react'
-import { recordVisit } from './usageCounts'
 import './App.css'
 import './fresh.css'
 import './exports.css'
@@ -351,12 +350,12 @@ export default function App() {
   const actualsMonth = !my.known || sharedSettingsWait(git, store.state.capacitySettings) ? '' : openActuals(locks, access.viewingAs ? '' : actualsDone(actualsPerson))
   const allowed = (id: Page) => { if (id === 'actuals' && !actualsMonth) return false; if (id === 'home' && startView === 'classic') return false; if (isRecordsPage(id) && !recordsSetup.setup[id].on) return false; if (id === 'people') return access.can('people.edit'); const area = areaOf(id); return area == null || access.sees(area) }
   const page = allowed(requested) ? requested : pages.find((entry) => allowed(entry.id))?.id ?? 'admin'
-  // NAV-45: count the page opened, only when the person turned My page usage on (this browser only).
+  // NAV-45: count the page opened, unless the person turned My page usage off (this browser only).
   // TOUR-08: the pages the guided tour opens are not counted as visits.
   const touring = useRef(false)
   // The page shown while the access roles are still read is a stand-in: not counted.
   const accessRead = access.loaded
-  useEffect(() => { if (accessRead && !touring.current) recordVisit(page) }, [page, accessRead])
+  useEffect(() => { if (accessRead && !touring.current) import('./usageCounts').then((usage) => usage.recordVisit(page)).catch(() => undefined) }, [page, accessRead])
   const meta = pageMeta(page)
   // Windchill exports, each in the sidebar under Release Details ('' = the import page).
   const windchillViews = windchill.views.filter((entry) => entry.exportFile && entry.showInMenu)

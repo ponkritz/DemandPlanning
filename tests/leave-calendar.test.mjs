@@ -4,6 +4,7 @@ import { defaultPolicy, parseAccess, roles } from '../src/access.ts'
 import { capacityModel, defaultCapacitySettings } from '../src/capacity.ts'
 import { settingsPagesFor } from '../src/settingsTabs.ts'
 import { dayCount, everyonesLeave, leaveDaysOf, leaveEffort, myLeave, shortDays, toggleDay, withLeaveDays } from '../src/leaveCalendar.ts'
+import { monthHoursLock } from '../src/workItemEdit.ts'
 import { leaveTaskCandidates } from '../src/myWork.ts'
 
 const base = { organization: 'org', project: 'Quality', state: 'Active', areaPath: 'Quality', iterationPath: 'Quality', tags: '', url: '', syncedAt: '', assignedTo: '' }
@@ -66,7 +67,7 @@ test('CAP-146, CAP-148, CAP-149: my leave per type — only mine, no training, n
   assert.match(row(myLeave(world(), { name: 'Cy Roe', email: 'cy@example.com' }, month, settings, now), 'PTO').blocked, /No PTO User Story or Feature/)
   const early = new Date('2026-12-20T10:00:00Z'), task = (extra = {}) => ({ month, task: { ...world()[5], ...extra } })
   assert.deepEqual(leaveEffort(task(), 12, true, settings, early), { plan: 12 }, 'a later month: no Actual')
-  assert.deepEqual(leaveEffort(task({ tags: 'ad-hoc' }), 12, false, settings, now), { actual: 12 }, 'Planned can no longer change')
+  assert.deepEqual(leaveEffort(task({ tags: 'ad-hoc' }), 0, false, settings, now), { plan: 0 }, 'CAP-158: made after the planning lock, its planned hours follow the days')
   const open = { ...settings, monthLocks: undefined }, before = new Date('2027-01-01T01:00:00Z')
   const plain = leaveEffort(task(), 12, false, open, early); assert.equal(plain.actual, undefined)
   assert.equal(leaveEffort(task({ completedWork: 8 }), 12, false, settings, now).actual, 12, 'an Actual that is there follows the days')
@@ -88,4 +89,11 @@ test("ATM-27, KB-417: a leave type whose month Task the person already has is no
   for (const given of [ana, { ...ana, state: 'Closed' }, ben, { assignedTo: '' }]) assert.equal(offered(item(51, 'User Story', title, 50, given)), 0, JSON.stringify(given))
   assert.equal(offered(item(51, 'User Story', title, 50, ana), undefined, { ...task, assignedTo: '', assignedToEmail: '' }), 0, 'an unassigned Task counts for the person of the Feature')
   assert.equal(offered(item(51, 'User Story', title, 50, { ...ana, state: 'Closed' }), 'February 2027'), 1, 'another month is still offered')
+})
+
+test('CAP-158: only the save of leave days may change the estimate of an ad-hoc Task; a planned Task stays locked (TC-CAP-107)', () => {
+  const open = { planningLocked: () => true, actualsLocked: () => false }, adhoc = { originalEstimate: 8, tags: 'ad-hoc' }, change = { originalEstimate: 0 }
+  assert.match(monthHoursLock(adhoc, '2026-12', change, open).problem, /set when the Task is created/, 'every other writer')
+  assert.equal(monthHoursLock(adhoc, '2026-12', change, { ...open, leave: true }).problem, '')
+  assert.match(monthHoursLock({ originalEstimate: 8, tags: '' }, '2026-12', change, { ...open, leave: true }).problem, /planning has locked/)
 })

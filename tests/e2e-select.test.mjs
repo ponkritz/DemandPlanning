@@ -30,16 +30,26 @@ test('CI-24: in doubt every scenario runs — shared code, start-up, menu, style
   assert.deepEqual([count.get('src/b'), count.get('src/pages/d')], [2, 1])
 })
 
+test('CI-24: the quick run before a pull request takes the areas and the core files, never everything (TC-CI-18)', () => {
+  const env = { files: ['e2e/a.e2e.mjs', 'e2e/b.e2e.mjs', ...coreFiles], areas: new Map([['src/App.tsx', ['NAV']], ['e2e/a.e2e.mjs', ['NAV']], ['e2e/b.e2e.mjs', ['QV']]]), imported: new Map([['src/App', 40]]) }
+  assert.equal(selectE2e(['src/App.tsx'], env).full, true)
+  const quick = selectE2e(['src/App.tsx', 'src/unknown.ts'], env, true)
+  assert.equal(quick.full, false); assert.deepEqual([...quick.files].sort(), ['e2e/a.e2e.mjs', ...coreFiles].sort())
+  assert.deepEqual(selectE2e(['tests/a.test.mjs', 'scripts/e2e-select.mjs'], env, true).files, [])
+})
+
 test('CI-24: the parts hold every file once (TC-CI-18)', () => {
-  assert.deepEqual(['1/3', '2/3', '3/3'].flatMap((part) => shardOf(files, part)).sort(), files)
-  assert.deepEqual(shardOf(['a'], '2/3'), []); assert.deepEqual(shardOf(files, ''), files)
+  const parts = (scenarios) => ['1/6', '2/6', '3/6', '4/6', '5/6', '6/6'].map((part) => shardOf(files, part, scenarios))
+  assert.deepEqual(parts().flat().sort(), files)
+  assert.deepEqual(shardOf(['a'], '2/3'), []); assert.deepEqual([...shardOf(files, '')].sort(), files)
+  assert.deepEqual([1, 2].map((at) => shardOf(['a', 'b', 'c', 'd'], `${at}/2`, (file) => file === 'd' ? 9 : 3)), [['d'], ['a', 'b', 'c']], 'a file with many scenarios gets a part of its own')
   assert.throws(() => shardOf(files, '4/3'), /Not a shard/)
 })
 
 test('CI-04, CI-06, CI-24: pull requests run the selection; main runs everything before the web app, installers and release go out (TC-CI-18)', () => {
   const jobs = read('.github/workflows/build-and-deploy.yml').split(/\n(?=  [a-z-]+:\n)/), job = (name) => jobs.find((part) => part.startsWith(`  ${name}:\n`)) ?? ''
   assert.match(job('end-to-end'), /SCOPE: \$\{\{ github\.event_name == 'pull_request' && '--merge' \|\| '--all' \}\}/)
-  assert.match(job('end-to-end'), /part: \['1\/3', '2\/3', '3\/3'\]/)
+  assert.match(job('end-to-end'), /part: \['1\/6', '2\/6', '3\/6', '4\/6', '5\/6', '6\/6'\]/)
   assert.match(job('end-to-end'), /fetch-depth: 2/, 'the merge commit and its parent')
   for (const name of ['deploy-web-site', 'publish-windows', 'publish-macos', 'publish-tagged-release']) assert.match(job(name), /needs: \[[^\]]*\bend-to-end\b/, name)
   for (const name of ['deploy-web-site', 'publish-windows', 'publish-macos']) assert.doesNotMatch(job(name), /cancelled\(\)|always\(\)/, `${name} does not run after a failure`)

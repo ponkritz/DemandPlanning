@@ -2,6 +2,42 @@
 
 What each role does in the app, when, and where. Dates such as "by the 5th" are the app's defaults; Admin → Capacity & time shows the ones your team uses.
 
+## New joiner
+
+Gets you ready to use the app in your first week. Then read the tab of your own role.
+
+### Before you start
+
+Ask your People Manager or an Admin for these:
+
+- The address of the app.
+- Access to Azure DevOps, and a place in the Time Writing team.
+- Access to the team's data repository on GitHub.
+- Your region, team role, manager, first day and app role set in the app. Your capacity counts from your first day.
+
+### Connect the app
+
+1. Open the app. For the desktop app, press **Desktop app** at the bottom left.
+2. On GitHub, create a fine-grained token for the data repository. Choose **Contents: Read and write** if you save in the app, **Read-only** if you only read.
+3. In **Get started**, paste that token under **Git storage** and press **Connect**.
+4. Paste your Azure DevOps token under **Time Writing** and press **Save PAT**. It needs **Work Items (Read & Write)** and **Project and Team (Read)**.
+5. Choose **Fetch now**.
+
+Your tokens stay on your own computer. Never share them. To practise first, choose **Load synthetic sample**: nothing is written while it is loaded.
+
+### Your first week
+
+| When | Activity | Where in the app |
+|---|---|---|
+| Day 1 | Take the tour | Your initial at the top right → Take the tour |
+| Day 1 | Check that your region and role are right | Ask an Admin if something is wrong |
+| Day 2 | Find your work items | My Work → My Tasks [Board] |
+| Day 2 | Enter planned hours for this month | My Work → Time Writing |
+| Day 3 | Add your own leave days | My Work → Time Writing → Leave Calendar |
+| By the end of the week | See which Features need your PI review | My Work → My PI Review |
+| By the end of the week | Know who your Scrum Master, People Manager and Admin are | Your team |
+| When you are stuck | Ask how to do something | Ask the app in the top bar |
+
 ## Team Member
 
 Keeps their own hours, work items and PI reviews up to date.
@@ -97,7 +133,7 @@ Owns the app itself: its streams, menu, releases and documents. This role can al
 | When needed | Build or change On-Demand dashboards | The dashboard's own page |
 | When needed | Set up the PI Review form and the meeting presentation | PI Review → Setup |
 | When needed | Read the requirements, known issues and release notes | Documentation → Tool Documentation |
-| When the app moves | Set the new address | Admin → App address |
+| When the app moves | Set the new address | Admin → Pages & reports → App address |
 
 ### Checklist for a new Tool Owner
 

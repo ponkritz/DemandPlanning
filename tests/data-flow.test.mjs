@@ -17,11 +17,11 @@ test('DOC-29: every numbered arrow of the data flow chart is a row of the table,
 })
 
 test('DOC-29: every outside service the code reads or writes is named in the data flow (TC-DOC-14)', () => {
-  const sources = ['src/azureClient.ts', 'src/gitStorage.ts', 'src/windchillBrowser.ts', 'src/publishTarget.ts', 'electron/azure-devops.cjs', 'electron/windchill.cjs', 'electron/desktop-update.cjs'].map(read).join('\n')
+  const sources = ['src/azureClient.ts', 'src/gitStorage.ts', 'src/windchillExport.ts', 'src/publishTarget.ts', 'electron/azure-devops.cjs', 'electron/desktop-update.cjs'].map(read).join('\n')
   for (const [inCode, inDoc] of [[/dev\.azure\.com/, 'dev.azure.com'], [/api\.github\.com/, 'Git storage (GitHub)'], [/Windchill/, 'Windchill'], [/desktop-latest/, 'GitHub Releases']]) {
     assert.match(sources, inCode); assert.ok(doc.includes(inDoc), inDoc)
   }
   // A new channel to the desktop app's main process is a possible new flow: add it to the chart, then here.
   const channels = [...new Set([...read('electron/main.cjs').matchAll(/ipcMain\.handle\('([a-z-]+):/g)].map((m) => m[1]))].sort()
-  assert.deepEqual(channels, ['app-update', 'azure-devops', 'desktop-update', 'html-publish', 'pdf-export', 'windchill', 'zoom'])
+  assert.deepEqual(channels, ['app-update', 'azure-devops', 'desktop-update', 'html-publish', 'pdf-export', 'zoom'])
 })

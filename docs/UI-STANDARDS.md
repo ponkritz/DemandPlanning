@@ -122,6 +122,7 @@ verbs for the main action; ~9 hand-built error boxes; 154 of 174 disabled button
   dimmed page shows, rounded corners, the header (eyebrow, title, ×) fixed at the top and the actions fixed at the
   bottom, only the list between them scrolling (its part marked `modal-scroll`); the whole screen at phone width.
   Keyboard and closing rules as every pop-up. Never hand-build a dialog for this.
+  A pop-up may offer **Full screen** / **Smaller window** (`ghost`) left of ✕: `action` of `Modal` (CAP-157).
 - **Widths** (approved 2026-12-18): the widths of the default, `wide` and the large editors (the New Feature form,
   the insight editor, the PI Review → Setup, columns and meeting editors) come from **Admin → Design defaults → Pop-ups**
   as a **share of the window with an "at least" and an "at most"** (CSS variables `--popup-width`, `--popup-wide-width`,

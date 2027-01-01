@@ -331,7 +331,7 @@ The detailed requirements are grouped by functional area. Each group heading nam
 | NAV-42 | **Home** — The app shall open on Home, with a search, cards, Record buttons and a tile for each area. | T | M | UC-01 |
 | NAV-43 | **Tiles on Home** — A tile shall link to at most 6 pages of its area, only those the person may open. | T | M | UC-01 |
 | NAV-44 | **Search on Home** — The search on Home shall show only the tiles, pages and tabs that contain every typed word. | T | S | UC-01 |
-| NAV-45 | **My page usage** — The app shall count a person's page opens only when they switch it on, and only on their computer. | T | C | UC-01 |
+| NAV-45 | **My page usage** — The app shall count the pages a person opens by default, keep the last 45 days only on their computer, and stop when they switch it off. | T | C | UC-01 |
 | NAV-46 | **Classic or tile view** — The app shall let each person choose whether it opens on Home or on My dashboard. | T | S | UC-01 |
 | NAV-47 | **Person picker** — The header shall let a person choose whose work to show on Time Writing, My Tasks [Board] and Sprint check. | T | S | UC-01 |
 | NAV-48 | **Profile menu** — The profile menu shall hold the person's name, settings, view choice, View as, search, tour and help. | T | S | UC-01 |
@@ -400,18 +400,10 @@ The detailed requirements are grouped by functional area. Each group heading nam
 | CON-18 | **Where PATs are kept** — The app shall keep connections and PATs only in the local storage of the browser or desktop app. | I, T | M | UC-02 |
 | CON-19 | **On-premises mark** — The app shall mark each on-premises connection as "On-prem". | D | C | UC-02 |
 | CON-20 | **Clone** — The app shall open a copy of a connection as a new connection and leave the original unchanged. | T | S | UC-02 |
-| CON-21 | **Windchill host** — The app shall save the Windchill host in this browser only, with https and without a password (hidden, CON-33). | T | S | UC-02 |
-| CON-22 | **Test the Windchill host** — The desktop app shall test the Windchill host with one read-only request and report the result (hidden, CON-33). | T | S | UC-02 |
 | CON-23 | **Views in Git** — The app shall save every Azure DevOps connection without its PAT to Git. | T | S | UC-02 |
 | CON-24 | **Restore from Git** — The app shall add or update the connections from Git after confirmation, and leave the other connections unchanged. | T | S | UC-02 |
 | CON-25 | **On-premises data to Git** — The app shall save each successful fetch of an on-premises stream connection to Git, without the PAT. | T | S | UC-08 |
 | CON-26 | **On-premises data from Git** — The web app shall load on-premises data from Git at start, and replace the data it holds only with a newer fetch. | T | S | UC-08 |
-| CON-27 | **Windchill views** — The app shall let a person define a Windchill search with filter rows, without query syntax (hidden, CON-33). | T | S | UC-08 |
-| CON-28 | **Fetch from Windchill** — The desktop app shall read a Windchill view read only, up to 20,000 results (hidden, CON-33). | T | S | UC-08 |
-| CON-29 | **Windchill sign-in** — The desktop app shall open the Windchill sign-in in a separate window and neither read nor store the password (hidden, CON-33). | T | S | UC-08 |
-| CON-30 | **Import a Windchill result** — The app shall import a saved Windchill result list and refuse any other file (hidden, CON-33). | T | S | UC-08 |
-| CON-31 | **Windchill in the browser** — The web app shall read Windchill with the browser's own sign-in, up to 20,000 results (hidden, CON-33). | T | S | UC-08 |
-| CON-32 | **Windchill tab** — The web app shall accept results only from the Windchill tab it opened, with a one-time code (hidden, CON-33). | T | S | UC-08 |
 | CON-33 | **Views and exports in the menu** — The app shall list streams and their Windchill exports under Release Details, and all other views under Other views. | T | S | UC-08 |
 | CON-34 | **Load from Git** — When a fetch fails, the app shall show the data saved in Git, with the reason and the fetch time. | T | S | UC-02 |
 | CON-35 | **Read-only GitHub token** — The app shall check whether the GitHub token can write, and show the planning data read only when it cannot. | T | S | UC-02 |
@@ -529,7 +521,6 @@ The detailed requirements are grouped by functional area. Each group heading nam
 | CON-265 | **No shared settings change in View as** — While View as is on, the app shall refuse each change of the shared settings. | T | M | UC-12, UC-22 |
 | CON-266 | **Only the Tool Owner removes all connections** — The app shall check the right to change the stream mapping before it removes all connections. | T | M | UC-09, UC-22 |
 | CON-267 | **A Windchill export needs the right** — The app shall let only a person with the import right import, change or delete a Windchill export. | T | M | UC-08, UC-22 |
-| CON-268 | **The desktop app asks before a new Windchill host** — The desktop app shall send nothing to a new Windchill host before the person allows it. | T | M | UC-17 |
 | CON-269 | **The shared setup files are guarded in Git storage too** — The app shall refuse to write a shared setup file to Git without the right of its page. | T | M | UC-22 |
 | CON-270 | **A recorded change names the person** — The app shall record the work email of the signed-in person with every change of the planning data. | T | M | UC-12, UC-22 |
 | CON-271 | **Rows belong to where they were fetched from** — The app shall not use the saved rows of a connection after its organization, project or query changed. | T | M | UC-08 |
@@ -541,6 +532,7 @@ The detailed requirements are grouped by functional area. Each group heading nam
 | CON-277 | **Old export file** — The app shall ask before an upload when the newest document of the file is dated before last month. | T | M | UC-08 |
 | CON-278 | **Large pictures in a guide** — The app shall show a guide in a full-size pop-up and, on a click, a picture twice as wide. | T | S | UC-08, UC-57 |
 | CON-279 | **Add a file to an export** — The app shall, when chosen, add a Windchill file to the rows of an export: a row with the same Number and revision is replaced, every other row stays. | T | M | UC-08 |
+| CON-280 | **No direct Windchill connection** — The app shall read Windchill data only from export files that a person imports, and shall send nothing to a Windchill server. | T | M | UC-08, UC-17 |
 | CON-108 | **Upload the latest export** — The app shall replace, when chosen, the data of a Windchill export with a newer file and keep its page, name and setup. | T | S | UC-08 |
 | CON-102 | **Buttons without the right are disabled** — The app shall disable each button that starts an Azure DevOps change when the person lacks the right, and show why. | T | M | UC-22 |
 
@@ -611,7 +603,7 @@ The detailed requirements are grouped by functional area. Each group heading nam
 | MON-23 | **Period control** — Period control shall show whether plan and actuals are open, and let holders of the right change the last day or lock early with a reason. | T | M | UC-14 |
 | MON-24 | **Where the locks are kept** — The lock days, dates and reasons shall be kept in Git with the shared settings. | T | M | UC-14 |
 | MON-25 | **Month locks enforced where hours are written** — Every write of planned or actual hours shall be refused when its month is locked, whatever page it comes from. | T | M | UC-04 |
-| MON-26 | **An ad-hoc Task may get an Original Estimate at creation** — An ad-hoc Task shall take planned hours when it is created, and not afterwards. | T | M | UC-04, UC-07, UC-28, UC-32 |
+| MON-26 | **An ad-hoc Task may get an Original Estimate at creation** — An ad-hoc Task shall take planned hours when it is created, and not afterwards, except a leave Task (CAP-158). | T | M | UC-04, UC-07, UC-28, UC-32 |
 
 ### 5.6 My Tasks [Board] (ATM) — UC-06
 
@@ -924,6 +916,10 @@ OVR-01 to OVR-08 are [retired](RETIRED-REQUIREMENTS.md): OV-11 to OV-14 replaced
 | CAP-151 | **Leave of everyone** — The view Everyone shall list each person's leave days of the month per type, with their hours, read only. | T | M | UC-09 |
 | CAP-152 | **Unsaved leave days** — The app shall ask before it discards leave days that are not saved. | T | M | UC-04 |
 | CAP-153 | **Calendars on Time Writing** — Time Writing shall open the Leave Calendar and the Holiday Calendar in a pop-up each, and keep what is typed on the page. | T, I | M | UC-04, UC-14 |
+| CAP-155 | **Leave row opens the calendar** — A click on a person's own leave row on Time Writing shall open the Leave Calendar on that month. | T, I | M | UC-04 |
+| CAP-156 | **Leave Calendar closes when saved** — The Leave Calendar pop-up shall close once every leave Task is saved, and stay open with the picked days when a save fails. | T | M | UC-04 |
+| CAP-157 | **Leave Calendar on full screen** — The Leave Calendar pop-up shall switch between its normal size and the whole app window, and keep the days picked. | T, I | S | UC-04 |
+| CAP-158 | **Planned leave hours after the planning lock** — Until the actuals of the month are locked, Save shall set the planned hours of an ad-hoc leave Task to its leave days, 0 h without days. | T | M | UC-04 |
 | CAP-92 | **One count over a period** — A figure over several months shall be the sum of its months, and a date range shall count whole months only. | T | M | UC-09 |
 | CAP-93 | **The period said** — Team Capacity shall name the period and the days that it leaves out. | T | S | UC-09 |
 | CAP-120 | **People as a page of its own** — The app shall offer the People list as a page in the menu for each person who may edit people. | T | S | UC-14 |
@@ -1139,6 +1135,7 @@ OVR-01 to OVR-08 are [retired](RETIRED-REQUIREMENTS.md): OV-11 to OV-14 replaced
 | DOC-33 | **Mind map** — `docs/APP-MAP.md` shall show every page, data source and file, and how they are connected. | T | M | UC-20 |
 | DOC-34 | Failure modes, risks and mitigations of a removed function shall be kept in `docs/RETIRED-REQUIREMENTS.md`, not in the DFMEA or the security assessment. | T | M | UC-20 |
 | DOC-35 | **Role guides** — Role Guides shall show for each of the six roles what it does, when and where, and a table of who may do what, and open on the person's own role. | T | M | UC-20 |
+| DOC-36 | **Role kits** — Role Guides shall have a New joiner tab, and shall offer a Word kit on that tab and on the tab of each of the six roles. | T | S | UC-20 |
 
 ### 5.20 User interface (UI)
 

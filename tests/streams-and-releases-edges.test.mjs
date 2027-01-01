@@ -39,7 +39,7 @@ test('STR-06: naming patterns, Monthly pack lines and meeting streams follow a r
 })
 
 const bytes = (text, big = false) => { const out = new Uint8Array(2 + text.length * 2), view = new DataView(out.buffer); view.setUint16(0, 0xfeff, !big); [...text].forEach((char, at) => view.setUint16(2 + at * 2, char.charCodeAt(0), !big)); return out }
-test('CON-30: an export in 16-bit Unicode or western Windows text is read as text, any other file is refused', () => {
+test('CON-33: an export in 16-bit Unicode or western Windows text is read as text, any other file is refused', () => {
   const text = 'Name\tNumber\r\nM\u00fcller\tD-1\r\n'
   assert.equal(decodeExport(new TextEncoder().encode(text)), text)
   assert.equal(decodeExport(bytes(text)), text)
@@ -48,7 +48,7 @@ test('CON-30: an export in 16-bit Unicode or western Windows text is read as tex
   assert.throws(() => decodeExport(Uint8Array.from([78, 0, 1, 0, 2])), /not a text export/)
 })
 
-test('CON-30: a quote after a space opens a quoted cell, repeated columns keep every value, over-wide rows are counted', () => {
+test('CON-33: a quote after a space opens a quoted cell, repeated columns keep every value, over-wide rows are counted', () => {
   assert.equal(parseWindchillExport('Name,Folder,Date\na, "b,c",2026-10-01\n').rows[0].Folder, 'b,c')
   const twice = parseWindchillExport('Name,Name (2),Name\n1,2,3\n')
   assert.equal(new Set(twice.columns).size, 3)

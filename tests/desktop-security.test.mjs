@@ -4,12 +4,12 @@ import test from 'node:test'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
-test('DSK-02, DSK-17: Windows sign-on is offered to Windchill only, and browser permissions are denied unless the app uses them (TC-NAV-67)', () => {
+test('DSK-02, DSK-17: Windows sign-on is offered to no server, and browser permissions are denied unless the app uses them (TC-NAV-67)', () => {
   const main = read('electron/main.cjs')
-  assert.deepEqual(main.match(/allowNTLMCredentialsForDomains\([^\n]*/g), ['allowNTLMCredentialsForDomains(url.hostname)'])
+  assert.doesNotMatch(main, /allowNTLMCredentialsForDomains|fromPartition/)
   assert.match(main, /const appPermissions = \['clipboard-read', 'clipboard-sanitized-write', 'fullscreen'\]/)
-  assert.equal(main.match(/setPermissionRequestHandler/g).length, 2)
-  assert.match(main, /limitPermissions\(\)\n  createWindow\(\)/)
+  assert.equal(main.match(/setPermissionRequestHandler/g).length, 1)
+  assert.match(main, /limitPermissions\(\)\n  forgetWindchillSignIn\(\)\n  createWindow\(\)/)
 })
 
 test('NAV-101: the desktop app has no SharePoint sign-in, download or channel left (TC-NAV-67)', () => {

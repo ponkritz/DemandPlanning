@@ -1,16 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { inflateRawSync } from 'node:zlib'
 import { defaultPolicy } from '../src/access.ts'
 import { builtInPagesOf, menuGroups, parseMenuLayout, placementOf, serializeMenuLayout } from '../src/menuLayout.ts'
-import { roleGuideSection, roleGuideTabs } from '../src/roleGuides.ts'
+import { roleGuideSection, roleGuideTabs, roleKitFile, roleKitName } from '../src/roleGuides.ts'
 
 const source = readFileSync(new URL('../docs/roles/ROLE-GUIDES.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 const roles = ['Team Member', 'Scrum Master', 'Product Owner', 'People Manager', 'Admin', 'Tool Owner']
 
 test('DOC-35: a section for every tab; the table of rights equals the starting rights (TC-DOC-20)', () => {
   assert.deepEqual([...source.matchAll(/^## (.+)$/gm)].map((match) => match[1]), roleGuideTabs.map((tab) => tab.label))
-  assert.deepEqual(roleGuideTabs.slice(0, 6).map((tab) => tab.label), roles)
+  assert.deepEqual(roleGuideTabs.map((tab) => tab.label), ['New joiner', ...roles, 'Who may do what'])
   for (const tab of roleGuideTabs) assert.ok(roleGuideSection(source, tab.label).startsWith(`## ${tab.label}\n`) && roleGuideSection(source, tab.label).match(/^## /gm).length === 1, tab.label)
   assert.equal(roleGuideSection(source, 'Nobody'), '')
   const needs = {
@@ -24,6 +25,34 @@ test('DOC-35: a section for every tab; the table of rights equals the starting r
   assert.deepEqual(rows.map((row) => row[0]), Object.keys(needs))
   const policy = defaultPolicy()
   for (const [label, ...cells] of rows) assert.deepEqual(cells, roles.map((role) => needs[label].every((need) => [...policy.roles[role].areas, ...policy.roles[role].actions].includes(need)) ? 'Yes' : '–'), label)
+})
+
+// The text of word/document.xml: its entry is found in the zip's list of contents.
+function wordText(file) {
+  const at = file.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1')); let next = file.readUInt32LE(at + 16)
+  while (file.readUInt32LE(next) === 0x02014b50) {
+    const size = file.readUInt32LE(next + 20), name = file.readUInt16LE(next + 28), extra = file.readUInt16LE(next + 30) + file.readUInt16LE(next + 32), start = file.readUInt32LE(next + 42)
+    if (file.toString('utf8', next + 46, next + 46 + name) === 'word/document.xml') {
+      const from = start + 30 + file.readUInt16LE(start + 26) + file.readUInt16LE(start + 28), part = file.subarray(from, from + size)
+      return (file.readUInt16LE(next + 10) ? inflateRawSync(part) : part).toString('utf8').replace(/<\/w:p>/g, '\n').replace(/<[^>]+>/g, '').replaceAll('&apos;', '\'').replaceAll('&amp;', '&')
+    }
+    next += 46 + name + extra
+  }
+  return ''
+}
+
+test('DOC-36: a Word kit for New joiner and each role, with the activities of its guide (TC-DOC-21)', () => {
+  const folder = new URL('../docs/roles/kits/', import.meta.url), names = ['New joiner', ...roles].map(roleKitName)
+  assert.equal(roleKitName('Who may do what'), '')
+  assert.deepEqual(readdirSync(folder).filter((name) => name.endsWith('.docx')).sort(), names.map(roleKitFile).sort())
+  for (const role of roles) {
+    const kit = wordText(readFileSync(new URL(roleKitFile(roleKitName(role)), folder)))
+    assert.match(kit, new RegExp(`^${role} role kit\\n`)); assert.doesNotMatch(kit, /Handover record|hands over/i)
+    const activities = roleGuideSection(source, role).split('### ')[0].split('\n').filter((line) => line.startsWith('| ')).slice(1).map((line) => line.split('|')[2].trim())
+    assert.ok(activities.length > 4)
+    for (const activity of activities) assert.ok(kit.includes(activity), `${role}: ${activity}`)
+  }
+  assert.match(wordText(readFileSync(new URL('new-joiner-kit.docx', folder))), /^New joiner kit\n[\s\S]*First-week checklist/)
 })
 
 test('NAV-117, PGB-98: a layout that names data-governance keeps its place and co-owners under documentation; its pages go to Data Insights (TC-NAV-82)', () => {

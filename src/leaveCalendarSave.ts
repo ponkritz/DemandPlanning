@@ -5,7 +5,7 @@ import { editWorkItem, ensureAbsenceStoryMonthTask, ensureStoryMonthTask, hoursC
 import { activateAfterHours } from './closeChain.ts'
 import { monthName } from './format.ts'
 import { leaveDaysOf, sameDays, withLeaveDays, type LeaveDay, type LeaveRow } from './leaveCalendar.ts'
-import { appLockRules, planningLockedNow } from './planningLock.ts'
+import { actualsLockedNow, appLockRules, planningLockedNow } from './planningLock.ts'
 import { editableText } from './workItemEdit.ts'
 
 type Effort = { plan?: number; actual?: number }
@@ -16,7 +16,7 @@ async function writeDays(config: AzureConfig, pat: string, seen: AzureWorkItem, 
   if (now.formatted) throw new Error('the description has formatting, which saving the days would remove.')
   const { plan, actual } = effort, text = withLeaveDays(now.description, row.month, row.kind, days)
   const change = { ...(plan != null && plan !== now.item.originalEstimate ? { originalEstimate: plan } : {}), ...(actual != null && actual !== now.item.completedWork ? { completedWork: actual } : {}), ...(text != null ? { description: text } : {}) }
-  return Object.keys(change).length ? editWorkItem(config, pat, seen.id, now.rev, change, appLockRules) : now.item
+  return Object.keys(change).length ? editWorkItem(config, pat, seen.id, now.rev, change, { ...appLockRules, leave: !actualsLockedNow(row.month) }) : now.item
 }
 export async function saveLeaveTask(config: AzureConfig, pat: string, items: AzureWorkItem[], row: LeaveRow, days: readonly LeaveDay[], effort: Effort) {
   const task = await writeDays(config, pat, row.task!, row, days, effort)

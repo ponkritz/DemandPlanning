@@ -183,7 +183,7 @@ test('TC-ACT-28: leave and holidays after a divider, as one block in a contrasti
   const activities = page.locator('.data-table.act-table')
   const divider = activities.locator('tbody tr.act-absence-head')
   await divider.waitFor()
-  assert.match(await text(divider), /^Leave and holidays ▸ Leave to add \(3\)/)
+  assert.match(await text(divider), /^Leave and holidays Leave Calendar Holiday Calendar ▸ Leave to add \(3\)/)
   await activities.getByRole('button', { name: /Leave to add/ }).click()
   await activities.locator('tbody tr.act-leave-row').first().waitFor()
   // Work and training rows (the project Task, the training Task of the month and the training row to add), the divider,

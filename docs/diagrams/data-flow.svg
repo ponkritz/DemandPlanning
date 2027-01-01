@@ -15,8 +15,8 @@
 <text x="48" y="274" font-size="14" fill="#526070">the streams · read only</text>
 <rect x="30" y="360" width="300" height="96" rx="10" fill="#fff" stroke="#2563a8" stroke-width="2"/>
 <text x="48" y="389" font-size="17" font-weight="700" fill="#1d2939">Windchill</text>
-<text x="48" y="411" font-size="14" fill="#526070">Release documents, live or as</text>
-<text x="48" y="430" font-size="14" fill="#526070">an export file · read only</text>
+<text x="48" y="411" font-size="14" fill="#526070">Release documents, in an</text>
+<text x="48" y="430" font-size="14" fill="#526070">export file that you upload</text>
 <rect x="30" y="514" width="300" height="96" rx="10" fill="#fff" stroke="#2563a8" stroke-width="2"/>
 <text x="48" y="543" font-size="17" font-weight="700" fill="#1d2939">Files you choose</text>
 <text x="48" y="565" font-size="14" fill="#526070">Excel, CSV, backup, PowerPoint</text>

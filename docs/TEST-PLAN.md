@@ -242,23 +242,11 @@ Cases marked **UAT** are also run in acceptance testing.
   - The PAT label says the original's PAT will be used.
   - After saving, both connections are listed. The clone has the new project and fetches with the original's PAT, and the original is unchanged.
 
-**TC-CON-08 Windchill host setup and connection test** — Req CON-21, CON-22 — L1 `windchill.test.mjs` (host/path rules, one GET, messages for 401, 3xx and network errors); browser check: http host rejected, page address saved as its origin and kept after reload, Test connection disabled on the web.
-
 **TC-CON-09 Views in Git** — Req CON-23, CON-24 — L1 `view-definitions.test.mjs` (no PAT in the file, stable order, wrong files rejected, PAT order on restore, others untouched, file next to the data file); browser check with a mocked GitHub: Save writes azure-views.json without the PAT.
 
 **TC-CON-10 On-prem view data through Git** — Req CON-25, CON-26 — L1 `git-snapshots.test.mjs` (only on-prem read-only views, no PAT in the file, digest ignores fetch times, newer-only apply, raw read and version id for large files); browser checks with a mocked GitHub: a simulated desktop fetch commits azure-data/dp.json once and reports “Unchanged” on an identical fetch; the web app with no connections loads the view from Git, shows “(desktop app, via Git)”, and Refresh says there is no PAT.
 
-**TC-CON-11 Windchill views** — Req CON-27, CON-28 — L1 `windchill-views.test.mjs` (filter rows become an OData query with escaped values and dates; validation; nested cells; desktop query pages on the same host only; errors with Windchill's message; sign-in redirect; Git snapshot without credentials; only a newer one applied; `javascript:`, `data:` and `http:` links dropped — "a Windchill next-page link from Git or a backup is drawn only when it is https (TC-CON-11, PT-17)"); browser check with a simulated desktop bridge: a view created in Settings appears under Windchill in the menu. Fetch sends `DocMgmt/Documents?$filter=startswith(Number,'DHF') and State/Value eq 'RELEASED'&$select=Number,Name,State` and shows the two results. ; L1 `desktop-and-publishing-edges.test.mjs` ("CON-28: a Windchill page larger than the limit is refused with its message, and a silent server ends the request")
-
-**TC-CON-12 Windchill sign-in window (desktop)** — Req CON-29 — L1 `windchill.test.mjs` (a login page or 401 sets the sign-in flag; Settings path in the hints) and `windchill-views.test.mjs` (a search answered with a web page reports the sign-in hint). Live result: the company sign-in refuses the app's window ("sensitive data"); setup hidden since build 144.
-
-**TC-CON-13 Windchill search opened in the browser and imported** — Req CON-30 — L1 `windchill-views.test.mjs` (search address, result list with BOM and nulls, next-page link kept only on the same https service, web page / domain list / Windchill error reported); browser check: a sign-in page is rejected, page 1 shows Open next page, page 2 adds to 2 results. ; L1 `streams-and-releases-edges.test.mjs` ("CON-30: an export in 16-bit Unicode or western Windows text is read as text, any other file is refused") ; L1 `streams-and-releases-edges.test.mjs` ("CON-30: a quote after a space opens a quoted cell, repeated columns keep every value, over-wide rows are counted")
-
-**TC-CON-14 Windchill from the browser itself** — Req CON-31 — L1 `windchill-browser.test.mjs` (credentials sent, domain list, CORS/network failure message, sign-in page, 401, paging, OData error). Live result: blocked by CORS on the company Windchill.
-
-**TC-CON-15 Windchill tab bookmark** — Req CON-32 — L1 `windchill-bridge.test.mjs` (one-line bookmark bound to the app origin, result checks: one-time code, known views only); browser check with a cross-origin fake Windchill: the tab returns 2 rows over 2 pages. Live result: bookmarks with code are blocked by browser policy.
-
-**TC-CON-16 Release Details menu and Windchill exports** — Req CON-33, CON-36 — L1 `connections.test.mjs` (on-prem views marked), `windchill-export.test.mjs` (header below a title line, quoted cells, comma / semicolon / tab, repeated column names, Excel / HTML / empty files reported); browser checks: the menu shows QMS-0025 under Home (NAV-58), Backlog Health under Data Insights (NAV-53), and Release Details (Clinical Platform, Digital Platform, …, Import Windchill export). A CSV becomes a page with the file's columns. Settings has no Windchill sections. With GitHub mocked, Load all exports from Git adds the export; Load from Git loads a newer version or says it is the latest. **UAT** ; L1 `streams-and-releases-edges.test.mjs` ("CON-36: an export in Git without columns, with too many rows or with an impossible time harms nobody")
+**TC-CON-16 Release Details menu and Windchill exports** — Req CON-33, CON-36 — L1 `connections.test.mjs` (on-prem views marked), `windchill-export.test.mjs` (header below a title line, quoted cells, comma / semicolon / tab, repeated column names, Excel / HTML / empty files reported); browser checks: the menu shows QMS-0025 under Home (NAV-58), Backlog Health under Data Insights (NAV-53), and Release Details (Clinical Platform, Digital Platform, …, Import Windchill export). A CSV becomes a page with the file's columns. Settings has no Windchill sections. With GitHub mocked, Load all exports from Git adds the export; Load from Git loads a newer version or says it is the latest. **UAT** ; L1 `streams-and-releases-edges.test.mjs` ("CON-36: an export in Git without columns, with too many rows or with an impossible time harms nobody") ; L1 `streams-and-releases-edges.test.mjs` ("CON-33: an export in 16-bit Unicode or western Windows text is read as text, any other file is refused") ; L1 `streams-and-releases-edges.test.mjs` ("CON-33: a quote after a space opens a quoted cell, repeated columns keep every value, over-wide rows are counted")
 
 **TC-CON-17 Load from Git, fetch fallback and the shared connection setup** — Req CON-34 — L1 `view-definitions.test.mjs` (missing connections added with the same-server PAT or view only, unchanged ones follow Git, ones changed here kept, restore makes them follow again); browser check with a mocked GitHub and an unreachable server: a fresh browser gets CP and DP from Git, Fetch without a PAT says "loaded the data saved to Git (fetched …)". **UAT**
 
@@ -460,14 +448,14 @@ Cases marked **UAT** are also run in acceptance testing.
   - Step 2: they are the same.
   - Step 3: the cards of your role are back.
 
-**TC-NAV-67 SharePoint and the KPI tracker removed** — Req NAV-101, DSK-02, DSK-17, GIT-28, MYD-30 — L1 `desktop-security.test.mjs` ("NAV-101: the desktop app has no SharePoint sign-in, download or channel left (TC-NAV-67)", "DSK-02, DSK-17: Windows sign-on is offered to Windchill only, and browser permissions are denied unless the app uses them (TC-NAV-67)"), `dashboard-sources.test.mjs` (a stored block over the KPI tracker is kept and named), `retired-data.test.mjs` (`kpi-tracker.json` offered for deletion) ; E2E `shell.e2e.mjs` ("TC-NAV-67: the KPI tracker page is gone; the menu and Customize menu do not name it")
+**TC-NAV-67 SharePoint and the KPI tracker removed** — Req NAV-101, DSK-02, DSK-17, GIT-28, MYD-30 — L1 `desktop-security.test.mjs` ("NAV-101: the desktop app has no SharePoint sign-in, download or channel left (TC-NAV-67)", "DSK-02, DSK-17: Windows sign-on is offered to no server, and browser permissions are denied unless the app uses them (TC-NAV-67)"), `dashboard-sources.test.mjs` (a stored block over the KPI tracker is kept and named), `retired-data.test.mjs` (`kpi-tracker.json` offered for deletion) ; E2E `shell.e2e.mjs` ("TC-NAV-67: the KPI tracker page is gone; the menu and Customize menu do not name it")
 
 **TC-NAV-66 Snapshots removed; Git history and backup in Admin** — Req NAV-100, GIT-67, STO-10 — L1 `retired-data.test.mjs` ("NAV-100: Snapshots is no longer a page or a menu area; an older pin, count or access.json naming it is read (TC-NAV-66)"), `admin-pages.test.mjs` ("SET-27: a page for the holders of a right of one of its sections; sections without the right hidden (TC-SET-14)"); E2E `servers-and-git-history.e2e.mjs` ("TC-NAV-66: no Snapshots or Git history page in the menu; a Team Member has Backup and restore, not Git history").
 - Expected: Documentation holds Role Guides and Tool Documentation; an old Snapshots pin falls away without an error.
 
 **TC-NAV-50 Pages fill the width inside a border, with set margins** — Req NAV-50 — L1 `page-layout.test.mjs` ("NAV-50: the page margins default to 10 / 20 / 10 / 20 px with a border"; "NAV-50: each side is kept between 0 and 64 px; anything else falls back to its default"; "NAV-50: a saved layout is read back; a broken saved value gives the defaults"; "NAV-50: applying sets one CSS variable per side and turns the border off only when asked"); E2E `shell.e2e.mjs` ("TC-NAV-50: every page fills the width beside the menu inside a border, with the margins of Look & feel, also when the menu is folded"); browser check in the desktop app: fold the menu: the page widens. Set Left to 40: the gap grows at once.
 
-**TC-NAV-45 My page usage** — Req NAV-45 — L1 `usage-counts.test.mjs` ("NAV-45: page usage is off until turned on; nothing is counted or stored while off (TC-NAV-45)"; "NAV-45: on, each opening of a page counts; off deletes the counts; most used first (TC-NAV-45)"; "NAV-45: a tampered or broken entry is read safely (TC-NAV-45)"); E2E `shell.e2e.mjs` ("TC-NAV-45: My page usage is off by default; turned on, it counts the pages opened in this browser; off deletes the counts"); inspection: an exported JSON backup and a Git snapshot contain no usage counts.
+**TC-NAV-45 My page usage** — Req NAV-45 — L1 `usage-counts.test.mjs` ("NAV-45: page usage is on by default; off deletes the counts, stays off and counts nothing (TC-NAV-45)"; "NAV-45: each opening of a page counts; most used first; start again from zero (TC-NAV-45)"; "NAV-45: the last 45 days are kept; older days are deleted; counts of an earlier version are kept 45 days (TC-NAV-45)"; "NAV-45: a tampered or broken entry is read safely (TC-NAV-45)"); E2E `shell.e2e.mjs` ("TC-NAV-45: My page usage is on by default and counts the pages opened in this browser; off deletes the counts and stays off"); inspection: an exported JSON backup and a Git snapshot contain no usage counts.
 
 **TC-NAV-36 Background jobs** — Req NAV-36 — L1 `background-jobs.test.mjs` ("background jobs: run, report progress and the result; the same job is not started twice"; "… a failed result or a thrown error marks the job; Clear finished keeps the running ones"); browser check (QMS-0025 with a saved PAT): New Feature → Create Feature closes the form at once. The top bar shows “⟳ 1 running” with its progress, then “✓ Jobs done” with “#id … Hierarchy complete”; the menu and other pages stay usable meanwhile. Bulk actions → Create month tasks and Move run the same way, and their buttons wait while the job runs. Monthly Time Writing → Save leaves a failed Task staged. Reloading while a job runs asks first.
 
@@ -590,8 +578,6 @@ Cases marked **UAT** are also run in acceptance testing.
 
 **TC-CON-173 A Windchill export is replaced only with the right** — Req CON-267, CON-108 — **UAT** — L1 `shared-write-guards.test.mjs` ("CON-267: importing, setting up, saving and deleting a Windchill export need the right; fail closed (TC-CON-173)"); E2E `view-as-guards.e2e.mjs` ("TC-CON-173: …"). Pre: an imported Windchill export; a role without “Import Windchill exports”. Steps: 1. As that role, open the export's page and its ⋯. 2. As the Tool Owner, do the same. Expected: 1. ↻ and Upload latest export… are disabled and a line says which right is missing. 2. both work.
 
-**TC-CON-174 The desktop app asks before a new Windchill host** — Req CON-268, DSK-17 — L1 `shared-write-guards.test.mjs` ("CON-268: the desktop app asks once before a Windchill host gets the Windows sign-in, and remembers only an Allow (TC-CON-174)"). Desktop check: fetch from a Windchill host for the first time. Choose Not now: the fetch says that the host is not allowed. Fetch again and choose Allow: the search runs, and the next fetch does not ask.
-
 **TC-CON-175 Only who may manage access changes the roles** — Req CON-131 — L1 `admin-access-rows.test.mjs` ("TC-CON-175: only who may manage access now changes the roles; the first roles file can still be set up"). Expected: A person without Manage access cannot give it to themselves.
 
 **TC-CON-176 The roles kept belong to one repository** — Req CON-101 — L1 `admin-access-rows.test.mjs` ("TC-CON-176: the roles kept in the browser belong to one repository"). Expected: Another repository never gets the roles of the first; until its own are read the app is read-only.
@@ -619,6 +605,8 @@ Cases marked **UAT** are also run in acceptance testing.
 **TC-CON-187 No reminder without the right** — Req CON-274 — E2E `windchill-reminder.e2e.mjs` ("TC-CON-187: a person without the right to import is not reminded"). Expected: no pop-up and no notice.
 
 **TC-CON-188 Add a file of one period** — Req CON-279 — L1 `windchill-merge.test.mjs` ("CON-279: a file of one period is added by Number and revision (TC-CON-188)", "CON-279: rows without a number match only when they are the same; without the column nothing is added (TC-CON-188)"). Expected: a later iteration replaces, an earlier revision stays; the same file twice adds nothing; the results so far are not changed.
+
+**TC-CON-189 No direct Windchill connection** — Req CON-280, DSK-02 — L1 `windchill-views.test.mjs` ("CON-280: the app holds no code, bridge or channel that reaches a Windchill server (TC-CON-189)", "CON-280: a Windchill search saved by an earlier version still opens with its results (TC-CON-189)", "a next-page link in an older Windchill file from Git is dropped (TC-CON-189, PT-17)", "Windchill results through Git: no credentials, newer results replace older ones") ; `desktop-security.test.mjs` ("DSK-02, DSK-17: Windows sign-on is offered to no server, and browser permissions are denied unless the app uses them (TC-NAV-67)"). Desktop check: `scripts/desktop-check.mjs` starts the app without the Windchill bridge.
 
 **TC-CON-111 "Also save a copy to Git" for Download HTML in Conduct** — Req CON-151, PIR-188, PIR-47 — L1 `pi-meeting-arrange.test.mjs` ("CON-151 (D5): Download HTML in Conduct asks before the Git copy — \"Also save a copy to Git\", ticked by default, off and disabled with the reason where the copy cannot be saved (TC-CON-111)"): the box applies to Download HTML only, not to Download .pptx; the copy is written only when ticked; E2E `pi-meeting-arrange.e2e.mjs` (TC-PIR-187: ticked by default, that download keeps one copy in Git; unticked, the next download saves none and the page says "No copy saved to Git (“Also save a copy to Git” was not ticked).") ; browser check: in View as or without Git storage the box is unticked and disabled, with the reason next to it.
 
@@ -1751,7 +1739,7 @@ browser check: group the one-member Time Writing table by Type: each group row s
 
 **TC-CAP-103 Leave of everyone** — Req CAP-151 — L1 `leave-calendar.test.mjs` ("CAP-151: everyone’s leave — days per type, hours without dates apart; training and public holidays left out; capacity takes the same hours (TC-CAP-103)").
 
-**TC-CAP-104 The leave calendar** — Req CAP-144, CAP-145, CAP-146, CAP-147, CAP-148, CAP-149, CAP-150, CAP-151, CAP-152, CAP-153 — **UAT** (UC-04) — E2E `leave-calendar.e2e.mjs` ("TC-CAP-104: the leave calendar — days picked and saved to the PTO Task and a new Sick Leave Task, only one’s own; a People Manager sees everyone’s dates").
+**TC-CAP-104 The leave calendar** — Req CAP-144, CAP-145, CAP-146, CAP-147, CAP-148, CAP-149, CAP-150, CAP-151, CAP-152, CAP-153, CAP-156 — **UAT** (UC-04) — E2E `leave-calendar.e2e.mjs` ("TC-CAP-104: the leave calendar — days picked and saved to the PTO Task and a new Sick Leave Task, only one’s own; a People Manager sees everyone’s dates").
 
 - Steps:
   1. As a Team Member, open Time Writing and choose Leave Calendar. Expected: a pop-up with: your own leave; no choice of person and no view Everyone.
@@ -1762,6 +1750,10 @@ browser check: group the one-member Time Writing table by Type: each group row s
   6. As a People Manager, open Admin → Holiday and Leave Calendar and choose Everyone. Expected: the days of each person per type.
 
 **TC-CAP-105 The two calendars in Admin** — Req CAP-140, CAP-152, CAP-153, CAP-154 — L1 `leave-guard.test.mjs` ("ACT-46, ACT-47, ACT-51: the question names the count and the month and ends with its cause — another page, the month, the person, the tour — in the singular and the plural (TC-ACT-40)") ; E2E `leave-calendar.e2e.mjs` ("TC-CAP-105: the page Holiday and Leave Calendar is in Admin for a Team Member, no page of My Work; another tab asks about unsaved leave days; Time Writing keeps what is typed").
+
+**TC-CAP-106 Leave row opens the calendar** — Req CAP-153, CAP-155, CAP-157 — E2E `leave-calendar.e2e.mjs` ("TC-CAP-106: the calendar buttons stand in the Leave and holidays block; a click on a leave row opens the Leave Calendar, its hours and links do not; it can fill the window").
+
+**TC-CAP-107 Planned leave hours after the planning lock** — Req CAP-158, MON-26 — L1 `leave-calendar.test.mjs` ("CAP-158: only the save of leave days may change the estimate of an ad-hoc Task; a planned Task stays locked (TC-CAP-107)"); E2E `leave-calendar.e2e.mjs` ("TC-CAP-107: a leave Task made after the planning lock — its day removed, Original Estimate goes to 0").
 
 - Steps:
   1. Look at the menu. Expected: Holiday and Leave Calendar under Admin; no Holiday Calendar and no Leave Calendar under My Work.
@@ -2380,6 +2372,8 @@ Stored keys, {GroupName} / {GroupShort}, General / Misc and test names keep the 
 **TC-DOC-19 Risks of removed functions kept apart** — Req DOC-34 — L1 `validation-package.test.mjs` ("mitigations, DFMEA rows, findings, risks and issues have unique IDs; the counts are current on main (TC-CI-07)"). Expected: no retired row in the DFMEA or the security assessment; every DFMEA row has 13 columns; no ID is used twice, also not one of a retired row.
 
 **TC-DOC-20 Role guides** — Req DOC-35, NAV-117 — **UAT** (UC-20) — L1 `role-guides.test.mjs` ("DOC-35: a section for every tab; the table of rights equals the starting rights (TC-DOC-20)"); E2E `role-guides.e2e.mjs` ("TC-DOC-20: Role Guides opens on the person's own role; each tab shows its section")
+
+**TC-DOC-21 Role kits** — Req DOC-36 — **UAT** (UC-20) — L1 `role-guides.test.mjs` ("DOC-36: a Word kit for New joiner and each role, with the activities of its guide (TC-DOC-21)"); E2E `role-guides.e2e.mjs` ("TC-DOC-21: New joiner and each role offer their Word kit; Who may do what has none")
 - Steps:
   1. Open Documentation → Role Guides.
   2. Choose another role, then Who may do what.
@@ -2687,7 +2681,7 @@ browser check at 1440 and 1920 px: Risks, Improvements, AI Initiatives, an On-De
   2. Open the CI run of a pull request.
 - Expected:
   - All scenarios pass with no page errors; the suite needs no network.
-  - The three parts of the job "End-to-end tests" run on every pull request (selection, CI-24) and push to main (all) and are green; a deliberately failing scenario turns the run red.
+  - The six parts of the job "End-to-end tests" run on every pull request (selection, CI-24) and push to main (all) and are green; a deliberately failing scenario turns the run red.
 
 **TC-CI-03 CI token scope** — Req CI-07 — inspection of `.github/workflows/build-and-deploy.yml`.
 - Expected:
@@ -2717,7 +2711,7 @@ browser check at 1440 and 1920 px: Risks, Improvements, AI Initiatives, an On-De
 
 **TC-CI-14 Handover document stays true to the code** — Req CI-17 — L1 `handover.test.mjs` ("CI-17: every file the handover names exists (TC-CI-14)", "CI-17: the handover names each file with the built-in repository name and each Actions variable (TC-CI-14)", "CI-17: the handover holds no secret and not the current repository name (TC-CI-14)"); inspection: `docs/HANDOVER.md` shows on the Tool Documentation page under 7 Release and transfer.
 
-**TC-CI-18 Browser tests selected per change** — Req CI-24, CI-04, CI-06 — L1 `e2e-select.test.mjs` ("CI-24: a change runs the browser scenarios of its areas and the core ones (TC-CI-18)", "CI-24: in doubt every scenario runs — shared code, start-up, menu, styles, dependencies, unknown files (TC-CI-18)", "CI-24: the parts hold every file once (TC-CI-18)", "CI-04, CI-06, CI-24: pull requests run the selection; main runs everything before the web app, installers and release go out (TC-CI-18)"); inspection: the log of *Run end-to-end tests* names the selection and its reason.
+**TC-CI-18 Browser tests selected per change** — Req CI-24, CI-04, CI-06 — L1 `e2e-select.test.mjs` ("CI-24: a change runs the browser scenarios of its areas and the core ones (TC-CI-18)", "CI-24: in doubt every scenario runs — shared code, start-up, menu, styles, dependencies, unknown files (TC-CI-18)", "CI-24: the parts hold every file once (TC-CI-18)", "CI-24: the quick run before a pull request takes the areas and the core files, never everything (TC-CI-18)", "CI-04, CI-06, CI-24: pull requests run the selection; main runs everything before the web app, installers and release go out (TC-CI-18)"); inspection: the log of *Run end-to-end tests* names the selection and its reason.
 
 ### 6.22 Monthly pack
 
@@ -7434,14 +7428,8 @@ Test data of the retired preview (TD-PRT), kept for TC-PIR-367 and TC-PIR-369: s
 | CON-100 | TC-CON-62 |
 | CON-101 | TC-CON-63, TC-CON-64, TC-PIR-200, TC-CON-176 |
 | CON-102 | TC-CON-64, TC-CON-113 |
-| CON-21, CON-22 | TC-CON-08 |
 | CON-23, CON-24 | TC-CON-09 |
 | CON-25, CON-26 | TC-CON-10 |
-| CON-27, CON-28 | TC-CON-11 |
-| CON-29 | TC-CON-12 |
-| CON-30 | TC-CON-13 |
-| CON-31 | TC-CON-14 |
-| CON-32 | TC-CON-15 |
 | CON-33, CON-36 | TC-CON-16 |
 | CON-34 | TC-CON-17 |
 | CON-35 | TC-CON-18 |
@@ -7735,8 +7723,12 @@ Test data of the retired preview (TD-PRT), kept for TC-PIR-367 and TC-PIR-369: s
 | CAP-150 | TC-CAP-99, TC-CAP-104 |
 | CAP-151 | TC-CAP-103, TC-CAP-104 |
 | CAP-152 | TC-CAP-104, TC-CAP-105 |
-| CAP-153 | TC-CAP-94, TC-CAP-104, TC-CAP-105 |
+| CAP-153 | TC-CAP-94, TC-CAP-104, TC-CAP-105, TC-CAP-106 |
 | CAP-154 | TC-CAP-99, TC-CAP-105 |
+| CAP-155 | TC-CAP-106 |
+| CAP-156 | TC-CAP-104 |
+| CAP-157 | TC-CAP-106 |
+| CAP-158 | TC-CAP-102, TC-CAP-107 |
 | GIT-01 | TC-GIT-01 |
 | GIT-03, GIT-04, GIT-08 | TC-GIT-02, TC-GIT-05 |
 | GIT-02…04, GIT-06, GIT-08, GIT-12 | TC-GIT-02, TC-GIT-70, TC-GIT-72 |
@@ -7805,6 +7797,7 @@ Test data of the retired preview (TD-PRT), kept for TC-PIR-367 and TC-PIR-369: s
 | DOC-33 | TC-DOC-18 |
 | DOC-34 | TC-DOC-19 |
 | DOC-35 | TC-DOC-20 |
+| DOC-36 | TC-DOC-21 |
 | UI-01, UI-02 | TC-UI-01 |
 | UI-03, UI-04 | TC-INS-03 |
 | UI-05 | TC-UI-02 |
@@ -8788,7 +8781,6 @@ Test data of the retired preview (TD-PRT), kept for TC-PIR-367 and TC-PIR-369: s
 | CON-265 | TC-CON-171 |
 | CON-266 | TC-CON-172 |
 | CON-267 | TC-CON-173 |
-| CON-268 | TC-CON-174 |
 | CON-269 | TC-CON-177 |
 | CON-270 | TC-CON-178 |
 | CON-271 | TC-CON-179 |
@@ -8800,6 +8792,7 @@ Test data of the retired preview (TD-PRT), kept for TC-PIR-367 and TC-PIR-369: s
 | CON-277 | TC-CON-185, TC-CON-186 |
 | CON-278 | TC-CON-186 |
 | CON-279 | TC-CON-186, TC-CON-188 |
+| CON-280 | TC-CON-189 |
 | GIT-29 | TC-GIT-24 |
 | GIT-30 | TC-GIT-25, TC-CON-79 |
 | GIT-31 | TC-GIT-26 |
@@ -9226,17 +9219,17 @@ Test data of the retired preview (TD-PRT), kept for TC-PIR-367 and TC-PIR-369: s
 | UC-05 | TC-FET-11, TC-FET-13, TC-FET-14, TC-SMP-05 |
 | UC-06 | TC-ATM-01…11, TC-ATM-21, TC-ATM-22, TC-ATM-23, TC-ATM-24, TC-ATM-25, TC-ATM-26, TC-ATM-27, TC-ATM-28, TC-ATM-29, TC-ATM-30, TC-BKL-50, TC-TWN-03, TC-CON-20, TC-CON-33, TC-BKL-31, TC-BKL-32, TC-SPD-07, TC-SPD-08, TC-NAV-59 |
 | UC-07 | TC-BKL-01…09, TC-BKL-57, TC-BKL-34, TC-BKL-35, TC-BKL-36, TC-BKL-38, TC-BKL-39, TC-BKL-40, TC-BKL-41, TC-BKL-42, TC-BKL-15, TC-BKL-16, TC-BKL-17, TC-BKL-18, TC-BKL-20, TC-BKL-21, TC-BKL-22, TC-BKL-23, TC-BKL-24, TC-BKL-25, TC-BKL-26, TC-BKL-27, TC-BKL-28, TC-DPF-06, TC-NAV-36, TC-CON-23, TC-CON-25…27, TC-CON-29…32, TC-BKL-43, TC-BKL-47, TC-BKL-48, TC-BKL-49, TC-BKL-50, TC-BKL-51, TC-UI-35, TC-SET-37, TC-MON-12, TC-BKL-52, TC-BKL-53, TC-BKL-54, TC-BKL-55, TC-BKL-56, TC-NAV-59 |
-| UC-08 | TC-CON-186, TC-QV-119, TC-CON-179, TC-CON-180, TC-CON-169, TC-QV-118, TC-QV-01…05, TC-FET-07, TC-CON-08, TC-CON-11…16, TC-QV-08, TC-QV-09, TC-QV-10, TC-QV-11, TC-QV-12, TC-QV-13, TC-QV-14, TC-QV-15, TC-QV-16, TC-CON-37, TC-CON-38, TC-CON-39, TC-CON-40, TC-CON-41, TC-QV-18, TC-QV-19, TC-QV-20, TC-QV-21, TC-QV-22, TC-CON-42, TC-QV-41, TC-QV-42, TC-CON-61, TC-NAV-51, TC-QV-43, TC-QV-44, TC-QV-45, TC-QV-46, TC-STR-01…10, TC-QV-53, TC-QV-54, TC-CON-104, TC-UI-13…16, TC-TVL-14…18, TC-CON-68, TC-CON-69, TC-UI-18, TC-UI-19, TC-UI-20…25, TC-CON-72, TC-CON-74, TC-QV-55, TC-QV-56, TC-STR-11…16, TC-QV-86…90, TC-QV-94, TC-CON-124, TC-CON-126, TC-TVL-64, TC-TVL-66, TC-NAV-64, TC-UI-56, TC-UI-58, TC-UI-67, TC-UI-61, TC-UI-60 |
+| UC-08 | TC-CON-186, TC-QV-119, TC-CON-179, TC-CON-180, TC-CON-169, TC-QV-118, TC-QV-01…05, TC-FET-07, TC-CON-189, TC-CON-16, TC-QV-08, TC-QV-09, TC-QV-10, TC-QV-11, TC-QV-12, TC-QV-13, TC-QV-14, TC-QV-15, TC-QV-16, TC-CON-37, TC-CON-38, TC-CON-39, TC-CON-40, TC-CON-41, TC-QV-18, TC-QV-19, TC-QV-20, TC-QV-21, TC-QV-22, TC-CON-42, TC-QV-41, TC-QV-42, TC-CON-61, TC-NAV-51, TC-QV-43, TC-QV-44, TC-QV-45, TC-QV-46, TC-STR-01…10, TC-QV-53, TC-QV-54, TC-CON-104, TC-UI-13…16, TC-TVL-14…18, TC-CON-68, TC-CON-69, TC-UI-18, TC-UI-19, TC-UI-20…25, TC-CON-72, TC-CON-74, TC-QV-55, TC-QV-56, TC-STR-11…16, TC-QV-86…90, TC-QV-94, TC-CON-124, TC-CON-126, TC-TVL-64, TC-TVL-66, TC-NAV-64, TC-UI-56, TC-UI-58, TC-UI-67, TC-UI-61, TC-UI-60 |
 | UC-09 | TC-OV-11…15, TC-CAP-91, TC-CAP-94, TC-CAP-82, TC-CAP-83, TC-CAP-84, TC-CAP-85, TC-CAP-86, TC-CAP-87, TC-CAP-35, TC-CAP-01, TC-CAP-02, TC-CAP-03, TC-CAP-08, TC-CAP-11, TC-CAP-12, TC-CAP-13, TC-CAP-14, TC-CAP-15, TC-CAP-16, TC-CAP-17, TC-CAP-18, TC-CAP-19, TC-CAP-20, TC-CAP-21, TC-CAP-22, TC-CAP-23, TC-CAP-24, TC-CAP-25, TC-CAP-26, TC-CAP-27, TC-QV-17, TC-CON-21, TC-QV-10, TC-QV-11, TC-QV-21, TC-CHT-17, TC-CHT-19, TC-CAP-36, TC-CAP-37, TC-CAP-38, TC-CAP-39, TC-CAP-42, TC-CAP-43, TC-CAP-44, TC-CAP-45, TC-CAP-46, TC-CAP-47, TC-CAP-48, TC-CAP-49, TC-CAP-50, TC-CAP-51, TC-UI-31, TC-CAP-52, TC-CAP-53, TC-UI-32, TC-UI-33, TC-CAP-54, TC-CAP-55, TC-UI-34, TC-CAP-56, TC-CAP-57, TC-UI-66 |
 | UC-10 | TC-OV-11 (Months, Streams) |
 | UC-12 | TC-GIT-62, TC-GIT-69…73, TC-GIT-63, TC-GIT-01…04, TC-GIT-05, TC-GIT-06, TC-GIT-07, TC-ACC-03…05, TC-GIT-09, TC-GIT-10, TC-GIT-11, TC-GIT-12, TC-GIT-13, TC-GIT-14, TC-GIT-15, TC-GIT-16, TC-GIT-17, TC-GIT-18, TC-GIT-19, TC-GIT-20, TC-GIT-21, TC-GIT-22, TC-CON-62, TC-GIT-23, TC-GIT-24, TC-GIT-25, TC-GIT-26, TC-GIT-27, TC-GIT-28, TC-GIT-29, TC-GIT-30, TC-GIT-35, TC-GIT-36, TC-GIT-37, TC-GIT-31, TC-GIT-38, TC-GIT-39, TC-GIT-40, TC-GIT-41, TC-GIT-42, TC-GIT-43, TC-GIT-44, TC-GIT-45, TC-GIT-47, TC-PERF-04, TC-GIT-65, TC-CON-171, TC-GIT-66, TC-GIT-67, TC-GIT-68 |
 | UC-14 | TC-CAP-97, TC-CAP-98, TC-CAP-92, TC-CAP-93, TC-CAP-94, TC-CAP-80, TC-SET-46, TC-SET-47, TC-SET-50, TC-SET-01, TC-SET-03…06, TC-SET-41, TC-CAP-02, TC-CAP-03, TC-NAV-34, TC-CAP-07, TC-CAP-09, TC-CAP-30, TC-CAP-31, TC-CAP-32, TC-CAP-33, TC-CAP-34, TC-UI-15…17, TC-UI-41, TC-UI-42, TC-UI-45, TC-UI-46, TC-UI-47…55, TC-UI-20, TC-SET-09, TC-SET-10, TC-SET-11, TC-SET-12, TC-SET-13, TC-SET-14, TC-SET-15, TC-SET-16, TC-SET-17…20 (retired), TC-SET-21…24, TC-SET-27, TC-SET-28, TC-SET-26, TC-SET-31…40, TC-SET-42, TC-SET-43, TC-SPD-04, TC-UI-64, TC-UI-65, TC-UI-60 |
 | UC-15 | TC-STO-01…08, TC-NFR-01 |
 | UC-16 | TC-UPD-01, TC-UPD-02, TC-UPD-03 |
-| UC-17 | TC-DSK-01…06, TC-INS-02, TC-CON-174 |
+| UC-17 | TC-DSK-01…06, TC-INS-02, TC-CON-189 |
 | UC-18 | TC-SMP-01, TC-ATM-06, TC-GIT-04, TC-SMP-02, TC-SMP-03, TC-SMP-04 |
 | UC-19 | TC-INS-04, TC-CI-01, TC-CI-02, TC-CI-03, TC-CI-07, TC-CI-08, TC-CI-18, TC-DOC-03 |
-| UC-20 | TC-DOC-01, TC-DOC-02, TC-DOC-03, TC-DOC-04, TC-DOC-05, TC-DOC-06, TC-DOC-07, TC-DOC-13, TC-DOC-14, TC-DOC-18, TC-DOC-19, TC-DOC-20 |
+| UC-20 | TC-DOC-01, TC-DOC-02, TC-DOC-03, TC-DOC-04, TC-DOC-05, TC-DOC-06, TC-DOC-07, TC-DOC-13, TC-DOC-14, TC-DOC-18, TC-DOC-19, TC-DOC-20, TC-DOC-21 |
 | UC-21 | TC-SCR-01, TC-NAV-53, TC-NAV-54, TC-NAV-55, TC-NAV-60, TC-CON-105, TC-CON-112, TC-NAV-61, TC-NAV-65 |
 | UC-22 | TC-ACC-01, TC-ACC-02, TC-CON-57, TC-CON-58, TC-CON-63, TC-CON-64, TC-CON-65, TC-CON-66, TC-PGB-06, TC-GIT-15, TC-MYD-07, TC-CON-70, TC-CON-71, TC-LST-07, TC-CON-73, TC-CON-90, TC-CON-91, TC-CON-92, TC-CON-93, TC-CON-94, TC-CON-95, TC-CON-110, TC-CON-170, TC-CON-113, TC-CON-124, TC-CON-127, TC-CON-129, TC-CON-171, TC-CON-172, TC-CON-173, TC-CON-175, TC-CON-176, TC-CON-177, TC-CON-178 |
 | UC-24 | TC-PCK-01…10, TC-PSN-01…07 |

@@ -13,10 +13,10 @@ section 2.
 |---|---|---|---|---|
 | 1 | Azure DevOps cloud (dev.azure.com) | App | Features, User Stories, Tasks with their hours, sprints, teams, comments, change history | At start, and with **Refresh** |
 | 2 | On-premises Azure DevOps servers | App | Releases and documents of the streams. Read only | At start when your network reaches the server, and with **Refresh** |
-| 3 | Windchill | App | Release documents, read live with your own sign-in, or from an export file. Read only | When you fetch or upload |
+| 3 | Windchill | App | Release documents, in an export file that you save in Windchill. The app does not connect to Windchill | When you upload |
 | 4 | Files you choose | App | Excel or CSV rows, historical hours, the PowerPoint template, a JSON backup | When you upload |
 | 5 | App | Azure DevOps cloud | New and changed work items, hours, states, sprints, comments and PI reviews | When you save. The job DP milestone Sprints also writes by itself, once a day at most, when a Tool Owner switched it on |
-| 6 | App | Git storage (GitHub) | Shared setup, roles, added pages with their rows, risks, improvements and AI initiatives, meetings, historical hours, and the last on-premises and Windchill data | When you save, and after a fetch from the on-premises servers or Windchill |
+| 6 | App | Git storage (GitHub) | Shared setup, roles, added pages with their rows, risks, improvements and AI initiatives, meetings, historical hours, and the last on-premises and Windchill data | When you save, after a fetch from the on-premises servers, and after a Windchill upload |
 | 7 | Git storage (GitHub) | App | The same files, and who changed what | At start, and when someone else saved |
 | 8 | App | Files you download | Tables as Excel or CSV, the Monthly pack and PI Review as PowerPoint, HTML, PDF, the JSON backup | When you download |
 | 9 | App | A folder you choose | A page as one HTML file with its data | When you publish, or on the schedule you set |

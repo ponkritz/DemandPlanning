@@ -3,7 +3,9 @@
 //   node scripts/e2e-select.mjs --run               runs them (pnpm test:e2e:changed); needs `pnpm build:web` first
 //   node scripts/e2e-select.mjs --run --all         runs every file
 //   … --merge                                       CI: the pull request's merge commit against its first parent
-//   … --shard 2/3                                   only the second third of the files (CI runs the thirds side by side)
+//   … --quick                                       before a pull request: shared code runs its own areas and the core files,
+//                                                   not everything; the pull request and main run the rest
+//   … --shard 2/6                                   only the second of six parts (CI runs the parts side by side)
 // A file is selected when docs/SOFTWARE-COMPONENTS.md gives it a requirement area of a changed file. When in doubt the
 // whole suite is run: shared code, build and start-up files, or a changed file the document does not list.
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -27,10 +29,16 @@ export function importers(sources) {
   return count
 }
 
-export function selectE2e(changed, { areas, imported, files }) {
+export function selectE2e(changed, { areas, imported, files }, quick = false) {
   const all = (why) => ({ files, full: true, why })
   const chosen = new Set(), wanted = new Set()
   for (const file of changed) {
+    if (quick && notInTheApp.some((rule) => rule.test(file))) continue
+    if (quick && !/^(e2e\/.*\.e2e\.mjs|docs\/.*|README\.md)$/.test(file)) {
+      for (const name of coreFiles) chosen.add(name)
+      for (const area of areas.get(file) ?? []) wanted.add(area)
+      continue
+    }
     if (everything.some((rule) => rule.test(file))) return all(`${file} is used by the whole app`)
     if (notInTheApp.some((rule) => rule.test(file))) continue
     if (/^e2e\/.*\.e2e\.mjs$/.test(file)) { if (files.includes(file)) chosen.add(file); continue }
@@ -42,14 +50,20 @@ export function selectE2e(changed, { areas, imported, files }) {
   }
   for (const file of files) if (areas.get(file)?.some((area) => wanted.has(area))) chosen.add(file)
   if (chosen.size) for (const file of coreFiles) chosen.add(file)
-  if (chosen.size > files.length * 0.6) return all(`${chosen.size} of ${files.length} files are needed anyway`)
+  if (!quick && chosen.size > files.length * 0.6) return all(`${chosen.size} of ${files.length} files are needed anyway`)
   return { files: files.filter((file) => chosen.has(file)), full: false, why: wanted.size ? `areas ${[...wanted].sort().join(', ')}` : chosen.size ? 'documents or scenarios only' : 'nothing the browser tests can notice' }
 }
-// Every third file, so that neighbours in the alphabet (the PI Review files) are spread.
-export function shardOf(files, shard) {
+// The files with the most scenarios first, each to the part with the fewest so far: the parts end at about the same time.
+export function shardOf(files, shard, scenarios = () => 1) {
   const [at, of] = (shard || '1/1').split('/').map(Number)
   if (!Number.isInteger(at) || !Number.isInteger(of) || at < 1 || at > of) throw new Error(`Not a shard: ${shard}`)
-  return files.filter((_, index) => index % of === at - 1)
+  const parts = Array.from({ length: of }, () => ({ load: 0, files: [] }))
+  const counted = files.map((file) => ({ file, count: Math.max(1, scenarios(file)) })).sort((a, b) => b.count - a.count || (a.file < b.file ? -1 : 1))
+  for (const { file, count } of counted) {
+    const part = parts.reduce((least, next) => next.load < least.load ? next : least)
+    part.load += count; part.files.push(file)
+  }
+  return parts[at - 1].files
 }
 
 function main(args) {
@@ -62,10 +76,10 @@ function main(args) {
     // --no-renames: a moved file counts under its old and its new name.
     const changed = [...git('diff', '--name-only', '--no-renames', base), ...args.includes('--merge') ? [] : git('ls-files', '--others', '--exclude-standard')].filter((file) => file !== 'node_modules')
     const sources = git('ls-files', 'src').filter((file) => /\.tsx?$/.test(file) && existsSync(new URL(`../${file}`, import.meta.url))).map((file) => [file, read(file)])
-    picked = selectE2e(changed, { areas: componentAreas(read('docs/SOFTWARE-COMPONENTS.md')), imported: importers(sources), files })
+    picked = selectE2e(changed, { areas: componentAreas(read('docs/SOFTWARE-COMPONENTS.md')), imported: importers(sources), files }, args.includes('--quick'))
   }
   const shard = args.includes('--shard') ? args[args.indexOf('--shard') + 1] : ''
-  const mine = shardOf(picked.files, shard)
+  const mine = shard ? shardOf(picked.files, shard, (file) => read(file).match(/^\s*test\(/gm)?.length ?? 1) : picked.files
   console.log(`End-to-end tests: ${picked.full ? `all ${files.length} files` : `${picked.files.length} of ${files.length} files`} (${picked.why})${shard ? `; part ${shard}: ${mine.length}` : ''}`)
   if (!args.includes('--run')) { for (const file of mine) console.log(file); return 0 }
   return mine.length ? spawnSync(process.execPath, ['--test', ...mine], { cwd: root, stdio: 'inherit' }).status ?? 1 : 0

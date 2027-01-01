@@ -1,15 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { applyUpdate, changesPlanning } from '../src/storeUpdate.ts'
 import { seedState } from '../src/seed.ts'
 import { planningData } from '../src/gitStorage.ts'
 import { GitQueueError, mergeHistoryText, mergeViewsBackupText, mergeViewsDefaultsText, writeQueuedText } from '../src/gitSaveQueue.ts'
 import { assertCanImportWindchill, mayImportWindchill, setWindchillGuard } from '../src/accessSave.ts'
-const { readHosts, windchillHostGate } = createRequire(import.meta.url)('../electron/windchill-hosts.cjs')
 
 // Synthetic data only.
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
@@ -52,30 +48,6 @@ test('CON-267: importing, setting up, saving and deleting a Windchill export nee
   setWindchillGuard(false); assert.throws(assertCanImportWindchill)
   const access = read('src/useAccess.ts')
   assert.match(access, /const windchillAllowed = !active && rights\.actions\.has\('windchill\.import'\)/)
-})
-
-test('CON-268: the desktop app asks once before a Windchill host gets the Windows sign-in, and remembers only an Allow (TC-CON-174)', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'windchill-hosts-'))
-  try {
-    const asked = []
-    let answer = false
-    const allow = windchillHostGate(() => dir, async (host) => { asked.push(host); return answer })
-    await assert.rejects(allow(new URL('https://plm.example.com/Windchill/')), /plm\.example\.com is not allowed as the Windchill host of this computer, so nothing was sent to it/)
-    assert.deepEqual(readHosts(dir), [], 'a refusal is not remembered')
-    answer = true
-    await Promise.all([allow(new URL('https://PLM.example.com/Windchill/')), allow(new URL('https://plm.example.com/Windchill/'))])
-    assert.deepEqual(asked, ['plm.example.com', 'plm.example.com'], 'two requests at once ask one question')
-    await allow(new URL('https://plm.example.com/Windchill/'))
-    assert.equal(asked.length, 2, 'not asked again')
-    await allow(new URL('https://other.example.com/Windchill/'))
-    assert.deepEqual(asked.slice(2), ['other.example.com'], 'another host is asked for')
-    assert.deepEqual(readHosts(dir), ['other.example.com', 'plm.example.com'])
-    writeFileSync(join(dir, 'windchill-hosts.json'), '{broken')
-    assert.deepEqual(readHosts(dir), [], 'an unreadable list allows nothing')
-  } finally { rmSync(dir, { recursive: true, force: true }) }
-  const main = read('electron/main.cjs')
-  assert.ok(main.indexOf('await allowWindchillHost(url)') < main.indexOf('allowNTLMCredentialsForDomains(url.hostname)'), 'asked before single sign-on is enabled')
-  assert.equal(main.match(/await windchillFetch\(event, request\)/g)?.length, 3, 'test, search and sign-in all ask')
 })
 
 const config = { owner: 'acme', repo: 'data', branch: 'main', path: 'setup/history-hours.json' }

@@ -151,7 +151,6 @@ td small{color:var(--text-3)}
 .topbar .view-switch>span{font-size:12px;color:var(--text-3)}
 .topbar .view-switch select{min-width:170px;padding:6px 10px;font-size:12.5px}
 @media(max-width:1000px){.topbar .view-switch>span{display:none}}
-.windchill-import{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin:8px 0}.windchill-import a.ghost{display:inline-flex;align-items:center;text-decoration:none;cursor:pointer;font-size:12.5px;font-weight:600}.windchill-import label.ghost input{display:none}
 
 .plain-fieldset{border:0;padding:0;margin:0;min-width:0}.records-setup-fields{display:grid;gap:8px}
 .person-picker{position:relative;display:inline-block}.person-picker input{min-width:240px}.person-options{position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);max-height:280px;overflow:auto;margin:0;padding:4px;list-style:none;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px var(--shadow)}.person-options li{padding:7px 10px;border-radius:6px;cursor:pointer;font-size:13px;font-weight:400;color:var(--text)}.person-options li.active{background:var(--surface-2)}.person-options li[aria-selected=true]{font-weight:700}
@@ -402,7 +401,7 @@ table.resizable.wrap th,table.resizable.wrap td{white-space:pre-wrap;overflow-wr
 .page-toolbar-bar>.page-actions{flex:0 0 auto;margin-left:auto}
 .page-toolbar-bar:has(>.page-bar>.me-bar),.page-toolbar-bar:has(>.page-bar>.act-bar){align-items:center}
 .release-page{display:flex;flex-direction:column;gap:14px}
-.release-page>.page-toolbar,.release-page>.panel,.release-page .metric-grid,.release-page .result-tabs,.release-page>.notice,.release-page>.windchill-import{margin:0}
+.release-page>.page-toolbar,.release-page>.panel,.release-page .metric-grid,.release-page .result-tabs,.release-page>.notice{margin:0}
 .release-source .view-source-bar{margin:0;justify-content:flex-end}
 /* QV-73: Show, Product Owner (its label beside the field), ↻ and ⋯ on one line, wrapping right-aligned when narrow. */
 .release-source .view-source-bar>.button-row{flex-wrap:wrap;justify-content:flex-end;align-items:center}
@@ -1806,7 +1805,7 @@ input[type=color].pir-colour{width:64px;height:36px;padding:2px !important;min-w
 button.holiday-mark{cursor:pointer}button.holiday-mark:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .holiday-mark.is-other{border-color:var(--success);background:var(--success)}
 .holiday-mark.is-unplanned{border-color:var(--warning);background:var(--warning)}
-.act-intro{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.act-intro>p{flex:1 1 320px;margin:0}.leave-month{align-items:center}.leave-view{display:grid;gap:14px;max-width:680px}.leave-view>p,.leave-view .holiday-names{margin:0}.leave-view>p.muted{font-size:13px}.leave-view>.button-row{align-items:center;justify-content:space-between}.leave-view>.leave-actions{justify-content:flex-end}.modal .leave-panel{padding:0;border:0;box-shadow:none;background:none}.modal .leave-view{max-width:none}.leave-grid{gap:4px}.leave-grid .holiday-date{min-height:48px;font-size:13px}.leave-day small{font-size:11px}button.leave-day{cursor:pointer}button.leave-day:not(.holiday-mark){border-color:var(--line);background:var(--surface);color:var(--text)}button.leave-day:focus-visible{outline:2px solid var(--accent);outline-offset:2px}button.leave-day:disabled{cursor:default}.leave-grid>.is-weekend{opacity:.7}
+.act-leave-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:6px}.act-table tr.act-opens-leave{cursor:pointer}.act-intro{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.act-intro>p{flex:1 1 320px;margin:0}.leave-month{align-items:center}.leave-view{display:grid;gap:14px;max-width:680px}.leave-view>p,.leave-view .holiday-names{margin:0}.leave-view>p.muted{font-size:13px}.leave-view>.button-row{align-items:center;justify-content:space-between}.leave-view>.leave-actions{justify-content:flex-end}.modal .leave-panel{padding:0;border:0;box-shadow:none;background:none}.modal .leave-view{max-width:none}.leave-grid{gap:4px}.leave-grid .holiday-date{min-height:48px;font-size:13px}.modal-full .leave-grid .holiday-date{min-height:clamp(48px,9vh,110px)}.modal-size{margin-left:auto;align-self:center}.leave-day small{font-size:11px}button.leave-day{cursor:pointer}button.leave-day:not(.holiday-mark){border-color:var(--line);background:var(--surface);color:var(--text)}button.leave-day:focus-visible{outline:2px solid var(--accent);outline-offset:2px}button.leave-day:disabled{cursor:default}.leave-grid>.is-weekend{opacity:.7}
 .holiday-mark.is-off{background:transparent;border-style:dashed;color:var(--text)}
 .holiday-names{display:flex;flex-wrap:wrap;gap:4px 18px;margin:12px 0 0;padding:0;list-style:none;font-size:13px}
 .windchill-guide ol,.guide-steps{display:grid;gap:16px;padding-left:20px}

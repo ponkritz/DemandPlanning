@@ -16,7 +16,7 @@ number is a row of the table below it.
 | 2 | Azure DevOps cloud | Backlogs | Epics, Features, User Stories and Tasks | `backlogView.ts` |
 | 3 | Azure DevOps cloud | My Tasks [Board] | Your open items | `myWork.ts` |
 | 4 | On-premises servers | Release details | Releases of each stream | `releaseOverview.ts` |
-| 5 | Windchill | Release details | Release documents | `windchillReleases.ts` |
+| 5 | Windchill | Release details | Release documents, as an export file | `windchillReleases.ts` |
 | 6 | Files you upload | Release details | A Windchill export (CSV) | `useWindchill.ts` |
 | 7 | Files you upload | On-Demand | Rows from Excel or CSV | `xlsx.ts` |
 | 8 | Streams | Release details | Which query and columns each stream uses | `viewDefinitions.ts` |
@@ -64,7 +64,7 @@ code, and its requirement areas.
 |---|---|---|---|---|
 | Azure DevOps cloud | Work items and hours, read and write | My settings → Connections | `azureClient.ts`, `useAzureWorkspace.ts` | FET, CON, IF |
 | On-premises servers | Releases of the streams, read only | Admin → Streams | `electron/azure-devops.cjs` | CON, QV |
-| Windchill | Release documents, read only | The stream's page | `useWindchill.ts`, `electron/windchill.cjs` | CON, QV |
+| Windchill | Release documents, from an export file | The stream's page | `useWindchill.ts`, `windchillExport.ts` | CON, QV |
 | Files you upload | Excel, CSV, templates, backup | The page that asks for it | `xlsx.ts` | OND, HIS, STO |
 
 ### Kept in Git storage
@@ -76,7 +76,7 @@ code, and its requirement areas.
 | Stream mapping | Release details, Pulse Check | Admin → Streams | `viewDefinitions.ts` | STR, CON |
 | Pages and their rows | On-Demand pages, dashboards, records | On the page | `pageFiles.ts`, `onDemand.ts` | OND, GIT |
 | PI reviews and meetings | PI Review, My PI Review | PI Review → Setup | `piReviewStore.ts`, `piMeetingFile.ts` | DSC, PIR |
-| Last data fetched | On-premises and Windchill data | Written after a fetch | `gitSnapshots.ts`, `windchillSnapshots.ts` | GIT |
+| Last data fetched | On-premises and Windchill data | Written after a fetch or an upload | `gitSnapshots.ts`, `windchillSnapshots.ts` | GIT |
 
 ### Admin
 
@@ -159,7 +159,7 @@ code, and its requirement areas.
 | Part | Connected to | Set up in | Code | Requirements |
 |---|---|---|---|---|
 | Backlog Health | Open work, missing DoD | — | `BacklogHealthPage.tsx`, `backlogHealth.ts` | CON |
-| Role Guides | What each role does | `docs/roles/ROLE-GUIDES.md` | `RoleGuidesPage.tsx`, `roleGuides.ts` | DOC |
+| Role Guides | What each role does | `docs/roles/ROLE-GUIDES.md`, `docs/roles/kits/` | `RoleGuidesPage.tsx`, `roleGuides.ts`, `roleKits.ts` | DOC |
 | Tool Documentation | The documents of this build | `src/docs/list.ts` | `DocsPage.tsx` | DOC |
 
 ## 3. The files in Git storage
@@ -194,7 +194,7 @@ Shared data is in one private Git repository. This table says which part of the 
 | `history-hours.json` | Hours before Azure DevOps Time Writing | Admin → Data & history |
 | `other-views/` (with `role-starters.json`), `personal-views-defaults.json` | Each person's own views and, in a folder per person, their on-premises data, the starters per role; the views saved for everyone | The page |
 | `my-playground/` | Private pages, a folder per person | My Playground |
-| `azure-data/`, `windchill-data/` | The last on-premises data of the streams, and the Windchill data | Written after a fetch |
+| `azure-data/`, `windchill-data/` | The last on-premises data of the streams, and the Windchill data | Written after a fetch or an upload |
 
 ## 4. Follow a connection
 

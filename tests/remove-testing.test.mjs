@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { pageGroups, pages, readCollapsedNav } from '../src/pages/registry.ts'
-import { loadUsage, recordVisit, usageKey, usageRows } from '../src/usageCounts.ts'
+import { loadUsage, recordVisit, usageKey } from '../src/usageCounts.ts'
+import { usageRows } from '../src/usageView.ts'
 import { parseViews } from '../src/personalViews.ts'
 import { builtInGroups, findGroup, menuGroups, onDemandGroup, pagesOfGroup, parseMenuLayout, placementOf, serializeMenuLayout } from '../src/menuLayout.ts'
 import { alsoUsedBy, itemSettings, pageSettingRows, settingsCatalogue, settingsPageNames, settingsPageOf } from '../src/pageSettings.ts'
@@ -43,9 +44,10 @@ test('TC-NAV-56: a stale pin, hidden entry or usage count of a removed page is l
   const stored = { [usageKey]: JSON.stringify({ enabled: true, since: '2026-11-01', counts: { planover: 7, capactual: 3, board: 2 } }) }
   const storage = { getItem: (key) => stored[key] ?? null, setItem: (key, value) => { stored[key] = value }, removeItem: (key) => { delete stored[key] } }
   const usage = loadUsage(storage)
-  assert.deepEqual(usage, { enabled: true, since: '2026-11-01', counts: { board: 2 } })
+  assert.deepEqual([usage.enabled, usage.counts], [true, { board: 2 }])
   assert.deepEqual(usageRows(usage).map((row) => row.label), ['Backlogs'])
-  assert.deepEqual(recordVisit('planover', storage).counts, { board: 2 }, 'a visit to a removed page is not counted')
+  recordVisit('planover', storage)
+  assert.deepEqual(loadUsage(storage).counts, { board: 2 }, 'a visit to a removed page is not counted')
   // A Testing heading folded in an earlier version is forgotten, so Expand all sees only the headings in the menu.
   assert.deepEqual(readCollapsedNav(JSON.stringify(['Testing', 'My Work'])), ['My Work'])
 })

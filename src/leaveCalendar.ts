@@ -73,7 +73,8 @@ export function myLeave(items: AzureWorkItem[], me: Me, month: string, settings:
     return { kind, month, days: entry?.days ?? found.flatMap((row) => row.days ?? []), hours: found.reduce((sum, row) => sum + row.hours, 0), ...(entry ? { task: entry.task } : {}), ...(candidate ? { candidate } : {}), blocked, undated: found.some((row) => row.days == null && row.hours > 0) }
   })
 }
-const planFixed = (task: AzureWorkItem, settings: CapacitySettings, now: Date) => isAdhocTask(task.tags) || planningLocked(settings, timeWritingMonth(task.title)!, now)
+// A Task made after the planning lock (ad-hoc) was never part of the locked plan: its planned hours follow the days (CAP-158).
+const planFixed = (task: AzureWorkItem, settings: CapacitySettings, now: Date) => !isAdhocTask(task.tags) && planningLocked(settings, timeWritingMonth(task.title)!, now)
 
 // CAP-146, CAP-148: what Save writes. Planned hours until planning is locked; Actual hours when asked for, when the Task
 // has them already, or when Planned can no longer change.

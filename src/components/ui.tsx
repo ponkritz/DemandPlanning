@@ -252,7 +252,7 @@ const fieldSelector = 'input:not([disabled]):not([type="hidden"]):not([type="che
 // do nothing; only its own buttons close it (the forced Load everything from Git).
 // restoreFocus (as Drawer; KB-224): where the focus goes on close when what opened the pop-up is gone or disabled — e.g.
 // Open PI Meeting, disabled while a background job prepares the meeting, so the focus was on no button when it opened.
-export function Modal({ title, eyebrow, onClose, children, wide = false, full = false, form = true, blocking = false, restoreFocus, guard = true, dirty }: { title: string; eyebrow: string; onClose: () => void; children: ReactNode; wide?: boolean; full?: boolean; form?: boolean; blocking?: boolean; restoreFocus?: () => HTMLElement | null | undefined; guard?: boolean; dirty?: boolean }) {
+export function Modal({ title, eyebrow, onClose, children, wide = false, full = false, form = true, blocking = false, restoreFocus, guard = true, dirty, action }: { action?: ReactNode; title: string; eyebrow: string; onClose: () => void; children: ReactNode; wide?: boolean; full?: boolean; form?: boolean; blocking?: boolean; restoreFocus?: () => HTMLElement | null | undefined; guard?: boolean; dirty?: boolean }) {
   const dialog = useRef<HTMLDivElement>(null)
   const unsaved = useUnsavedGuard(dialog, guard && !blocking && (form || dirty !== undefined), dirty)
   const attempt = () => unsaved.leave(onClose)
@@ -292,7 +292,7 @@ export function Modal({ title, eyebrow, onClose, children, wide = false, full = 
     }
   }, [])
   // The question is outside the backdrop, so a click in it never reaches the backdrop's own handler.
-  return <>{createPortal(<div className="modal-backdrop" role="presentation" onMouseDown={form || blocking ? undefined : onClose}><div ref={dialog} tabIndex={-1} className={full ? 'modal modal-full' : wide ? 'modal modal-wide' : 'modal'} role="dialog" aria-modal="true" aria-label={title} onMouseDown={(event) => event.stopPropagation()}><div className="modal-heading"><div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2></div>{!blocking && <button type="button" className="icon-button" onClick={attempt} aria-label="Close">×</button>}</div>{children}</div></div>, document.body)}{unsaved.asking && <DiscardQuestion eyebrow={eyebrow} title={title} onKeep={unsaved.keep} onDiscard={unsaved.discard} />}</>
+  return <>{createPortal(<div className="modal-backdrop" role="presentation" onMouseDown={form || blocking ? undefined : onClose}><div ref={dialog} tabIndex={-1} className={full ? 'modal modal-full' : wide ? 'modal modal-wide' : 'modal'} role="dialog" aria-modal="true" aria-label={title} onMouseDown={(event) => event.stopPropagation()}><div className="modal-heading"><div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2></div>{action}{!blocking && <button type="button" className="icon-button" onClick={attempt} aria-label="Close">×</button>}</div>{children}</div></div>, document.body)}{unsaved.asking && <DiscardQuestion eyebrow={eyebrow} title={title} onKeep={unsaved.keep} onDiscard={unsaved.discard} />}</>
 }
 // UI-84: the app's own confirmation pop-up (askConfirm in src/confirm.ts), mounted once in App — never the browser's box.
 // A Modal: eyebrow, the question as title, the body (what will happen), Cancel first and the action last (danger-button

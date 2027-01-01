@@ -6,8 +6,6 @@ const { spawn } = require('child_process')
 const { requestAzureDevOps } = require('./azure-devops.cjs')
 const { checkForUpdate, downloadUpdate } = require('./desktop-update.cjs')
 const { isRepo, readSource, releaseBaseOf, writeSource } = require('./update-source.cjs')
-const { withTimeout, windchillUrl, testWindchill, queryWindchill } = require('./windchill.cjs')
-const { windchillHostGate } = require('./windchill-hosts.cjs')
 const { savePdf } = require('./pdf-export.cjs')
 const { publishTargets } = require('./html-publish.cjs')
 const distDir = path.join(__dirname, '..', 'dist')
@@ -102,94 +100,6 @@ ipcMain.handle('azure-devops:request', async (event, request) => {
   return requestAzureDevOps(request, (url, options) => net.fetch(url, options))
 })
 
-// Windchill requests use their own persistent session: Windows single sign-on (Negotiate/NTLM) is offered only to
-// the configured Windchill host, and a web sign-in (e.g. the company's Microsoft login) completed in the app's sign-in
-// window leaves its cookies there for the test and the searches. The app never sees a password.
-const windchillSession = () => session.fromPartition('persist:windchill')
-// CON-268: single sign-on only to a host the person allowed on this computer; asked once, in the app's own dialog.
-let askingWindow = null
-const allowWindchillHost = windchillHostGate(() => app.getPath('userData'), async (host) => {
-  const options = {
-    type: 'question', buttons: ['Allow', 'Not now'], defaultId: 1, cancelId: 1, noLink: true,
-    title: 'Windchill host', message: `Allow ${host} as your Windchill host?`,
-    detail: `The app sends your Windows sign-in to ${host}. Allow this only if ${host} is your company's Windchill. You are asked once per host on this computer.`,
-  }
-  const answer = askingWindow && !askingWindow.isDestroyed() ? await dialog.showMessageBox(askingWindow, options) : await dialog.showMessageBox(options)
-  return answer.response === 0
-})
-const windchillFetch = async (event, request) => {
-  const url = windchillUrl(request)
-  askingWindow = BrowserWindow.fromWebContents(event.sender)
-  await allowWindchillHost(url)
-  const ses = windchillSession()
-  ses.allowNTLMCredentialsForDomains(url.hostname)
-  return withTimeout((url, options) => ses.fetch(url, options))
-}
-
-ipcMain.handle('windchill:test', async (event, request) => {
-  if (!trustedSender(event)) throw new Error('Untrusted request source.')
-  return testWindchill(request, await windchillFetch(event, request))
-})
-
-ipcMain.handle('windchill:query', async (event, request) => {
-  if (!trustedSender(event)) throw new Error('Untrusted request source.')
-  return queryWindchill(request, await windchillFetch(event, request))
-})
-
-// Sign-in window: opens the service address in the Windchill session, so the user completes the login page there
-// (sandboxed, no app access, https only, no pop-ups). After each page that loads on the Windchill host the connection
-// is tested; once the service answers, the window closes and the test result is returned.
-let signInWindow = null
-ipcMain.handle('windchill:sign-in', async (event, request) => {
-  if (!trustedSender(event)) throw new Error('Untrusted request source.')
-  const url = windchillUrl(request)
-  const fetch = await windchillFetch(event, request)
-  if (signInWindow && !signInWindow.isDestroyed()) { signInWindow.focus(); throw new Error('The Windchill sign-in window is already open.') }
-  const window = new BrowserWindow({
-    parent: BrowserWindow.fromWebContents(event.sender) ?? undefined,
-    width: 960,
-    height: 760,
-    title: 'Sign in to Windchill',
-    autoHideMenuBar: true,
-    webPreferences: { session: windchillSession(), contextIsolation: true, nodeIntegration: false, sandbox: true },
-  })
-  signInWindow = window
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  window.webContents.on('will-navigate', (navigation, target) => { if (!target.startsWith('https://')) navigation.preventDefault() })
-  window.webContents.on('will-redirect', (navigation, target) => { if (!target.startsWith('https://')) navigation.preventDefault() })
-  return new Promise((resolve) => {
-    let done = false, checking = false
-    const finish = (result) => {
-      if (done) return
-      done = true
-      clearTimeout(timer)
-      if (!window.isDestroyed()) window.close()
-      resolve(result)
-    }
-    const timer = setTimeout(() => finish({ ok: false, status: 0, message: 'The Windchill sign-in was not completed within 10 minutes; try again.', services: [] }), 10 * 60 * 1000)
-    window.on('closed', () => { signInWindow = null; finish({ ok: false, status: 0, message: 'The sign-in window was closed before Windchill answered.', services: [], signIn: true }) })
-    window.webContents.on('did-finish-load', async () => {
-      let host = ''
-      try { host = new URL(window.webContents.getURL()).host } catch { /* not loaded */ }
-      if (checking || done || host.toLowerCase() !== url.host.toLowerCase()) return
-      checking = true
-      try {
-        const result = await testWindchill(request, fetch)
-        if (result.ok) finish({ ...result, message: `Signed in. ${result.message}` })
-      } catch { /* keep the window open */ } finally { checking = false }
-    })
-    window.loadURL(url.href).catch(() => { /* a redirect to the login page aborts the first load; the window stays */ })
-  })
-})
-
-ipcMain.handle('windchill:sign-out', async (event) => {
-  if (!trustedSender(event)) throw new Error('Untrusted request source.')
-  const ses = windchillSession()
-  await ses.clearStorageData()
-  await ses.clearAuthCache()
-  return { ok: true }
-})
-
 // OND-69: Export PDF… — the window's print view printed to a PDF and saved where the person chooses.
 ipcMain.handle('pdf-export:save', async (event, request) => {
   if (!trustedSender(event)) throw new Error('Untrusted request source.')
@@ -277,11 +187,10 @@ function createWindow() {
 }
 
 // Browser permissions (camera, location, notifications, …) are granted by default in Electron: the app's window gets only
-// what it uses — the clipboard and a full-screen clip of the user guide — and the two sign-in sessions get none.
+// what it uses — the clipboard and a full-screen clip of the user guide.
 const appPermissions = ['clipboard-read', 'clipboard-sanitized-write', 'fullscreen']
 function limitPermissions() {
   session.defaultSession.setPermissionRequestHandler((_contents, permission, callback) => callback(appPermissions.includes(permission)))
-  windchillSession().setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
 }
 
 // One app per profile: a second start shows the window that is open (two would share the saved data).
@@ -292,8 +201,13 @@ app.on('second-instance', () => {
   if (window.isMinimized()) window.restore()
   window.focus()
 })
+// The direct Windchill connection is gone: its sign-in session and its list of allowed hosts are deleted from this computer.
+function forgetWindchillSignIn() {
+  for (const entry of [['Partitions', 'windchill'], ['windchill-hosts.json']]) fs.rm(path.join(app.getPath('userData'), ...entry), { recursive: true, force: true }, () => undefined)
+}
 app.whenReady().then(() => {
   limitPermissions()
+  forgetWindchillSignIn()
   createWindow()
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow() })
 })

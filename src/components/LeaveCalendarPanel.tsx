@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Modal, Notice, Panel, Segmented, TablePanel, WriteBlocked } from './ui'
 import { DataTable, type DataColumn } from './DataTable'
 import { absenceStoryType } from '../myWork'
@@ -29,8 +29,8 @@ const tone: Record<LeaveKind, string> = { PTO: '', 'Sick Leave': ' is-other', 'U
 // leave Tasks. It always shows the person themselves (no person picker); everyone's dates need the right leave.all.
 // Shown in a pop-up on Time Writing (onDirty: the pop-up asks about unsaved days) and in Admin → Capacity & time (without
 // onDirty: the guard of the app asks).
-export interface LeaveCalendarProps { store: PageProps['store']; month: string; azure: AzureWorkspace; my: MyWork; access: Access; settingsWait?: string; onDirty?: (dirty: boolean) => void }
-export function LeaveCalendarPanel({ store, month, azure, my, access, settingsWait, onDirty }: LeaveCalendarProps) {
+export interface LeaveCalendarProps { store: PageProps['store']; month: string; azure: AzureWorkspace; my: MyWork; access: Access; settingsWait?: string; onDirty?: (dirty: boolean) => void; onSaved?: () => void }
+export function LeaveCalendarPanel({ store, month, azure, my, access, settingsWait, onDirty, onSaved }: LeaveCalendarProps) {
   const [shown, setShown] = useState(month), [view, setView] = useState<View>('mine')
   const step = (by: number) => { const date = new Date(`${shown}-01T00:00:00Z`); date.setUTCMonth(date.getUTCMonth() + by); setShown(date.toISOString().slice(0, 7)) }
   const all = access.can('leave.all'), everyone = all && view === 'everyone'
@@ -38,7 +38,7 @@ export function LeaveCalendarPanel({ store, month, azure, my, access, settingsWa
   const nav = <div className="button-row leave-month"><button type="button" className="ghost" aria-label="Previous month" onClick={() => step(-1)}>‹</button><strong aria-live="polite">{monthName(shown)}</strong><button type="button" className="ghost" aria-label="Next month" onClick={() => step(1)}>›</button>
     {all && <Segmented label="Show" options={[...views]} value={view} onChange={setView} />}</div>
   return <>{everyone && <Everyone store={store} azure={azure} month={shown} nav={nav} />}
-    <div hidden={everyone}><Mine store={store} azure={azure} my={my} month={shown} nav={nav} viewingAs={Boolean(access.viewingAs)} settingsWait={settingsWait} onDirty={onDirty} /></div>
+    <div hidden={everyone}><Mine store={store} azure={azure} my={my} month={shown} nav={nav} viewingAs={Boolean(access.viewingAs)} settingsWait={settingsWait} onDirty={onDirty} onSaved={onSaved} /></div>
   </>
 }
 
@@ -58,7 +58,7 @@ function Everyone({ store, azure, month, nav }: { nav: ReactNode; store: PagePro
   </TablePanel>
 }
 
-function Mine({ store, azure, my, month, nav, viewingAs, settingsWait, onDirty }: { store: PageProps['store']; azure: AzureWorkspace; my: MyWork; month: string; nav: ReactNode; viewingAs: boolean; settingsWait?: string; onDirty?: (dirty: boolean) => void }) {
+function Mine({ store, azure, my, month, nav, viewingAs, settingsWait, onDirty, onSaved }: { store: PageProps['store']; azure: AzureWorkspace; my: MyWork; month: string; nav: ReactNode; viewingAs: boolean; settingsWait?: string; onDirty?: (dirty: boolean) => void; onSaved?: () => void }) {
   const write = useWriteBlock(), settings = capacityContext(store.state), today = utcToday()
   const { me, known } = my.self, name = me.name ?? me.email ?? ''
   const [kind, setKind] = useState<LeaveKind>('PTO'), [half, setHalf] = useState(false), [asking, setAsking] = useState(false)
@@ -67,6 +67,10 @@ function Mine({ store, azure, my, month, nav, viewingAs, settingsWait, onDirty }
   const savedOf = (entry: string) => { const rows = myLeave(azure.items, me, entry, settings); return { rows, days: Object.fromEntries(rows.map((row) => [row.kind, row.days])) as LeaveDraft } }
   const { rows, days: saved } = savedOf(month), days = drafts[month] ?? saved
   const changed = Object.entries(drafts).flatMap(([entry, draft]) => savedOf(entry).rows.filter((row) => !sameDays(row.days, draft[row.kind])).map((row) => ({ row, days: draft[row.kind] })))
+  // CAP-156: after a save without a failure the pop-up closes, unless days were picked while it ran or it was closed already.
+  const [saving, setSaving] = useState(false), latest = useRef(drafts), shownHere = useRef(true)
+  latest.current = drafts
+  useEffect(() => () => { shownHere.current = false }, [])
   const discard = useCallback(() => setDrafts({}), [])
   const dirty = changed.length > 0
   useEffect(() => { if (onDirty) onDirty(dirty); else setLeaveGuard({ count: changed.length, saving: false, monthLabel: monthName(month), where: 'Leave Calendar', discard }) }, [dirty, changed.length, month, discard, onDirty])
@@ -85,6 +89,7 @@ function Mine({ store, azure, my, month, nav, viewingAs, settingsWait, onDirty }
     runInBackground('leave:save', `Save leave of ${jobs.length} ${jobs.length === 1 ? 'Task' : 'Tasks'}`, async (progress) => {
       const done: string[] = [], failed: string[] = [], notes: string[] = []
       let fetch = false
+      setSaving(true)
       for (const [index, { row, days: picked }] of jobs.entries()) {
         const label = `${row.kind}, ${monthName(row.month)}`, hours = dayCount(picked) * settings.hoursPerDay, effort = leaveEffort(row, hours, taken, settings)
         progress(`Saving ${label} (${index + 1} of ${jobs.length})…`)
@@ -95,12 +100,14 @@ function Mine({ store, azure, my, month, nav, viewingAs, settingsWait, onDirty }
         } catch (failure) { failed.push(`${label}: ${failure instanceof Error ? failure.message : 'not saved'}`) }
       }
       // A day picked while the save ran stays.
-      if (!failed.length) setDrafts((now) => Object.fromEntries(Object.entries(now).filter(([key, draft]) => draft !== before[key])))
+      const left = Object.fromEntries(Object.entries(latest.current).filter(([key, draft]) => draft !== before[key]))
+      setSaving(false)
+      if (!failed.length) { setDrafts(left); if (shownHere.current && !Object.keys(left).length) onSaved?.() }
       if (fetch) { progress('Refreshing your work…'); await azure.refresh() }
       return { text: [done.length ? `Saved: ${done.join('; ')}.` : '', failed.length ? `Not saved — ${failed.join(' ')}` : '', ...notes].filter(Boolean).join(' '), failed: failed.length > 0 }
     })
   }
-  const why = blocked || (changed.length ? '' : 'Pick or remove a day first.')
+  const why = blocked || (saving ? 'Wait until the running save is done.' : '') || (changed.length ? '' : 'Pick or remove a day first.')
   return <Panel className="leave-panel" title="My leave" detail={known ? name : undefined} action={nav}>
     <div className="leave-view">
       <div className="button-row"><Segmented label="Type of leave" options={leaveKinds.map((key) => ({ key, label: key }))} value={kind} onChange={setKind} />
@@ -123,8 +130,8 @@ function Mine({ store, azure, my, month, nav, viewingAs, settingsWait, onDirty }
       <ul className="holiday-names" aria-label="Totals">{rows.filter((row) => row.task || days[row.kind].length || !sameDays(row.days, days[row.kind])).map((row) => { const count = dayCount(days[row.kind]); return <li key={row.kind}><strong>{row.kind}</strong> {daysText(count)} = {formatHours(count * settings.hoursPerDay)} h{row.task && <> · <a href={row.task.url} target="_blank" rel="noreferrer">#{row.task.id}</a></>}{!sameDays(row.days, days[row.kind]) && <span className="muted"> (not saved)</span>}</li> })}</ul>
       <p className="muted">The dates go into the description of your leave Task, also sick days. Everyone who can open the Task in Azure DevOps can read them.</p>
       <WriteBlocked reason={blocked} />
-      <div className="button-row leave-actions"><button type="button" className="ghost" disabled={!changed.length} title={changed.length ? undefined : 'Nothing has changed.'} onClick={discard}>Discard changes</button>
-        <button type="button" className="primary" disabled={Boolean(why)} title={why || undefined} onClick={() => { if (optional.length) setAsking(true); else save(false) }}>Save leave{changed.length ? ` (${changed.length})` : ''}</button></div>
+      <div className="button-row leave-actions"><button type="button" className="ghost" disabled={!changed.length || saving} title={saving ? 'Wait until the running save is done.' : changed.length ? undefined : 'Nothing has changed.'} onClick={discard}>Discard changes</button>
+        <button type="button" className="primary" disabled={Boolean(why)} title={why || undefined} onClick={() => { if (optional.length) setAsking(true); else save(false) }}>{saving ? 'Saving…' : `Save leave${changed.length ? ` (${changed.length})` : ''}`}</button></div>
       {asking && <Modal eyebrow="LEAVE CALENDAR" title="Add the hours to Actual?" form={false} onClose={() => setAsking(false)}>
         <p>Choose <strong>Save and add to Actual</strong> when you have taken this leave. Otherwise only the planned hours and the dates are saved.</p>
         <ul>{optional.map((entry) => <li key={entry.key}>{entry.text}</li>)}</ul>

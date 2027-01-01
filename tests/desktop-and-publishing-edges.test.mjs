@@ -16,7 +16,6 @@ const read = (path) => readFileSync(join(root, path), 'utf8').replace(/\r\n/g, '
 const light = (hex) => { const full = hex.length === 4 ? hex.replace(/[0-9a-f]/gi, '$&$&') : hex; const [r, g, b] = [1, 3, 5].map((at) => parseInt(full.slice(at, at + 2), 16) / 255).map((c) => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
 const contrast = (a, b) => { const [low, high] = [light(a), light(b)].sort((x, y) => x - y); return (high + 0.05) / (low + 0.05) }
 const { checkForUpdate, downloadUpdate, releaseBase } = require('../electron/desktop-update.cjs')
-const { withTimeout, queryWindchill } = require('../electron/windchill.cjs')
 const { mergeManifest } = require('../scripts/desktop-manifest.cjs')
 const folder = () => mkdtempSync(join(tmpdir(), 'dph-edges-'))
 const bytes = Buffer.from('installer bytes '.repeat(500)), sha256 = createHash('sha256').update(bytes).digest('hex')
@@ -54,15 +53,6 @@ test('DSK-08: an older build never replaces a newer one in latest.json, and an u
   const workflow = read('.github/workflows/build-and-deploy.yml')
   assert.equal(workflow.match(/BUILD_SHA: \$\{\{ needs\.release-commit\.outputs\.sha \|\| github\.sha \}\}/g).length, 2)
   assert.doesNotMatch(workflow, /--pattern latest\.json --dir current \|\| true/)
-})
-
-test('CON-28: a Windchill page larger than the limit is refused with its message, and a silent server ends the request', async () => {
-  const many = { value: Array.from({ length: 130_000 }, (_, index) => ({ ID: index })) }
-  await assert.rejects(queryWindchill({ host: 'https://windchill.example.com', servicePath: '/Windchill/servlet/odata/', path: 'ProdMgmt/Parts' }, async () => Response.json(many)), /more than 20,000 results/)
-  const never = withTimeout((_, options) => new Promise((_, reject) => options.signal.addEventListener('abort', () => reject(options.signal.reason))), 30)
-  const alive = setTimeout(() => {}, 2000)
-  await assert.rejects(never('https://windchill.example.com', {}), /timeout/i)
-  clearTimeout(alive)
 })
 
 test('DSK-03: every request of the page is checked by one rule, and only one app runs per profile', () => {

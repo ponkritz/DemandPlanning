@@ -281,6 +281,8 @@ Known bugs fixed, each with the change or pull request that fixed it.
 | KB-417 | **A leave type was offered twice on Time Writing** (found 1 Jan 2027): Leave to add listed a type, for example Sick Leave, although the month had its Task. It happened when the User Story above the Task was closed or not assigned to the person. Adding it made a second story and Task. | Medium | Fixed in PR #435: a type with a month Task of the person is not offered (TC-ATM-30). | ATM-27 |
 | KB-418 | **The filters of Insights and dashboards stood in a narrow column** (found 1 Jan 2027): the text beside them took the width. No filter showed before More filters was opened, and then each one stood on its own line. | Medium | Fixed in PR #436: the filters have the whole row and the text is below them (TC-OND-45). | UI-49 |
 | KB-419 | **Get started asked for the Time Writing token twice** (found 1 Jan 2027): before the Git storage was connected, it showed the Time Writing server of the shared list as Optional and added a second Time Writing step. | Medium | Fixed in PR #438: the server of the list is the one Mandatory step (TC-NAV-69). | NAV-103, CON-258 |
+| KB-420 | **Leave Calendar stayed open after a save** (found 1 Jan 2027): the leave was saved, but the pop-up stayed open and did not say so. | Low | Fixed in PR #439: it shows Saving… and closes once saved (TC-CAP-104). | CAP-156 |
+| KB-421 | **Original Estimate stayed after leave days were removed** (found 1 Jan 2027): the leave Task was made after the planning lock (ad-hoc), and its planned hours were set once and never changed. | High | Fixed in PR #439: they follow the leave days until the actuals are locked (TC-CAP-102, TC-CAP-107). | CAP-158, CAP-146 |
 
 ### 2.2 Closed open issues (OI)
 

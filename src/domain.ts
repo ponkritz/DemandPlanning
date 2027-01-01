@@ -41,7 +41,7 @@ export interface AppState {
   releaseSourceSettings?: { streamSegment?: number; releasePattern?: string; approvalDateField?: string; matchThreshold?: number; namingPatterns?: unknown; featureEpics?: Record<string, number[]>; bulkEpics?: unknown; dpBulkDates?: unknown; dpMilestoneSprints?: unknown; dpBulkDatesByStream?: unknown; dpMilestoneSprintsByStream?: unknown; toolValidations?: unknown; modelReleases?: unknown; ienPulse?: unknown; streamSources?: unknown }
   // Read-only snapshots from additional Azure connections (backlog views, document sources such as Vault, reference data).
   // Windchill views' last results (Settings → Windchill views), fetched from the desktop app or loaded from Git.
-  windchillSources?: { viewId: string; name: string; fetchedAt: string; query: string; columns: string[]; rows: Record<string, unknown>[]; next?: string; fromGit?: boolean }[]
+  windchillSources?: { viewId: string; name: string; fetchedAt: string; query: string; columns: string[]; rows: Record<string, unknown>[]; fromGit?: boolean }[]
   // TVL-31: parentTitles — on the Tool Validations Signed documents query, the titles of Parents that are no tool of
   // the Tools query (e.g. retired tools), read by ID at ↻ (or why not), kept with the fetched rows.
   azureSources?: { connectionId: string; name: string; role: 'documents' | 'reference' | 'backlog-view' | 'release-source'; fromGit?: boolean; organization: string; project: string; query: string; fetchedAt: string; items: AzureWorkItem[]; columns?: { ref: string; name: string; type?: 'number' | 'date' }[]; orderBy?: { ref: string; desc: boolean }[]; unresolved?: string[]; parentTitles?: Record<string, { title: string } | { error: string }> }[]

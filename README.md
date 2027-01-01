@@ -4,7 +4,7 @@ One place for the quality team's demand, capacity, hours and releases. It is a w
 
 The app reads work items from Azure DevOps and releases from Windchill exports or uploaded files. It writes hours and work items to Azure DevOps in the cloud. The team's shared setup is kept in a private Git repository. There is no server of its own.
 
-**New here?** Read the [Quick start](docs/QUICK-START.md), then the [User guide](docs/USER-GUIDE.md). Both are also in the app under **Tool Documentation**. **Role Guides** tells each role what to do in the app, when and where. **Ask the app** in the top bar answers questions from them.
+**New here?** Read the [Quick start](docs/QUICK-START.md), then the [User guide](docs/USER-GUIDE.md). Both are also in the app under **Tool Documentation**. **Role Guides** tells each role what to do in the app, when and where, and has a Word kit for new joiners and for each role. **Ask the app** in the top bar answers questions from them.
 
 **Taking over the app?** Start with the [handover](docs/HANDOVER.md) and the [mind map](docs/APP-MAP.md).
 

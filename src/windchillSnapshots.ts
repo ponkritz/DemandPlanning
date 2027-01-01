@@ -1,10 +1,9 @@
 import { formatInteger } from './format.ts'
 import type { AppState } from './domain'
-import { cleanSetup, isWindchillView, windchillNextLink, type WindchillView } from './windchillViews.ts'
+import { cleanSetup, isWindchillView, type WindchillView } from './windchillViews.ts'
 
-// A Windchill view's last results saved to the Git data repository (windchill-data/<view>.json, next to the planning
-// data) by the desktop app, so the web app — which cannot reach Windchill — can show them. Holds the view (its search)
-// and the results; no credentials (Windchill uses Windows sign-on).
+// The last results of an export saved to the Git data repository (windchill-data/<view>.json, next to the planning data),
+// so everyone sees them. Holds the view and the results.
 export type WindchillSource = NonNullable<AppState['windchillSources']>[number]
 export interface WindchillSnapshotFile { schema: 1; kind: 'windchill-view-snapshot'; view: WindchillView; source: WindchillSource }
 const kind = 'windchill-view-snapshot'
@@ -29,8 +28,8 @@ export function parseWindchillSnapshot(text: string, now = Date.now()): Windchil
   // A time that cannot be read, or that lies ahead, would win over every later import.
   const fetched = Date.parse(file.source.fetchedAt)
   if (!Number.isFinite(fetched) || fetched > now + 24 * 3600 * 1000) throw new Error('A Windchill snapshot in Git has no valid time of its fetch.')
-  // PT-17: a next-page link that is not https is dropped.
-  if ('next' in file.source) { const next = windchillNextLink(file.source.next); if (next) file.source.next = next; else delete file.source.next }
+  // A next-page link of an older file is not used any more.
+  delete (file.source as { next?: unknown }).next
   file.view = cleanSetup(file.view)
   return file as WindchillSnapshotFile
 }
